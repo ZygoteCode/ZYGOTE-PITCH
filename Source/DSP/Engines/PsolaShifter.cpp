@@ -324,7 +324,10 @@ void GranularShifter::process (const double* const* in, double* const* out, int 
                 if (pitchQuery)
                 {
                     const auto info = pitchQuery (t - (long long) (minDelay + 0.5 * nominalWindow), t);
-                    if (info.periodSamples > 0.0 && info.confidence > 0.6)
+                    // Clearly periodic frames only (confidence > 0.7, i.e. d' < 0.3 as with classic YIN): the
+                    // probabilistic tracker also calls rougher frames voiced, whose period jitters, and locking
+                    // the window to them raised the pitch error of lip trills (VocalSet +5 st: 10.1 -> 11.4 ct).
+                    if (info.periodSamples > 0.0 && info.confidence > 0.7)
                         w = std::max (2.0, 2.0 * std::round (nominalWindow / (2.0 * info.periodSamples))) * info.periodSamples;
                 }
                 window = w;

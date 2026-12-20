@@ -4,6 +4,88 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] — 2026-12-20
+
+Probabilistic pitch tracking, shape-invariant phase vocoder, formants at ±12 semitones, dedicated handling of vocal
+fry and falsetto. Every change was checked against a frozen 0.1.1 baseline with an automatic comparator.
+
+### Added
+
+- **Probabilistic pitch tracking** (default), after pYIN and run causally, with no added latency: YIN candidates
+  weighted over 100 thresholds (Beta prior), multiple check per candidate, a forward-filtered hidden Markov model over
+  20-cent bins with voicing states. The confidence is now P(voiced) × (1 − d'). Classic YIN remains as a mode.
+  - Octave-leap arpeggio 110–440 Hz: 0 errors in 140 frames. Voice against noise: mean P(voiced) 1.00 against 0.0001.
+  - Lip trill on VocalSet: voiced frames from 82.6 % to 91.3 % (the technique is voiced throughout).
+- **Shape-invariant harmonic phase locking** in the phase vocoder: in voiced frames with resolved harmonics each
+  harmonic's phase is tied to a least-squares virtual fundamental, so every period keeps the input's waveform. It
+  engages without moving the phases and stays off on fast pitch movement.
+  - Source-filter vowel, steady: phase-relation (shape) error 62–128° → 0.0–0.4°; pulse crest in 1.5–5 kHz within
+    0.2 dB of exact resampling (was up to 6.1 dB lower, the smearing heard as phasiness).
+  - With ±50-cent vibrato: 70–97° → 14–48°.
+- **PSOLA period hold:** frames the tracker cannot call voiced but that are voice-like (periodic, at voice level:
+  vocal fry, lip trills, rough onsets) keep the last valid period, follow a stable candidate, or start from one, and
+  are transposed instead of passing at their original pitch.
+- **Envelope through the harmonic peaks** for high voices and falsetto (cubic between harmonics, blended in from
+  200 to 300 Hz, on steady pitch): preservation error at 330–587 Hz from 4.2–10.0 dB to 0.5–3.5 dB.
+- **USE HIGH QUALITY hint** when the voice stays below 70 Hz on a 2048-point quality profile.
+- Tools: `zpitch_analyze` (per-hop tracker output of a WAV file as CSV), `Analysis/Python/compare_runs.py`
+  (regression comparator against a frozen baseline), `Analysis/Python/pghi_eval.py` (phasiness metrics and the PGHI
+  evaluation).
+
+### Fixed
+
+- **Phase vocoder transient detector.** Its 60 dB gate referred to the maximum above 1 kHz, so on tones with little
+  high-frequency energy it read window leakage, whose level swings by many dB from frame to frame: 24 % of the frames
+  of a steady 220 Hz tone restarted their phases and the shifted partial split into components a few hertz apart.
+  The gate now refers to the whole spectrum: energy away from shifted partials from −1.8 dB to −77 dB.
+- **Formants at ±12 semitones.** The correction limit (24 dB) clipped the corrections that large shifts need (up to
+  36.5 dB on the test vowel). It now scales with the distance between the shifted and the target envelope beyond
+  8 semitones: harmonic-level error from 6.3–6.5 dB to 2.2–2.3 dB, the estimator's own floor. Nothing changes up to
+  8 semitones. The extra range applies to harmonic regions only; noise between harmonics keeps the 24 dB limit, so
+  lip trills and breathy voices do not get noisier at −12 semitones.
+
+### Changed
+
+- Voice-like frames that are not called voiced use their candidate's envelope resolution (at least 100 Hz) instead
+  of the coarse 1 kHz envelope meant for noise.
+- Granular engine: the splice window locks to the detected period only on clearly periodic frames (confidence
+  > 0.7, i.e. d' < 0.3 as before); the new tracker also calls rougher frames voiced, whose period jitters.
+- VocalSet evaluation: rates are pooled over frames (a file with 2 valid frames no longer weighs as much as one with
+  600); new untransposed-frame metric.
+
+### Evaluated, not adopted
+
+- **PGHI** (phase-gradient heap integration, Průša & Holighaus 2017), in its published time-stretch-and-resample
+  form. It rebuilds the phase from the magnitude, which for resolved harmonics does not contain the voice's phase
+  relations: shape error 68–100°, the same as the 0.1.1 phase vocoder. Harmonic phase locking was adopted instead.
+
+### Measured
+
+Synthetic signals (`docs/VALIDATION.md`) and VocalSet, 200 recordings, 3200 renders (`docs/VALIDATION_VOCALSET.md`),
+compared with the frozen 0.1.1 results by `Analysis/Python/compare_runs.py`.
+
+| Measure | 0.1.1 | 0.2.0 |
+|---|---|---|
+| Formant error, ±12 st, f0 110–220 Hz | 6.4–7.4 dB | 2.2–4.9 dB |
+| Formant error, ±5 and ±12 st, f0 330–587 Hz | 4.2–10.0 dB | 0.5–3.5 dB |
+| Phase relations between harmonics, steady vowel | 62–128° | 0.0–0.4° |
+| VocalSet, phase vocoder envelope distance at −12 / +12 st | 7.3 / 12.0 dB | 5.5 / 11.1 dB |
+| VocalSet, forced PSOLA frames left untransposed, lip trill / vocal fry | 6–8 % / 19–27 % | 3–5 % / 15–20 % |
+| VocalSet, gross pitch errors at ±12 st, Auto and phase vocoder (floor 2.6–4.5 %) | 1.0–1.4 % | 0.9–1.5 % |
+| Synthetic pitch matrix (108 cases per engine) | unchanged | unchanged |
+| CPU at 48 kHz (interleaved measurement) | — | +0.4 % of a core (tracker), +0.02 % (phase locking) |
+
+30 measures improve. Four move beyond the comparator's tolerance, all explained in `docs/DEVELOPMENT_LOG.md`:
+
+- phase vocoder fine pitch error at +12 st, 5.8 → 6.2 cents: without preservation it is identical in both versions
+  (5.10 cents), so it comes from the larger formant corrections acting on the pitch estimator, not from the
+  transposition (the lip-trill subgroup moves the same way, 25.2 → 26.6 cents);
+- granular clicks on lip trills at +5 st, 2 → 6: the granular total is unchanged (24 = 24), the clicks moved between
+  techniques (vocal fry −5 st: 7 → 2);
+- envelope distance of long tones at +12 st in Auto, 7.5 → 9.0 dB: one recording moves across the median, and its
+  output is cleaner (energy between harmonics −14.3 → −24.0 dB), which a third-octave measure counts as distance when
+  bands hold no partial.
+
 ## [0.1.1] — 2026-12-20
 
 Fixes found by testing on real singing (VocalSet).

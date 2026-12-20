@@ -93,17 +93,28 @@ IFFT, così ogni fase si riferisce al centro del frame (sezione 3.1.1):
 4. **Bin di destinazione:** `k' = round(r ŵ)`. Spostamento intero `d = k' − k` applicato a tutta la regione.
 5. **Fase di sintesi del picco:** `ψ = ψ_prev + 2πH r ŵ / N`. `ψ_prev` è la fase del picco del frame precedente con
    destinazione entro ±1 bin; se non esiste, o il frame è un transiente, `ψ = φ_k` (ripartenza).
-5b. **Phase locking armonico (forma invariata, dalla 0.2.0):** nei frame vocalizzati (confidenza > 0.7) il picco
-   entro il 25 % della f0 del tracker, ed entro 40 dB dal picco più forte, è la fondamentale. Ogni picco armonico
-   (entro `0.2 ŵ_1` da `h ŵ_1`, `h ≥ 2`) prende `ψ_h = h ψ_1 + (φ_h − h φ_1)`. Così le relazioni di fase tra le
-   armoniche, cioè la forma d'onda di ogni periodo, restano quelle dell'ingresso; per un segnale armonico gli
-   incrementi di fase restano coerenti con le frequenze `r ŵ_h`. Propagate ciascuna per conto suo, le fasi delle
-   armoniche perdevano ogni relazione: 60–130° dalle relazioni dell'ingresso su una vocale sorgente-filtro, con una
-   deriva di 24–125° sotto vibrato (sezione 3.1.2).
+5b. **Phase locking armonico (forma invariata, dalla 0.2.0).** Un segnale armonico `Σ A_h cos(h θ + δ_h)` conserva
+   la forma d'onda se ogni armonica riceve `ψ_h = φ_h + h D`, con `φ_h` la sua fase d'analisi e `D` la differenza
+   accumulata tra fase di sintesi e fase d'analisi della fondamentale: `D ← D + 2πH (r − 1) ŵ_0 / N` a ogni hop
+   (ridotto modulo 2π, perché `h` è intero; resta continuo anche se `r` cambia).
+   - `ŵ_0` è la fondamentale ai minimi quadrati dei picchi armonici del frame, `Σ m h ŵ_h / Σ m h²` (`m` modulo;
+     armoniche assegnate prima con la f0 del tracker fino a `h = 6`, poi con la stima). La prima versione legava le
+     armoniche alla fase propagata del picco della fondamentale: il suo errore di frequenza tornava moltiplicato per
+     `h` in ogni armonica (VocalSet, lip trill a −12 st: errori grossolani dall'8 al 48 %; 55 Hz in Balanced:
+     39 cents).
+   - Condizioni: armoniche risolte (spaziatura ≥ 4 bin, il lobo principale di Hann), almeno 3, residuo pesato del fit
+     < 0.15 bin, confidenza > 0.8, `|d ln f0/dt| < 0.8` al secondo tra frame consecutivi.
+   - Aggiornamento morbido: `ψ_h ← ψ_h + 0.5·princarg(φ_h + h D − ψ_h)`. All'aggancio `D` è scelto tra 64 valori come
+     quello che le fasi correnti seguono già meglio (massimo di `Σ m cos(ψ_h − φ_h − h D)`), così agganciarsi non
+     sposta le fasi. Senza questa scelta, con vibrato ±1 st, ogni riaggancio tirava le fasi e il livello a +5 st
+     scendeva a −1.81 dB (senza locking −1.32 dB, ora −1.40 dB).
+   Propagate ciascuna per conto suo, le fasi delle armoniche perdevano ogni relazione: 60–130° dalle relazioni
+   dell'ingresso su una vocale sorgente-filtro (sezione 3.1.2).
 6. **Phase locking a identità:** tutti i bin della regione ruotano di `θ = ψ − φ_k`, conservando le relazioni di fase
    attorno al picco.
 7. **Guadagno di correzione** (sezione 4): letto al bin di destinazione e applicato a tutta la regione, così lobo
-   principale e lobi laterali di una sinusoide sono scalati insieme.
+   principale e lobi laterali di una sinusoide sono scalati insieme. Le regioni il cui picco non è un'armonica della
+   f0 del frame (entro `0.2 ŵ_0`) non superano il limite base della correzione (24 dB, sezione 4.6).
 8. **Transienti:** nei frame con flusso spettrale sopra soglia la fase riparte e una quota `b` dello spettro non
    trasposto viene mantenuta (`b` dipende da Transient Preserve e dalla modalità). Il flusso è la salita media (dB)
    del modulo sopra 1 kHz sui bin entro 60 dB dal massimo **dell'intero frame** (almeno 4 bin). Fino alla 0.1.1 il
@@ -180,7 +191,9 @@ Moulines & Charpentier 1990, nella forma con marcatori sincroni al periodo:
 - **Testine:** due su una linea di ritardo; ogni ritardo varia di `1 − r` per campione e resta in
   `[D_min, D_min + W]`, con `D_min = 1.5 ms` e `W_nom = 22 ms`.
 - **Pesi:** `sin²(π (d − D_min)/W)`; le due testine distano `W/2`, quindi la somma dei pesi resta costante.
-- **Ingresso periodico** (confidenza > 0.6): `W = 2·round(W_nom / 2T)·T`, cioè un numero **pari** di periodi. Così le
+- **Ingresso periodico** (confidenza > 0.7, cioè `d' < 0.3`; 0.6 fino alla 0.1.1, ma il tracciamento probabilistico
+  chiama vocalizzati anche frame più ruvidi, il cui periodo oscilla): `W = 2·round(W_nom / 2T)·T`, cioè un numero
+  **pari** di periodi. Così le
   testine sono in fase; con un numero dispari erano in opposizione e la dissolvenza cancellava il segnale (misura in
   docs/DEVELOPMENT_LOG.md).
 - **Rientro:** la testina che esce dall'intervallo (dove il suo peso è 0) rientra al bordo opposto, a `±W/2`
@@ -234,6 +247,10 @@ Scelte misurate (docs/DEVELOPMENT_LOG.md):
     f0 220–784 Hz, inviluppo armonico 0.1–6 dB.
   - Errore di preservazione del plugin a 330–587 Hz: da 4.2–10.0 dB a 0.5–4.3 dB (test "high voices with sparse
     harmonics").
+  - Solo su pitch stabile: il peso è moltiplicato per `1 − smoothstep(σ; 10, 25 cents)`, con `σ` la deviazione
+    standard di `1200 log2 f0` su circa 300 ms (media e varianza esponenziali sui tick vocalizzati). Sotto vibrato le
+    armoniche spalmate facevano muovere l'inviluppo con il vibrato: su VocalSet, scale con vibrato a −5 st, errore RMS
+    di pitch da 7.7 a 8.8 cents; con la condizione 7.7.
 - **Frame simili a voce non vocalizzati** (stessa definizione del mantenimento in PSOLA): lifter del candidato del
   tracker, con f0 di almeno 100 Hz (impulsi irregolari, struttura fine non armonica), invece dell'inviluppo grossolano
   a 1 kHz pensato per il rumore, che fondeva F1 e F2.
@@ -288,7 +305,9 @@ di `r` con le loro ampiezze. Regolarizzazione:
   trasposto e quello obiettivo. Una caratteristica spostata di `d` semitoni richiede una correzione pari circa alla
   pendenza dell'inviluppo per `d`: la vocale di test chiede fino a 36.5 dB a 12 st (3 dB per semitono). Con 24 dB fissi
   la correzione si saturava e l'errore a ±12 st era 6.3–6.5 dB contro un pavimento dello stimatore di 1.7–2.3 dB;
-  ora 2.2–2.3 dB. Fino a 8 st non cambia nulla;
+  ora 2.2–2.3 dB. Fino a 8 st non cambia nulla. Oltre il limite base solo le regioni armoniche (punto 7 di 3.1): tra
+  le armoniche, nel lip trill e nella voce soffiata a −12 st, c'è rumore, e alzarlo di oltre 24 dB toglieva
+  periodicità all'uscita (frame periodici del lip trill da 378 a 245; con il limite solo armonico 338);
 - `G` pesato con `smoothstep(E(f/r) − E_max; −72, −60)` dB, cioè nessuna correzione dove l'inviluppo della sorgente è
   sul suo fondo;
 - con `p = 1`, `α = 1`, `r = 1` e impostazioni neutre `G = 0` esattamente.

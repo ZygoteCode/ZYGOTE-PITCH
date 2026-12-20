@@ -312,3 +312,196 @@ Sui 40 file del sottoinsieme rapido Auto −12 st è sceso a 2 click (3 prima de
 - **Pre-eco agli attacchi dopo il silenzio:** i metodi a overlap-add anticipano di metà grano o di metà frame.
   L'unico "click" PSOLA ispezionato era questo.
 - **Granulare su vocal fry:** gli impulsi irregolari producono qualche giunzione udibile.
+
+## 2026-12-20 — Release 0.2.0: tracciamento probabilistico, phase locking armonico, formanti a ±12, fry e falsetto
+
+**Obiettivo.** Sei punti, senza regressioni: suggerire High Quality sui bassi; non lasciare passare non trasposti fry e
+lip trill con PSOLA forzato; tracciamento in stile pYIN; trattamento dedicato di fry e falsetto; errore dei formanti a
+±12 st (6–7 dB); meno phasiness sulle trasposizioni grandi, valutando un phase vocoder di tipo PGHI.
+
+**Metodo di confronto.** `Analysis/Python/compare_runs.py` confronta ogni run con la base congelata della v0.1.1
+(`Analysis/Reports/baseline_v0.1.1/`, prodotta con l'eseguibile della v0.1.1): matrice di pitch, formanti, integrità,
+latenza, CPU e, su VocalSet, errori grossolani, errore RMS, distanza dell'inviluppo, click, livello, per configurazione
+e per tecnica. Esce con codice 1 a ogni regressione oltre tolleranza.
+
+### 1. Suggerimento High Quality per i bassi
+
+Il controllo tiene un anello di 384 tick (circa 2 s): un tick conta se il frame è vocalizzato con confidenza > 0.7 sopra
+−70 dBFS, ed è "basso" sotto 70 Hz. Con almeno un quarto di tick vocalizzati, il 60 % dei quali bassi, e un profilo a
+frame da 2048 punti, il monitor espone la qualità consigliata e l'interfaccia mostra **USE HIGH QUALITY**.
+
+- Prima versione: il criterio "udibile" (livello oltre il rumore di fondo + 20 dB) non era mai vero su segnali
+  stazionari, perché il rumore di fondo per statistiche minime coincide con il segnale; sostituito con −70 dBFS.
+- Test: 55 Hz Balanced e 62 Hz Eco → suggerito; 110 Hz Balanced e 55 Hz High → nessun suggerimento.
+
+### 2. Tracciamento probabilistico (stile pYIN, causale)
+
+Progetto in docs/MATHEMATICS.md 2.1. Scelte rispetto a pYIN (Mauch & Dixon 2014): filtro in avanti invece del Viterbi
+a posteriori (nessuna latenza aggiunta); un termine di salto uniforme dello 0.5 % per gli arpeggi d'ottava; Beta con
+media 0.15, la soglia classica del progetto.
+
+**Bug trovato dai test.** La prima selezione dei candidati teneva i 16 minimi più profondi. Una voce acuta pulita
+(880 Hz) ha 17 multipli del periodo tutti con `d' ≈ 0`: il periodo vero restava fuori e la stima scendeva di un'ottava
+(3 test falliti, errore 1200 cents). Ora: i primi 8 minimi per ritardo più gli 8 più profondi tra gli altri.
+
+Test (Tests/Unit/AnalysisTests.cpp): arpeggio 110–220–440–220–110 Hz con salti d'ottava, 0 errori su 140 frame;
+voce e rumore alternati, `P(vocalizzato)` medio 1.00 contro 0.0001; voce soffiata con fondamentale debole, errori
+d'ottava 0 come il classico.
+
+Su VocalSet (frame attivi, 20 file per tecnica):
+
+| Tecnica | Vocalizzati, classico | Probabilistico |
+|---|---|---|
+| lip trill | 82.6 % | 91.3 % |
+| vocal fry | 82.3 % | 79.6 % |
+| belt | 96.7 % | 97.3 % |
+| breathy | 98.0 % | 97.9 % |
+| dritta | 99.4 % | 99.4 % |
+
+Il primo confronto (solo tracker) dava 10 miglioramenti e 8 regressioni, quasi tutte su lip trill:
+
+- **errori grossolani PSOLA −5 st su lip trill, 3.75 → 7.70 %:** la media per file era dominata da due file con 2–8
+  frame validi (m10: 0.375 → 0.667 su 8 → 6 frame; m3: 0 → 0.333 su 2 → 3 frame). Il comparatore e il report ora
+  pesano i tassi con il numero di frame di ogni file;
+- **click Auto −12 st su lip trill, 4 → 16:** spariti con la correzione del rilevatore di transienti (sezione 4); sul
+  file f6, 9 → 2 click (2 nella v0.1.1).
+
+### 3. PSOLA: mantenimento del periodo
+
+Progetto in docs/MATHEMATICS.md 3.2. Test: voce a 150 Hz con 0.4 s centrali che il tracker non chiama vocalizzati ma
+marca come simili a voce; a +5 st l'uscita al centro è 200.227 Hz (obiettivo 200.226); senza mantenimento 150.001 Hz;
+un tratto non simile a voce passa sempre (150.001 Hz).
+
+**Fry su VocalSet.** Nei frame che restavano non trasposti (file f3, PSOLA −5 st) 141 su 182 erano non vocalizzati ma
+periodici, e il candidato del tracker coincideva con il pitch NCCF nel 79 % dei casi. La prima versione non partiva
+perché non c'era un frame vocalizzato prima da cui tenere il periodo. Ora un tratto simile a voce parte dal suo
+candidato quando resta coerente per 15 ms, e ogni candidato coerente rinnova il mantenimento: f3 da 53 a 44 % di
+frame non trasposti, m4 da 50 a 43 %.
+
+Il resto è in gran parte un limite della misura: nel fry l'NCCF di riferimento salta tra il ritmo degli impulsi
+(95 Hz), gli anelli dei formanti (333 Hz) e altre periodicità (685 Hz) da un frame all'altro, e gli anelli dei
+formanti, conservati dalla preservazione, risultano "non trasposti". Il phase vocoder, che traspone tutto, misura
+3–20 % su fry: è il pavimento di questa metrica.
+
+### 4. Phase vocoder: rilevatore di transienti
+
+Indagando la phasiness: due parziali stazionari (220 e 440 Hz) trasposti di +5 st uscivano spezzati in componenti a
+pochi hertz l'una dall'altra, con energia fuori dai parziali pari a quella nei parziali (−1.8…+4.6 dB). Un modello
+numerico dell'overlap-add con le stesse fasi dava un parziale pulito (−70 dB), quindi il difetto era nel codice.
+
+Causa: sul tono a 220 Hz 90 frame su 375 (24 %) erano presi per transienti. La soglia di 60 dB del flusso era riferita
+al massimo sopra 1 kHz, dove un tono basso ha solo dispersione della finestra, che oscilla di molti dB con la fase del
+parziale. Ogni transiente faceva ripartire le fasi.
+
+Correzione: soglia riferita al massimo dell'intero spettro, almeno 4 bin. Transienti sul tono: 0. Energia fuori dai
+parziali: −68…−81 dB (test con soglia −40 dB a ±5, +7, +12 st, N = 2048 e 4096).
+
+### 5. Phasiness: valutazione di PGHI e phase locking armonico
+
+Metriche e tabella di PGHI in docs/MATHEMATICS.md 3.1.2 (`Analysis/Python/pghi_eval.py`). La prima metrica, con
+armoniche a fase casuale, non distingueva nulla: PGHI ricostruisce la fase dal modulo e non può recuperare relazioni
+di fase arbitrarie tra armoniche risolte. La valutazione usa quindi una vocale sorgente-filtro a fase naturale e il
+ricampionamento esatto come riferimento di forma (errore 0.0°).
+
+PGHI non conserva le relazioni di fase della voce (errore di forma 68–100°, come il PV della v0.1.1). Il phase locking
+armonico sì. Ci sono volute tre versioni:
+
+1. **Legato alla fondamentale** (`ψ_h = h ψ_1 + φ_h − h φ_1`): forma perfetta sul sintetico, ma il run completo su
+   VocalSet ha dato 33 regressioni di pitch. Causa: l'errore di frequenza stimato sul picco della fondamentale torna
+   moltiplicato per `h` in ogni armonica; a 55 Hz con N = 2048 le armoniche non sono nemmeno risolte. Lip trill a
+   −12 st: errori grossolani dall'8.2 al 47.6 %; sintetico a 55 Hz in Balanced: 39.4 cents.
+2. **Fondamentale virtuale ai minimi quadrati** con `D` accumulato (MATHEMATICS 3.1, punto 5b), solo con armoniche
+   risolte e fit coerente: lip trill −12 st 9.4 %, 55 Hz di nuovo 6.3 cents (come la v0.1.1). Restava un test: con
+   vibrato ±1 st il livello a +5 st scendeva a −1.81 dB (soglia 1.5; senza locking −1.32). Causa: a ogni riaggancio
+   le fasi venivano tirate verso un `D` non più coerente.
+3. **Aggancio senza salto:** `D` scelto all'aggancio come quello che le fasi seguono già, più una soglia sulla
+   velocità della f0. Livello −1.40 dB.
+
+| Misura (vocale sorgente-filtro) | PV v0.1.1 | PV 0.2.0 |
+|---|---|---|
+| Errore di forma, stazionaria 110/220 Hz | 62–128° | 0.0–0.4° |
+| Cresta degli impulsi 1.5–5 kHz contro il ricampionamento | −0.3…−6.1 dB | −0.20…+0.05 dB |
+| Errore di forma con vibrato ±50 cents | 70–97° | 14–48° |
+| Cresta con vibrato | −2.8…−0.3 dB | −1.3…−0.1 dB |
+
+Test unitario: relazioni di fase 0.0002–0.03° con il locking, 75–132° senza.
+
+### 6. Formanti a ±12 semitoni
+
+Diagnosi per armonica (vocale /a/ a 150 Hz): a ±12 st la correzione ideale arriva a ±36.5 dB e quella applicata si
+fermava a ±24.85 dB, il limite `G_max`. Lo stimatore non c'entrava: il suo pavimento a ±12 st è 1.7–2.3 dB. Con il
+limite scalato con lo spostamento (MATHEMATICS 4.6) l'errore del test C++ passa da 6.3–6.5 a 2.2–2.3 dB; a ±5 st non
+cambia nulla.
+
+### 7. Fry e falsetto
+
+- **Falsetto e voci acute:** con armoniche rade il true envelope ha un pavimento di 2.6–13 dB a f0 220–784 Hz;
+  l'inviluppo per i picchi armonici 0.1–6 dB. Prima versione con segmenti lineari: livello d'uscita di una vocale a
+  440 Hz a +5 st 4.0 dB sotto l'ideale, perché F1 cadeva tra due armoniche e la corda la tagliava. Con Hermite cubica
+  3.2 dB, e livello più vicino all'ideale in 20 casi su 24 (262–587 Hz, ±5 e ±12 st). Test "high voices with sparse
+  harmonics": a 330, 440 e 587 Hz l'errore di preservazione scende da 4.2–10.0 dB a 0.5–3.5 dB.
+  Su VocalSet l'inviluppo armonico sotto vibrato faceva salire l'errore RMS di pitch delle scale con vibrato a −5 st
+  da 7.7 a 8.8 cents: le armoniche spalmate dal vibrato muovevano l'inviluppo con il vibrato. Ora si usa solo su pitch
+  stabile (deviazione su 300 ms sotto 10–25 cents): 7.7 cents.
+- **Fry e lip trill:** mantenimento del periodo in PSOLA (sezione 3) e inviluppo con il lifter del candidato (almeno
+  100 Hz) invece dell'inviluppo grossolano a 1 kHz.
+
+### 8. Granulare
+
+Con il tracker nuovo l'errore RMS di pitch del granulare su lip trill a +5 st era salito da 10.1 a 11.4 cents: la
+finestra si agganciava al periodo anche nei frame più ruvidi che il tracker ora chiama vocalizzati (confidenza
+0.6–0.7, `d'` 0.3–0.5), il cui periodo oscilla. Soglia di aggancio da 0.6 a 0.7, cioè `d' < 0.3` come con YIN
+classico: 10.4 cents a +5 st, 14.9 a −5 st (14.9 nella v0.1.1).
+
+### 9. Limite di correzione e rumore a −12 st
+
+Con il limite scalato, il lip trill a −12 st aveva gli stessi errori grossolani (23 frame) ma meno frame validi
+(periodici in uscita): 378 nella v0.1.1, 245. A −12 st la preservazione alza la zona alta spostata in basso, e nel lip
+trill quella zona è soprattutto rumore. Con il limite fisso a 24 dB tornavano 384 frame. Correzione: oltre il limite
+base solo le regioni armoniche (MATHEMATICS 3.1 punto 7 e 4.6): 338 frame, errori grossolani 8.3 % (v0.1.1 8.2 %);
+voce soffiata a −12 st 1.7 % (v0.1.1 2.2 %).
+
+### 10. Cambi della misura
+
+- **Tassi pesati con i frame** (sezione 2).
+- **Livello con preservazione:** a spostamenti grandi il livello ideale non è 0 dB, perché le parziali campionano
+  l'inviluppo con un'altra densità. Vocale sintetica, f0 110–220 Hz: −12 st da +2.4 a +3.6 dB, +12 st da −3.6 a
+  −7.0 dB. Il comparatore non segna come regressione uno spostamento verso il segno atteso (|livello| ≤ 4.5 dB).
+- **Distanza dell'inviluppo sui toni lunghi a ±12 st:** alcune bande di terzo d'ottava restano senza parziali
+  d'uscita, e lì un'uscita più pulita aumenta la distanza. Auto +12 st, messa di voce: mediana 7.5 → 9.0 dB per un solo
+  file (m3, 5.2 → 10.0 dB), con energia tra le armoniche scesa da −14.3 a −24.0 dB; il ricampionamento esatto ha −41 e
+  −33 dB nelle bande di 400 e 630 Hz, prive di parziali.
+
+### 11. Risultati finali
+
+Run completo finale contro la base 0.1.1 (`compare_runs.py`): 30 misure migliorano, 4 escono dalla tolleranza.
+
+| Misura | 0.1.1 | 0.2.0 |
+|---|---|---|
+| Matrice di pitch sintetica (108 casi per motore) | PV High ≤ 0.005 ct; Balanced ≤ 6.3 ct | identica |
+| Formanti a ±12 st, f0 110 / 150 / 220 Hz | 6.4–6.7 / 6.4 / 6.9–7.4 dB | 2.2 / 2.2–2.5 / 4.2–4.9 dB |
+| VocalSet, errori grossolani a ±12 st (Auto, PV; pavimento 2.6–4.5 %) | 1.0–1.4 % | 0.9–1.5 % |
+| VocalSet, distanza dell'inviluppo PV a −12 / +12 st | 7.3 / 12.0 dB | 5.5 / 11.1 dB |
+| VocalSet, click PSOLA a +5 st | 17 | 9 |
+| VocalSet, click totali (PV, PSOLA, Auto, granulare) | 0, 30, 23, 24 | 0, 25, 25, 24 |
+| Uscite non finite | 0 | 0 |
+
+Le quattro segnalazioni:
+
+1. **Errore fine di pitch del PV a +12 st, 5.8 → 6.2 cents** (e il sottogruppo lip trill, 25.2 → 26.6). Senza
+   preservazione è identico nelle due versioni, tecnica per tecnica (in totale 5.10 = 5.10 cents su 80 file): la
+   trasposizione non è cambiata. Viene dalle correzioni dei formanti più ampie, che a +12 st tagliano di più le zone
+   alte e spostano la stima NCCF. Già nella 0.1.1 la preservazione portava questo valore da 5.10 a 5.76 cents.
+2. **Click del granulare su lip trill a +5 st, 2 → 6.** Il totale del granulare è invariato (24 = 24): i click si sono
+   spostati tra le tecniche con le giunzioni (vocal fry −5 st: 7 → 2).
+3. **Distanza dell'inviluppo dei toni lunghi in Auto a +12 st, mediana 7.5 → 9.0 dB:** un solo file attraversa la
+   mediana; la sua uscita è più pulita (sezione 10).
+4. Nessuna regressione di latenza, integrità o pitch sintetico.
+
+**CPU.** Il benchmark a tempo reale (`zpitch_perf`) non era utilizzabile: la macchina era condivisa con altre
+compilazioni e con un DAW, e anche il motore granulare, invariato, risultava più lento del 30–90 %; perfino il tempo
+CPU di processo variava del 10–17 % tra due esecuzioni dello stesso eseguibile. Misura interlacciata nello stesso
+processo, robusta al carico: tracker 79.7 µs per chiamata nel modo classico, 101.4 µs nel probabilistico, cioè 1.49 e
+1.90 % di un core a 48 kHz (+0.4 punti per flusso); phase vocoder con e senza phase locking 1.99 / 1.97 % (N = 2048) e
+1.95 / 1.94 % (N = 4096). Il benchmark completo va ripetuto su macchina scarica.
+

@@ -13,8 +13,10 @@ claim below comes from a test or a measurement in this repository.
 
 - **Five engines.**
   - Peak-based **phase vocoder** (Laroche & Dolson) with identity phase locking and transient handling, for any
-    material including chords and mixes.
-  - Pitch-synchronous **TD-PSOLA** for monophonic voice.
+    material including chords and mixes. On voiced sounds the harmonics' phases stay locked to the fundamental, so
+    each period keeps its original waveform (shape-invariant: no phasiness on sustained vowels).
+  - Pitch-synchronous **TD-PSOLA** for monophonic voice. Vocal fry, lip trills and rough onsets that the tracker
+    cannot call voiced keep the last valid period and are transposed instead of passing through.
   - Low-latency **granular** shifter (12.5 ms).
   - **Hybrid** blend that uses PSOLA where a voice is confidently monophonic and the phase vocoder elsewhere.
   - **Auto**, which follows the mode.
@@ -25,7 +27,12 @@ claim below comes from a test or a measurement in this repository.
   - **Link** formants to the pitch.
   - Individual **F1–F4 shift and gain**, scaled by the tracker's confidence.
   - Formant **intensity**, spectral **tilt** and **brightness compensation**.
+- **Probabilistic pitch tracking.** YIN candidates weighted over a range of thresholds and followed by a causal
+  hidden Markov model (after pYIN), with no added latency: fewer octave errors and a calibrated voicing probability.
 - **Identity protection.** Unvoiced consonants and breaths keep their original envelope; attacks keep their shape.
+  High voices and falsetto, whose harmonics are few, use an envelope through the harmonic peaks.
+- **Low-voice hint.** When the voice stays below 70 Hz on a 2048-point profile, a **USE HIGH QUALITY** button
+  appears (at 55 Hz Balanced errs by up to 6 cents, High Quality by 0.01).
 - **ZAIC integrity control.**
   - Manual: nothing changes on its own.
   - Assisted: recommends an engine.
@@ -81,8 +88,14 @@ cases per configuration). Measured as periodicity on the latency-aligned output.
 
 | Shift | With preservation | Without |
 |---|---|---|
-| up to ±7 semitones | 1.8–5.1 dB RMS | 7.1–10.9 dB |
-| ±12 semitones | 6.4–7.4 dB | 13.5–15.1 dB |
+| up to ±7 semitones, f0 110–220 Hz | 1.8–5.0 dB RMS | 7.1–10.9 dB |
+| ±12 semitones, f0 110–220 Hz | 2.2–4.9 dB (0.1.1: 6.4–7.4 dB) | 13.5–15.1 dB |
+| ±5 and ±12 semitones, f0 330–587 Hz (high voice, falsetto) | 0.5–3.5 dB (0.1.1: 4.2–10.0 dB) | 7.2–15.9 dB |
+
+**Phasiness.** Source-filter vowel with natural phase, phase relations between harmonics against the input's (exact
+resampling: 0°): 0.0–0.4° on steady vowels (0.1.1: 62–128°), 14–48° with ±50-cent vibrato (0.1.1: 70–97°); pulse
+sharpness in 1.5–5 kHz within 0.2 dB of exact resampling on steady vowels (0.1.1: up to 6.1 dB lower).
+
 
 **Integrity.**
 
@@ -96,29 +109,38 @@ cases per configuration). Measured as periodicity on the latency-aligned output.
 lip trill, vibrato, straight and fast scales, messa di voce, speech; Wilkins et al., ISMIR 2018, CC BY 4.0, not
 distributed here), 3200 renders. Details in [`docs/VALIDATION_VOCALSET.md`](docs/VALIDATION_VOCALSET.md) (Italian).
 
-- **Pitch:** at ±5 semitones every engine's gross error rate (0.4–1.3 % of frames off by more than 50 cents) matches
-  the measurement floor (0.9–1.3 %, the same estimator on exactly resampled input). At ±12 semitones the engines stay
-  at or below the floor (2.2–4.0 % against 3.8–4.5 %).
+- **Pitch:** at ±5 semitones every engine's gross error rate (0.3–0.9 % of frames off by more than 50 cents, pooled
+  over frames) matches the measurement floor (0.7–1.0 %, the same estimator on exactly resampled input). At
+  ±12 semitones the engines stay below the floor (0.9–1.5 % against 2.6–4.5 %).
 - **Formants:** with preservation, the long-term spectral envelope stays about twice as close to the input
-  (5.2–6.3 dB against 10.7–11.1 dB without).
-- **Glitches:** no click in the phase vocoder; at most about one every 70 s of audio in the other engines (onsets
+  (5.2–6.5 dB against 10.7–11.2 dB without). Phase vocoder at −12 / +12 semitones: 5.5 / 11.1 dB (0.1.1: 7.3 /
+  12.0 dB).
+- **Forced PSOLA on lip trills and vocal fry:** frames left at their own pitch from 6–8 % to 3–5 % (lip trill) and from
+  19–27 % to 15–20 % (fry; part of what remains is the estimator jumping between pulse rate and formant ringing).
+- **Glitches:** no click in the phase vocoder; at most about one every 75 s of audio in the other engines (onsets
   after silence, lip trills and vocal fry). No non-finite output in 3200 renders.
+- **Regression check:** against the frozen 0.1.1 results, 30 measures improve and 4 move beyond tolerance, each
+  explained in [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md) (measurement effects of the larger formant
+  corrections, cleaner output on long tones, and click counts moving between techniques with the same total).
 
-**CPU.** One core of the development machine, stereo, +5 semitones, fastest of three runs.
+**CPU.** One core of the development machine, stereo, +5 semitones, fastest of three runs, measured on version
+0.1.1 with an idle machine; 0.2.0 adds about 0.4 % of a core for the probabilistic pitch tracker (1.5 → 1.9 % per
+tracker at 48 kHz) and 0.02 % for the harmonic phase locking, both measured interleaved in one process.
 
-| Engine | Quality | CPU |
+| Engine | Quality | CPU (0.1.1 + measured 0.2.0 increment) |
 |---|---|---|
-| Phase vocoder | Balanced / High Quality / Ultra | 10.0 / 10.1 / 17.6 % |
-| Hybrid | Balanced | 10.5 % |
-| PSOLA | — | 3.0 % |
-| Granular | — | 2.9 % |
+| Phase vocoder | Balanced / High Quality / Ultra | 10.4 / 10.5 / 18.0 % |
+| Hybrid | Balanced | 10.9 % |
+| PSOLA | — | 3.4 % |
+| Granular | — | 3.3 % |
 
-The validation uses synthetic signals only. No listening test has been run yet, and low measured errors do not rule
+The validation uses synthetic signals and recorded singing (VocalSet). No listening test has been run yet, and low
+measured errors do not rule
 out audible artifacts. Large shifts (beyond about ±7 semitones) remain audible with any method.
 
 ## Installation (Windows 10/11 x64)
 
-1. Download `ZYGOTE-PITCH-v0.1.1-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-PITCH-v0.2.0-windows-x64-VST3.zip` from the
    [releases](https://github.com/ZygoteCode/ZYGOTE-PITCH/releases).
 2. Copy the `ZYGOTE PITCH.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 3. Rescan plug-ins in your host. The plug-in appears as **ZYGOTE PITCH** by ZygoteCode, category Fx | Pitch Shift.
