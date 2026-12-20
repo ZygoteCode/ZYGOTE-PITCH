@@ -162,3 +162,47 @@ Correzione:
 
 Nuovo test di regressione: "PSOLA follows a vibrato without a time lag beyond the reported
 latency" (soglia 6 cents; misurato 3,1).
+
+### Modulazione d'ampiezza del motore granulare
+
+La prima validazione Python misurava errori di 20–72 cents nel motore granulare per ±1–2 st a 147/220 Hz,
+usando il picco spettrale. L'autocorrelazione dava però il periodo corretto. Lo spettro mostrava bande
+laterali a ±6 Hz dalla parziale, più forti della parziale stessa: modulazione d'ampiezza profonda (flutter).
+
+Causa: le due testine distano mezza finestra. La finestra era di un numero intero di periodi, a volte
+**dispari**: allora le testine erano in opposizione di fase e la dissolvenza sin² passava per una cancellazione.
+
+Correzione:
+
+- finestra di un numero **pari** di periodi;
+- la testina che esce dall'intervallo, dove il suo peso è 0 e quindi senza click, rientra a ±W/2 dall'altra.
+
+| Misura | Prima | Dopo |
+|---|---|---|
+| Bande laterali | da −11 a +7,6 dB rispetto alla parziale | da −29 a −41,5 dB |
+| Variazione dell'inviluppo RMS a 10 ms (CV) | 0,08–0,22 | 0,005–0,058 |
+
+Nuovo test di regressione con soglia CV < 0,08.
+
+### Metrica del pitch nella validazione
+
+Il picco spettrale misura la frequenza della parziale fondamentale. Con bande laterali forti può agganciare una banda
+invece della portante. La validazione misura quindi il pitch come **periodicità**: picco dell'autocorrelazione
+raffinato a multipli crescenti del periodo (k = 2, 4, 8…), fermandosi se la periodicità scende sotto 0,5.
+
+Una prima versione raffinava subito a k ≈ 480 e, se la stima grezza sbagliava anche dello 0,1 %, agganciava il
+multiplo sbagliato: produceva errori apparenti di 78 cents dove il picco spettrale era esatto. È stata sostituita
+prima di pubblicare i risultati. Il picco spettrale resta riportato accanto per confronto.
+
+### Risultati della validazione v0.1.0 (sintesi)
+
+Dettagli in `docs/VALIDATION.md`.
+
+- **Phase vocoder:** High Quality esatto (≤ 0,005 cents) su tutta la matrice. In Balanced, a 55 Hz le armoniche non
+  sono risolte (frame da 2048) e l'uscita diventa inarmonica.
+- **PSOLA:** ≤ 1,6 cents sopra 60 Hz.
+- **Granulare:** ≤ 3,1 cents.
+- **Formanti:** 1,8–5,1 dB fino a ±7 st; 6,4–7,4 dB a ±12 st.
+- **CPU:** misura rumorosa con altre sessioni attive sulla stessa macchina (un run dava valori 2–3 volte più alti).
+  `zpitch_perf` ora tiene il più veloce di tre run.
+

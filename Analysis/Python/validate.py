@@ -119,7 +119,49 @@ def peak_frequency(y: np.ndarray, expected: float, search_semitones: float = 0.7
     return (k + off) * bin_hz
 
 
+def periodicity_frequency(y: np.ndarray, expected: float, search_semitones: float = 0.75) -> float:
+    """Fundamental as periodicity: the autocorrelation peak near the expected period, refined
+    progressively at k = 2, 4, 8 ... times the period (each step predicts the next peak from the
+    current estimate, so the multiple is never mistaken), with parabolic interpolation, while the
+    normalised autocorrelation stays above 0.5. This is the pitch a listener hears even when
+    amplitude modulation puts sidebands next to the partials."""
+    seg = y - np.mean(y)
+    n = len(seg)
+    nfft = 1 << int(math.ceil(math.log2(2 * n)))
+    spec = np.fft.rfft(seg, nfft)
+    ac = np.fft.irfft(np.abs(spec) ** 2, nfft)[:n]
+    ac /= ac[0] + 1e-30
+    t0 = FS / expected
+    lo = max(2, int(t0 * 2 ** (-search_semitones / 12)))
+    hi = min(n // 4, int(t0 * 2 ** (search_semitones / 12)) + 2)
+    lag = lo + int(np.argmax(ac[lo:hi]))
+
+    def refine(i: int) -> float:
+        a, b, c = ac[i - 1], ac[i], ac[i + 1]
+        den = a - 2 * b + c
+        return i + (0.5 * (a - c) / den if den != 0 else 0.0)
+
+    period = refine(lag)
+    if not (lo - 1 <= period <= hi + 1) or ac[lag] < 0.3:
+        return float("nan")  # no periodicity near the expected period
+    k = 1
+    while 2 * k * period < n // 4:
+        k *= 2
+        c = int(round(k * period))
+        w = max(2, int(0.25 * period))
+        j = c - w + int(np.argmax(ac[c - w: c + w + 1]))
+        if ac[j] < 0.5:
+            break
+        refined = refine(j) / k
+        if not (0.9 * period <= refined <= 1.1 * period):
+            break
+        period = refined
+    return FS / period
+
+
 def cents(measured: float, target: float) -> float:
+    if not (measured > 0.0) or not math.isfinite(measured):
+        return float("nan")
     return 1200.0 * math.log2(measured / target)
 
 
@@ -161,13 +203,18 @@ def pitch_matrix(configs: dict[str, dict], quick: bool) -> dict:
                         continue
                     y, _ = render(x, dict(base, pitch=st))
                     seg = y[int(0.8 * FS): len(y) - int(0.1 * FS)]
-                    measured = peak_frequency(seg, target)
-                    rows.append(dict(f0=f0, shift=st, target=target, measured=measured, cents=cents(measured, target)))
+                    measured = periodicity_frequency(seg, target)
+                    carrier = peak_frequency(seg, target)
+                    rows.append(dict(f0=f0, shift=st, target=target, measured=measured, cents=cents(measured, target),
+                                     spectral_peak=carrier, spectral_peak_cents=cents(carrier, target)))
         errs = np.abs([r["cents"] for r in rows])
-        results[cname] = dict(rows=rows, max_abs_cents=float(errs.max()), mean_abs_cents=float(errs.mean()),
-                              within_1_cent=int((errs <= 1.0).sum()), within_5_cents=int((errs <= 5.0).sum()),
-                              count=len(rows))
-        print(f"  pitch [{cname}]: {len(rows)} cases, max |err| {errs.max():.3f} ct, mean {errs.mean():.3f} ct")
+        valid = errs[np.isfinite(errs)]
+        results[cname] = dict(rows=rows, max_abs_cents=float(valid.max()) if len(valid) else float("nan"),
+                              mean_abs_cents=float(valid.mean()) if len(valid) else float("nan"),
+                              within_1_cent=int((valid <= 1.0).sum()), within_5_cents=int((valid <= 5.0).sum()),
+                              not_periodic=int((~np.isfinite(errs)).sum()), count=len(rows))
+        print(f"  pitch [{cname}]: {len(rows)} cases, max |err| {results[cname]['max_abs_cents']:.3f} ct, "
+              f"mean {results[cname]['mean_abs_cents']:.3f} ct, no periodicity found {results[cname]['not_periodic']}")
     return results
 
 
@@ -235,7 +282,15 @@ def main() -> int:
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "Analysis" / "Reports" / "generated" / "validation.json"))
     ap.add_argument("--no-perf", action="store_true")
+    ap.add_argument("--perf-only", action="store_true", help="re-measure CPU only, into the existing JSON")
     args = ap.parse_args()
+    if args.perf_only:
+        out = Path(args.out)
+        report = json.loads(out.read_text())
+        report["perf"] = perf_suite()
+        out.write_text(json.dumps(report, indent=2))
+        print(report["perf"])
+        return 0
     if not RENDER.exists():
         print(f"missing {RENDER}; build first (scripts/build.ps1)")
         return 2
@@ -247,6 +302,7 @@ def main() -> int:
         "Vocal / Balanced / Phase Vocoder": dict(mode="Vocal", quality="Balanced", algorithm="Phase Vocoder"),
         "Vocal / Balanced / PSOLA": dict(mode="Vocal", quality="Balanced", algorithm="PSOLA"),
         "Creative / Balanced / Granular": dict(mode="Creative", quality="Balanced", algorithm="Granular"),
+        "Vocal / Balanced / Hybrid (Adaptive)": dict(mode="Vocal", quality="Balanced", algorithm="Hybrid"),
     }, args.quick)
     print("formant preservation")
     report["formants"] = formant_suite(args.quick)

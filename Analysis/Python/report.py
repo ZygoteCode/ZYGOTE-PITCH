@@ -1,0 +1,161 @@
+"""Writes docs/VALIDATION.md (Italian) from the JSON produced by validate.py.
+
+Usage (from the repository root):
+    .venv/Scripts/python Analysis/Python/report.py [Analysis/Reports/generated/validation.json]
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "Analysis" / "Reports" / "generated" / "validation.json"
+OUT = ROOT / "docs" / "VALIDATION.md"
+
+PSOLA_MIN_F0 = 60.0
+
+
+def fmt(v: float, d: int = 2) -> str:
+    if v != v:  # NaN: no periodicity found near the target
+        return "n.p."
+    s = f"{v:+.{d}f}"
+    return s.replace("-0.00", "0.00").replace("+0.00", "0.00")
+
+
+def main() -> None:
+    r = json.loads(SRC.read_text())
+    L: list[str] = []
+    L += ["# ZYGOTE PITCH — Validazione misurata", "",
+          f"Generato il {r['generated']} da `Analysis/Python/validate.py` (render con `zpitch_render`, la stessa "
+          f"libreria DSP del plugin) e `Analysis/Python/report.py`. Frequenza di campionamento {r['sampleRate']} Hz. "
+          f"Durata del run: {r['seconds']} s.", "",
+          "Tutti i segnali sono sintetici con verità nota. Il pitch è misurato sull'uscita allineata (latenza "
+          "rimossa) come **periodicità**: picco dell'autocorrelazione raffinato a multipli crescenti del periodo. "
+          "Per confronto si riporta anche la frequenza del picco spettrale della fondamentale (FFT di Hann con "
+          "zero-padding). Gli stimatori sono indipendenti dall'analisi interna del plugin.", "",
+          "Per riprodurre:", "", "```powershell", ".\\scripts\\build.ps1",
+          ".venv\\Scripts\\python Analysis\\Python\\validate.py",
+          ".venv\\Scripts\\python Analysis\\Python\\report.py", "```", ""]
+
+    # Pitch summary.
+    L += ["## 1. Accuratezza del pitch (matrice della specifica)", "",
+          "Fondamentali 55, 65.406, 82.407, 110, 146.832, 220, 440, 880 e 1760 Hz; trasposizioni ±1, 2, 5, 7, 12 e "
+          "24 semitoni (108 casi per configurazione; si escludono solo i target oltre 0.45·fs). Segnale armonico con "
+          "ampiezze 1/k fino a 9 kHz.", "",
+          "| Configurazione | Casi | Errore max | Errore medio | ≤ 1 cent | ≤ 5 cents | Senza periodicità |",
+          "|---|---|---|---|---|---|---|"]
+    for name, d in r["pitch"].items():
+        L.append(f"| {name} | {d['count']} | {d['max_abs_cents']:.2f} ct | {d['mean_abs_cents']:.2f} ct | "
+                 f"{d['within_1_cent']} | {d['within_5_cents']} | {d.get('not_periodic', 0)} |")
+    L += ["", "Errore massimo e medio sono calcolati sui casi con periodicità misurabile. \"n.p.\" indica "
+          "un'uscita senza periodicità vicino al target (per PSOLA sotto la sua gamma: l'ingresso passa non "
+          "trasposto).", ""]
+    for name, d in r["pitch"].items():
+        shifts = sorted({x["shift"] for x in d["rows"]}, key=lambda s: (abs(s), -s))
+        freqs = sorted({x["f0"] for x in d["rows"]})
+        cell = {(x["f0"], x["shift"]): x for x in d["rows"]}
+        L += [f"### {name}", "", "Errore in cents (periodicità) per fondamentale (righe) e trasposizione (colonne).", "",
+              "| f0 (Hz) | " + " | ".join(f"{s:+d}" for s in shifts) + " |",
+              "|---|" + "---|" * len(shifts)]
+        for f in freqs:
+            row = []
+            for s in shifts:
+                x = cell.get((f, s))
+                if x is None:
+                    row.append("–")
+                elif "PSOLA" in name and "Hybrid" not in name and f < PSOLA_MIN_F0:
+                    row.append("fuori gamma")
+                else:
+                    row.append(fmt(x["cents"]))
+            L.append(f"| {f:g} | " + " | ".join(row) + " |")
+        bad = [x for x in d["rows"] if not (abs(x["cents"]) <= 5) and not ("PSOLA" in name and "Hybrid" not in name and x["f0"] < PSOLA_MIN_F0)]
+        if bad:
+            L += ["", "Casi oltre 5 cents (periodicità / picco spettrale):", ""]
+            for x in bad:
+                L.append(f"- f0 {x['f0']:g} Hz, {x['shift']:+d} st: {fmt(x['cents'])} / {fmt(x['spectral_peak_cents'])} cents")
+        L.append("")
+
+    pv_spec = max(abs(x["spectral_peak_cents"]) for n, d in r["pitch"].items() if "Phase Vocoder" in n for x in d["rows"])
+    L += ["### Lettura", "",
+          f"- **Phase vocoder.** La fondamentale trasposta è esatta: il picco spettrale resta entro ±{pv_spec:.2f} cents "
+          "in tutti i casi delle due configurazioni. Con frame di 2048 punti (Eco, Low Latency, Balanced a 48 kHz) le armoniche di una fondamentale di "
+          "55 Hz distano 2.35 bin e non sono risolte: l'uscita diventa inarmonica e la periodicità si scosta fino a "
+          "decine di cents o non è più misurabile (n.p.). Questo riguarda anche la modalità Vocal con qualità "
+          "Balanced, perché sotto 70 Hz l'ibrido usa il phase vocoder. Con High Quality (4096 punti) lo stesso "
+          "materiale resta entro 0.01 cents: per bassi profondi va scelto High Quality o Ultra.",
+          f"- **PSOLA.** Lavora sopra {PSOLA_MIN_F0:g} Hz: più in basso il periodo supera quello massimo dei grani, i "
+          "frame vengono trattati come non vocalizzati e passano senza trasposizione (righe \"fuori gamma\"). In "
+          "Auto e Hybrid il peso PSOLA è zero sotto 70 Hz, quindi lì lavora il phase vocoder.",
+          "- **Granulare.** Dopo la correzione della fase delle testine (docs/DEVELOPMENT_LOG.md) la periodicità è "
+          "corretta. A trasposizioni grandi e fondamentali alte il periodo d'uscita è di pochi campioni e l'errore "
+          "cresce.", ""]
+
+    # Formants.
+    L += ["## 2. Preservazione dei formanti", "",
+          "Vocale /a/ sintetica (F1–F4 = 730, 1090, 2440, 3400 Hz; modello sorgente-filtro con radiazione) in "
+          "modalità Transparent, phase vocoder, High Quality. L'errore è l'RMS, tolto lo scarto medio, tra il livello "
+          "delle armoniche d'uscita e l'inviluppo analitico alle stesse frequenze. Sono valutate solo le armoniche con "
+          "f e f/r in 300–3500 Hz: oltre F4 la vocale sintetica scende di decine di dB e nessun metodo può "
+          "ricostruire l'inviluppo senza amplificare ciò che non è segnale.", "",
+          "| f0 | Trasposizione | Con preservazione | Senza preservazione |", "|---|---|---|---|"]
+    for x in r["formants"]["rows"]:
+        L.append(f"| {x['f0']:g} Hz | {x['shift']:+d} st | {x['preserved_db']:.2f} dB | {x['not_preserved_db']:.2f} dB |")
+    small = [x for x in r["formants"]["rows"] if abs(x["shift"]) <= 7]
+    big = [x for x in r["formants"]["rows"] if abs(x["shift"]) >= 12]
+    ratios = [x["not_preserved_db"] / x["preserved_db"] for x in small]
+    L += ["", f"Fino a ±7 semitoni la preservazione riduce l'errore di {min(ratios):.1f}–{max(ratios):.1f} volte "
+          f"({min(x['preserved_db'] for x in small):.1f}–{max(x['preserved_db'] for x in small):.1f} dB contro "
+          f"{min(x['not_preserved_db'] for x in small):.1f}–{max(x['not_preserved_db'] for x in small):.1f} dB). "
+          f"A ±12 semitoni resta di {min(x['preserved_db'] for x in big):.1f}–{max(x['preserved_db'] for x in big):.1f} dB: "
+          "l'inviluppo stimato ha una risoluzione limitata, legata alla spaziatura armonica (F1 e F2 di /a/ distano "
+          "360 Hz), e le parziali d'uscita campionano regioni dell'inviluppo che la stima ricostruisce solo in parte.",
+          ""]
+
+    # Integrity.
+    g = r["integrity"]
+    L += ["## 3. Integrità", "",
+          "| Prova | Risultato |", "|---|---|",
+          f"| Null test (Transparent, impostazioni neutre, uscita allineata) | errore massimo {g['null_max_abs_error']:.3g} |",
+          f"| Allineamento (impulso con elaborazione attiva) | scarto del picco {g['impulse_peak_offset_samples']} campioni |"]
+    for k, v in g.items():
+        if k.startswith("block_invariance_max_diff"):
+            L.append(f"| Invarianza ai blocchi {k.split('[')[1].rstrip(']')} (blocchi da 512 contro casuali 1–2048) | differenza massima {v:.3g} |")
+    L += ["", "Latenza dichiarata a 48 kHz:", "", "| Motore / profilo | Campioni | ms |", "|---|---|---|"]
+    for k, v in g["latency_samples_48k"].items():
+        L.append(f"| {k} | {v} | {1000.0 * v / 48000.0:.1f} |")
+    L.append("")
+
+    # CPU.
+    if "perf" in r:
+        L += ["## 4. Costo CPU", "",
+              "`zpitch_perf`: stereo, +5 semitoni, preservazione attiva, blocchi da 512, build Release, un core. "
+              "Il fattore tempo reale è tempo di calcolo / durata dell'audio; la quota di core è lo stesso numero in "
+              "percento. Ogni valore è il più veloce di tre run, perché altri processi possono solo rallentarne uno. "
+              "Valori della macchina di sviluppo: indicativi, non garantiti.", "",
+              "| fs | Profilo | Motore | Latenza | Fattore RT | Core |", "|---|---|---|---|---|---|"]
+        for line in r["perf"].splitlines():
+            parts = line.split()
+            if not parts or not parts[0].replace(".", "").isdigit():
+                continue
+            fs = parts[0]
+            rest = line[len(fs):].strip()
+            # quality and engine names may contain spaces: split on 2+ spaces
+            import re
+            cols = [c for c in re.split(r"\s{2,}", rest) if c]
+            if len(cols) >= 5:
+                L.append(f"| {fs} | {cols[0]} | {cols[1]} | {cols[2]} | {cols[3]} | {cols[4]} |")
+        L.append("")
+
+    L += ["## 5. Limiti di questa validazione", "",
+          "- Solo segnali sintetici: nessun corpus vocale reale è incluso nel repository (licenze dei dataset da "
+          "verificare caso per caso, vedi docs/RESEARCH.md). Nessun test d'ascolto è stato svolto.",
+          "- Le misure non sostituiscono un giudizio percettivo: un errore basso di pitch o di inviluppo non esclude "
+          "artefatti udibili (phasiness, attacchi ammorbiditi).",
+          "- Il costo CPU è misurato su una sola macchina.", ""]
+    OUT.write_text("\n".join(L), encoding="utf-8")
+    print(f"wrote {OUT}")
+
+
+if __name__ == "__main__":
+    main()

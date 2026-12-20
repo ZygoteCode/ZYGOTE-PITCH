@@ -481,3 +481,32 @@ TEST_CASE ("PSOLA follows a vibrato without a time lag beyond the reported laten
     INFO ("contour RMS error " << rms << " cents over " << count << " frames, latency " << lat);
     CHECK (rms < 6.0);
 }
+
+TEST_CASE ("Granular engine keeps its two taps in phase: no deep amplitude modulation", "[zipta][granular]")
+{
+    // With a window of an odd number of periods the two taps (half a window apart) were in
+    // opposite phase and the crossfade cancelled the signal periodically: RMS-envelope variation
+    // 0.08-0.22 and sidebands stronger than the shifted partial. Measured on the 10 ms RMS envelope.
+    const double f0 = GENERATE (110.0, 146.832, 220.0);
+    const double st = GENERATE (1.0, 2.0, 7.0, -5.0);
+    auto p = modeDefaults (ProcessingMode::Creative);
+    p.algorithm = Algorithm::Granular;
+    p.pitchSemitones = st;
+    const auto y = toDouble (render ({ toFloat (harmonic (kFs, 2.0, f0, 0.4)) }, p)[0]);
+    std::vector<double> rms;
+    for (std::size_t s = 38400; s + 480 < y.size() - 4800; s += 480)
+    {
+        double a = 0.0;
+        for (std::size_t i = s; i < s + 480; ++i)
+            a += y[i] * y[i];
+        rms.push_back (std::sqrt (a / 480.0));
+    }
+    double mean = 0.0, var = 0.0;
+    for (double v : rms) mean += v;
+    mean /= (double) rms.size();
+    for (double v : rms) var += (v - mean) * (v - mean);
+    const double cv = std::sqrt (var / (double) rms.size()) / mean;
+    INFO ("f0 " << f0 << " shift " << st << ": RMS-envelope coefficient of variation " << cv);
+    CHECK (cv < 0.08);
+    CHECK (std::abs (centsBetween (measureF0 (y, kFs, 0.8), f0 * semitonesToRatio (st))) < 5.0);
+}

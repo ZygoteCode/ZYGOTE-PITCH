@@ -1,0 +1,122 @@
+# ZYGOTE PITCH — Architettura
+
+## 1. Livelli
+
+```
+Source/DSP        zpitch_dsp: tutta l'elaborazione, C++20, nessuna dipendenza da JUCE
+  Core/           FFT reale, finestre, utilità matematiche, buffer (linee di ritardo, triplo buffer)
+  Analysis/       YIN (PitchTracker), descrittori della sorgente (SourceTracker),
+                  true envelope e formanti LPC (SpectralEnvelope)
+  Engines/        PhaseVocoderShifter, PsolaShifter, GranularShifter
+  ZIPTA/          ZiptaProcessor (coordinamento), FormantProcessor, parametri, telemetria
+Source/           plugin JUCE (processor, editor, parametri, preset, UI): adatta host, parametri,
+                  MIDI, trasporto, stato e misuratori alla libreria DSP
+Tools/            zpitch_render (render offline per la validazione), zpitch_perf (CPU),
+                  zpitch_ui_snapshot (render dell'editor in PNG), Presets/ (generatore dei preset)
+Tests/            zpitch_tests (DSP), zpitch_plugin_tests (plugin, stato, preset)
+Analysis/Python   suite di validazione (numpy/scipy) che usa zpitch_render
+```
+
+Plugin, test d'integrazione e strumento di snapshot compilano lo stesso codice attraverso la libreria INTERFACE
+`zpitch_plugin_shared`.
+
+## 2. I nove motori ZIPTA nel codice
+
+| Motore (specifica) | Implementazione |
+|---|---|
+| SCE — Source Characterization | `PitchTracker` (YIN), `SourceTracker` (livello, rumore di fondo, polifonia, onset, interrogazioni causali), piattezza spettrale in `FormantProcessor` |
+| PTE — Pitch Transformation | `PhaseVocoderShifter`, `PsolaShifter`, `GranularShifter`, miscela ibrida in `ZiptaProcessor` |
+| FPE — Formant Preservation | `SpectralEnvelope` (true envelope), correzione `G = E_t − E(f/r)` in `FormantProcessor` |
+| FTE — Formant Transformation | mappa di warping, spostamenti e guadagni F1–F4, intensità, tilt, brillantezza in `FormantProcessor`; stima `FormantEstimator`/`FormantTracker` |
+| IPE — Identity Preservation | protezione di consonanti e respiri, preservazione dei transienti, stereo Linked |
+| APE — Artifact Prediction | stima del rischio a sei fattori in `ZiptaProcessor::controlTick` |
+| ASE — Artifact Suppression | strategie ZAIC (Manual / Assisted / Adaptive) |
+| TCE — Temporal Continuity | tracce di fase, traiettorie dei formanti, levigature, dissolvenze |
+| RVE — Reconstruction & Verification | monitor: rianalisi di ingresso allineato e uscita, indicatori, errore d'inviluppo |
+
+Le formule sono in `docs/MATHEMATICS.md`.
+
+## 3. Flusso del segnale
+
+```
+ingresso ─► SourceTracker (f0, confidenza, livelli, onset)  ──┐ interrogazioni causali
+   │                                                         │
+   ├─► Phase vocoder (analisi ─► FormantProcessor ─► guadagni per regione ─► sintesi)
+   ├─► PSOLA (mark ─► grani, fattore di formante α)          │
+   └─► Granulare (due testine)                               │
+         │ allineamento alla latenza comune (linee di ritardo)
+         ▼
+   miscela dei motori (pesi ibridi) ─► mix dry/wet (dry ritardato) ─► guadagno ─► bypass ─► uscita
+         │
+         └─► monitor (ingresso allineato e uscita) ─► triplo buffer ─► interfaccia
+```
+
+L'elaborazione procede a blocchi allineati a una griglia globale di 256 campioni (tick di controllo). Parametri, pesi
+e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensione dei blocchi dell'host.
+
+## 4. Contratto tempo reale
+
+- Tutta la memoria viene allocata in `prepare()`. Nel callback audio niente allocazioni, lock o I/O; un contatore di
+  allocazioni nei test lo verifica.
+- Lo stato condiviso con l'interfaccia passa per atomici (misuratori) e per un triplo buffer (snapshot del monitor):
+  un solo scrittore (audio) e un solo lettore (interfaccia), senza attese.
+- Denormali disattivati (FTZ/DAZ) nel callback; ingressi non finiti sanificati (test con NaN, infiniti e valori
+  estremi).
+- La latenza dipende da qualità, modalità, motore e integrità, ed è calcolata con la stessa funzione che il motore usa
+  (`ZiptaProcessor::latencyFor`). Il plugin la comunica all'host dal thread dei messaggi (timer a 10 Hz) prima che il
+  cambiamento raggiunga il thread audio.
+
+## 5. Plugin
+
+- **Parametri:** 35, con ID stabili (`Source/Parameters/ParameterLayout.h`); le scelte (modalità, motore…) sono salvate
+  per nome nei preset.
+- **MIDI:**
+  - pitch bend (±1–24 st);
+  - note relative al Do centrale (MIDI 60), ultima nota prioritaria;
+  - il blocco viene diviso agli eventi; un cambiamento ha effetto al tick successivo (≤ 5.3 ms a 48 kHz).
+- **LFO:** sinusoidale, libero o sincronizzato al tempo dell'host; durante la riproduzione la fase segue la posizione
+  del brano.
+- **Link:** la formante segue la trasposizione (e quella MIDI); il controllo FORMANT diventa un offset.
+- **Stato:** XML dell'APVTS con `stateVersion`. I parametri assenti in una sessione vecchia prendono il valore di
+  default.
+- **A/B:** due copie complete dello stato (thread dei messaggi); il primo passaggio a B parte da A.
+
+## 6. Interfaccia
+
+Stile condiviso con ZYGOTE COMP (`Source/UI/Theme.h`, `ZygoteLookAndFeel`). Monitor alimentati dallo snapshot del motore
+(circa 23 al secondo a 48 kHz):
+
+- **Formant monitor:** spettri, inviluppi d'ingresso, obiettivo e uscita, F1–F4 con confidenza.
+- **Pitch monitor:** storia di f0 d'ingresso, obiettivo e uscita su scala di semitoni (A4 = 440 Hz).
+- **Artifact monitor:** sette indicatori con spiegazione nel tooltip, rischio con i sei fattori, miscela dei motori,
+  strategie ZAIC o raccomandazione.
+
+Quattro pagine avanzate: Identity, Formants, Modulation, Engine. L'editor si ridimensiona da 960×640 a 1920×1280.
+
+## 7. Preset
+
+File JSON versionati (`schema: zygote-pitch-preset`, `schemaVersion: 1`), leggibili:
+
+```json
+{ "schema": "zygote-pitch-preset", "schemaVersion": 1, "name": "...", "category": "...",
+  "description": "...", "intendedSource": "...", "intendedResult": "...", "limitations": "...",
+  "author": "...", "version": "1.0.0",
+  "parameters": { "mode": "Vocal", "pitch": 3.0, "preserve": 1.0 } }
+```
+
+- **Fabbrica:** 257 preset in 22 categorie, inclusi nel binario (`juce_add_binary_data`) e generati da
+  `Tools/Presets/generate_factory_presets.py`.
+- **Utente:** in `Documents/ZYGOTE PITCH/Presets/User`.
+- **Regole di caricamento:**
+  - i parametri mancanti tornano al default, così un preset suona sempre uguale;
+  - le chiavi sconosciute vengono ignorate;
+  - i valori vengono limitati all'intervallo del parametro;
+  - qualità (latenza) e bypass non vengono mai salvati né applicati.
+
+## 8. Build e rilascio
+
+- **Strumenti:** CMake 3.25+, Ninja, MSVC (`scripts/build.ps1`). JUCE 9.0.7 e Catch2 3.16.1 vengono scaricati a
+  versioni fissate da `scripts/fetch_dependencies.ps1`.
+- **Runtime:** statico, quindi nessun redistribuibile Visual C++.
+- **Pacchetti:** `scripts/package_release.ps1` crea gli zip VST3 e Standalone con licenza, avvisi di terze parti,
+  istruzioni e SHA-256.

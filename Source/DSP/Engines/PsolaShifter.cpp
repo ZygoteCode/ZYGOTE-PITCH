@@ -263,17 +263,25 @@ void GranularShifter::process (const double* const* in, double* const* out, int 
             const bool above = delay[(std::size_t) k] > minDelay + window;
             if (below || above)
             {
-                // Jump by a whole number of periods when the input is periodic (in-phase splice).
+                // Periodic input: the window spans an EVEN number of periods, so the two taps, half a
+                // window apart, read the waveform in phase. With an odd number they were half a
+                // period apart and the crossfade passed through a cancellation: amplitude
+                // modulation at the splice rate with sidebands as strong as the shifted partial
+                // (docs/DEVELOPMENT_LOG.md).
                 double w = nominalWindow;
                 if (pitchQuery)
                 {
                     const auto info = pitchQuery (t - (long long) (minDelay + 0.5 * nominalWindow), t);
                     if (info.periodSamples > 0.0 && info.confidence > 0.6)
-                        w = std::max (1.0, std::round (nominalWindow / info.periodSamples)) * info.periodSamples;
+                        w = std::max (2.0, 2.0 * std::round (nominalWindow / (2.0 * info.periodSamples))) * info.periodSamples;
                 }
                 window = w;
+                // The leaving tap has zero weight at the edge of the range; it re-enters at the
+                // opposite edge exactly half a window from the other tap (whole periods away from
+                // it, so the two stay in phase), which is also about one window from where it left.
                 const double before = read (0, delay[(std::size_t) k]);
-                delay[(std::size_t) k] += below ? window : -window;
+                const double other = delay[(std::size_t) (1 - k)];
+                delay[(std::size_t) k] = below ? other + 0.5 * window : other - 0.5 * window;
                 delay[(std::size_t) k] = std::clamp (delay[(std::size_t) k], minDelay, minDelay + window);
                 const double after = read (0, delay[(std::size_t) k]);
                 spliceMismatch = 0.95 * spliceMismatch + 0.05 * std::abs (after - before);

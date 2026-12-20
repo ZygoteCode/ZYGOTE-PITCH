@@ -1,0 +1,61 @@
+# ZYGOTE PITCH — Protocollo di misura
+
+Come si misura ZYGOTE PITCH e perché. Le note di ricerca (`docs/research/`) mostrano che **non esiste una metrica
+oggettiva validata** per la qualità percepita del pitch shifting. Il protocollo misura perciò grandezze con verità
+nota su segnali sintetici e lascia la qualità percepita ai test d'ascolto, che non sono ancora stati fatti.
+
+## 1. Principi
+
+- **Verità nota.** Ogni segnale di prova è sintetico con f0, armoniche e inviluppo noti (`Tests/Support/TestSignals.h`,
+  `Analysis/Python/validate.py`). Il modello delle vocali è sorgente-filtro (Fant 1960): risonanze con guadagno
+  unitario in continua, sorgente glottale −12 dB/ottava sopra 100 Hz, radiazione +6 dB/ottava.
+- **Stimatori indipendenti.** La validazione Python misura con metodi diversi da quelli interni del plugin:
+  - periodicità dall'autocorrelazione raffinata a multipli crescenti del periodo;
+  - picco spettrale con zero-padding 16×;
+  - livelli delle armoniche da FFT lunghe.
+- **Uscita allineata.** Prima di confrontare si rimuove la latenza dichiarata (`zpitch_render --align`); la prova
+  d'allineamento verifica che sia quella giusta.
+- **Soglie motivate.** Ogni soglia dei test ha una ragione scritta accanto, per esempio il minimo teorico dello
+  stimatore per la preservazione dei formanti. Quando una misura ha contraddetto un'ipotesi, l'ipotesi è stata
+  scartata e annotata in `docs/DEVELOPMENT_LOG.md`.
+
+## 2. Test automatici C++ (Catch2)
+
+`zpitch_tests` (DSP) e `zpitch_plugin_tests` (plugin), eseguiti da `scripts/build.ps1`.
+
+| Area | Test |
+|---|---|
+| Fondamenti | FFT contro DFT diretta; somma costante dell'overlap-add di Hann; `princarg`; rapporti di pitch esatti |
+| Analisi | YIN alle 9 fondamentali della specifica; rumore e silenzio non vocalizzati; true envelope (errore RMS alle armoniche, ripple tra armoniche < 1 dB); formanti LPC-10 di /a/ a 110/160/230 Hz |
+| Motori | phase vocoder accurato e ritardo puro a r = 1; PSOLA accurato con passaggio invariato del non vocalizzato; granulare accurato e ritardo esatto a r = 1 |
+| ZIPTA | latenza dichiarata per ogni profilo e motore; trasparenza a impostazioni neutre; bypass e mix 0 esatti; accuratezza end-to-end in cents (110/220/440 Hz × ±1, ±5, ±12 st); preservazione dei formanti contro il minimo teorico; nessuna energia creata fuori banda; spostamento dei formanti a pitch invariato; stereo Linked; indipendenza dal blocco dell'host in ogni configurazione; nessuna allocazione e uscita finita su ingressi patologici; PSOLA su vibrato senza ritardo; granulare senza modulazione d'ampiezza profonda |
+| Plugin | ID dei parametri unici; salvataggio e ripristino dello stato; parametri mancanti al default; latenza dichiarata; bypass; MIDI note e pitch bend (con misura del pitch d'uscita); A/B; raccomandazioni delle modalità; Link |
+| Preset | ≥ 250 preset di fabbrica documentati con nomi unici; ogni preset si carica, non cambia qualità né bypass e produce audio finito; salvataggio, ricarica e cancellazione dei preset utente |
+
+## 3. Validazione Python
+
+`Analysis/Python/validate.py` → JSON in `Analysis/Reports/generated/`; `Analysis/Python/report.py` →
+`docs/VALIDATION.md`.
+
+1. **Accuratezza del pitch.** Matrice della specifica: 9 fondamentali × ±1, 2, 5, 7, 12, 24 semitoni, per cinque
+   configurazioni (phase vocoder in High Quality e in Balanced, PSOLA, granulare, ibrido). Segnali armonici di 2–3 s;
+   misura sulla parte stabile, da 0.8 s fino a 0.1 s dalla fine.
+2. **Preservazione dei formanti.** Vocale /a/ a 110/150/220 Hz, trasposizioni ±3, 5, 7, 12, con e senza
+   preservazione.
+3. **Integrità.**
+   - null test a impostazioni neutre;
+   - impulso allineato con elaborazione attiva;
+   - invarianza ai blocchi (512 fissi contro lunghezze casuali);
+   - latenza dichiarata per profilo e motore.
+4. **CPU.** `zpitch_perf` (5 s per configurazione, 44.1/48/96 kHz).
+
+## 4. Test d'ascolto (non ancora svolti)
+
+Proposta per le prossime versioni, dalle note di ricerca:
+
+- **Formato:** test di tipo MUSHRA (ITU-R BS.1534) con riferimento nascosto e ancora.
+- **Materiale:** voce parlata e cantata, maschile e femminile, strumenti monofonici e polifonici, batteria.
+- **Trasposizioni:** ±2, ±5, ±12 semitoni.
+- **Confronti:** ZYGOTE PITCH nei suoi motori e, come riferimenti esterni, librerie open source come Rubber Band e
+  SoundTouch. Queste sono usate solo come baseline A/B, mai come codice distribuito.
+- **Dataset con licenze permissive:** VCTK (CC BY 4.0), VocalSet (CC BY 4.0), Common Voice (CC0).

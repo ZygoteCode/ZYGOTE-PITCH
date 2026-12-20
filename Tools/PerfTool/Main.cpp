@@ -3,7 +3,8 @@
 //   zpitch_perf [seconds]
 //
 // Renders a stereo harmonic test signal (+5 semitones, formant preservation on) and prints the
-// real-time factor (processing time / audio time) and the share of one core it represents.
+// real-time factor (processing time / audio time) and the share of one core it represents; each
+// value is the fastest of three runs.
 
 #include "DSP/Core/DspInfo.h"
 #include "DSP/ZIPTA/ZiptaProcessor.h"
@@ -43,13 +44,20 @@ int main (int argc, char** argv)
                     l[(std::size_t) i] = (float) (0.2 * v);
                     r[(std::size_t) i] = (float) (0.18 * v);
                 }
-                const auto t0 = std::chrono::steady_clock::now();
-                for (int off = 0; off < n; off += 512)
+                // Three runs, the fastest kept: other processes can only make a run slower.
+                double el = 1.0e30;
+                for (int rep = 0; rep < 3; ++rep)
                 {
-                    float* ch[2] = { l.data() + off, r.data() + off };
-                    z.process (ch, 2, std::min (512, n - off));
+                    auto lc = l, rc = r;
+                    z.reset();
+                    const auto t0 = std::chrono::steady_clock::now();
+                    for (int off = 0; off < n; off += 512)
+                    {
+                        float* ch[2] = { lc.data() + off, rc.data() + off };
+                        z.process (ch, 2, std::min (512, n - off));
+                    }
+                    el = std::min (el, std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count());
                 }
-                const double el = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
                 std::printf ("%-8.0f %-15s %-14s %7.1f ms %10.4f %7.1f%%\n", fs, qualityName ((QualityMode) q), algorithmName (a),
                              1000.0 * z.getLatencySamples() / fs, el / seconds, 100.0 * el / seconds);
             }
