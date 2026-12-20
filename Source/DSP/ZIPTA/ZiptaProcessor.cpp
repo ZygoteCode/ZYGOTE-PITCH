@@ -207,6 +207,8 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
             st.voicedLevelDb = src.levelDb + 0.97 * (st.voicedLevelDb - src.levelDb);
         src.voicedReferenceDb = st.voicedLevelDb;
         src.transient = v.transient;
+        v.f0Hz = e.voiced ? e.f0Hz : 0.0;
+        v.f0Confidence = e.voiced ? e.confidence : 0.0;
         auto settings = formantSettingsFor (index);
         settings.formantRatio = v.formantRatio;
         st.fp.process (v.refMagnitude, v.ratio, src, settings, v.gain);

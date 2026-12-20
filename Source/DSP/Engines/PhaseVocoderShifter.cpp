@@ -175,11 +175,14 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
 
     // 2. Per-bin output gain (formant processing and analysis hooks).
     std::fill (gain.begin(), gain.begin() + bins, 1.0);
+    frameF0 = frameF0Confidence = 0.0;
     if (frameCallback)
     {
         FrameView view { refMag.data(), refFrameWin.data(), refFrameRaw.data(), bins, ratio, formantRatio,
                          sampleIndex - 1, lastTransient, gain.data() };
         frameCallback (view);
+        frameF0 = view.f0Hz;
+        frameF0Confidence = view.f0Confidence;
     }
 
     // The gain is read per region of influence, at the region's target (peak) bin, and applied to
@@ -252,11 +255,13 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
             {
                 pk.target = k;
                 pk.psi = refPhase[(std::size_t) k];
+                pk.w = k;
                 continue;
             }
             double w = k;
             if (hasPrevious)
                 w = k + princarg (refPhase[(std::size_t) k] - prevRefPhase[(std::size_t) k] - omegaHop * k) / omegaHop;
+            pk.w = w;
             const double wTarget = ratio * w;
             pk.target = (int) std::lround (wTarget);
             double psi = refPhase[(std::size_t) k];
@@ -273,6 +278,42 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
                     psi = princarg (best->psi + omegaHop * wTarget);
             }
             pk.psi = psi;
+        }
+
+        // 4b. Shape-invariant harmonic locking: harmonics h >= 2 (peaks within 0.2 w_1 of h w_1)
+        //     take their synthesis phase from the fundamental's, psi_h = h psi_1 + phi_h - h phi_1.
+        //     The fundamental is the peak within 25 % of the tracker's f0 and within 40 dB of the
+        //     strongest peak; without one (weak fundamental, unvoiced, uncertain) nothing changes.
+        if (harmonicLocking && ! identity && ! lastTransient && hasPrevious && frameF0 > 0.0 && frameF0Confidence > 0.7)
+        {
+            const double w0 = frameF0 * n / fs;
+            double strongest = 0.0;
+            for (std::size_t p = 0; p < peakCount; ++p)
+                strongest = std::max (strongest, refMag[(std::size_t) peaks[p].bin]);
+            std::size_t h1 = peakCount;
+            double bestDist = 0.25 * w0;
+            for (std::size_t p = 0; p < peakCount; ++p)
+            {
+                const double d = std::abs (peaks[p].w - w0);
+                if (d < bestDist && refMag[(std::size_t) peaks[p].bin] > 0.01 * strongest)
+                {
+                    bestDist = d;
+                    h1 = p;
+                }
+            }
+            if (h1 < peakCount && peaks[h1].w > 0.5)
+            {
+                const double w1 = peaks[h1].w, psi1 = peaks[h1].psi, phi1 = refPhase[(std::size_t) peaks[h1].bin];
+                for (std::size_t p = 0; p < peakCount; ++p)
+                {
+                    if (p == h1)
+                        continue;
+                    const double h = std::round (peaks[p].w / w1);
+                    if (h < 2.0 || std::abs (peaks[p].w - h * w1) > 0.2 * w1)
+                        continue;
+                    peaks[p].psi = princarg (h * psi1 + refPhase[(std::size_t) peaks[p].bin] - h * phi1);
+                }
+            }
         }
 
         // 5. Translate and rotate every region, identically for all linked channels.

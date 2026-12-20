@@ -21,7 +21,7 @@ normalizzazione dell'overlap-add è `1 / Σ_m w²[n − mH]`, costante per ogni 
 
 ## 2. Source Characterization Engine (SCE)
 
-### 2.1 Frequenza fondamentale (YIN)
+### 2.1 Frequenza fondamentale (YIN e tracciamento probabilistico)
 
 De Cheveigné & Kawahara 2002 (passi 1–5), funzione differenza calcolata con FFT:
 
@@ -37,6 +37,31 @@ De Cheveigné & Kawahara 2002 (passi 1–5), funzione differenza calcolata con F
 - interpolazione parabolica sul minimo;
 - frame vocalizzato se `d' < 0.3`, confidenza `1 − d'`;
 - mediana di `log2 f0` sugli ultimi 3 frame vocalizzati, che scarta gli errori d'ottava isolati.
+
+Questa è la **modalità classica**. Dalla 0.2.0 la modalità predefinita è **probabilistica**, sul modello di pYIN
+(Mauch & Dixon 2014), resa causale:
+
+1. **Candidati:** i primi 8 minimi locali di `d'` in ordine di ritardo più gli 8 più profondi tra gli altri,
+   raffinati con la parabola; a ognuno si applica la verifica dei multipli. Tenere solo i più profondi perdeva il
+   periodo vero di una voce acuta pulita, i cui 17 multipli hanno tutti `d' ≈ 0`.
+2. **Probabilità dei candidati:** 100 soglie `s = 0.01…1.00` pesate con una Beta(2, 34/3) (media 0.15, la soglia
+   classica). Per ogni soglia il primo candidato sotto `s` prende il peso della soglia; se nessuno è sotto, il minimo
+   globale ne prende `p_a = 0.01` e il resto va a "non vocalizzato".
+3. **Modello di Markov nascosto** su celle di 20 cents tra `f_min` e `f_max`, ciascuna vocalizzata o no, filtrato in
+   avanti (nessuno sguardo al futuro, quindi nessuna latenza in più):
+   - il pitch si muove al più di 12 celle (2.4 semitoni) per hop con nucleo triangolare, più un termine uniforme
+     dello 0.5 % per i salti (arpeggi d'ottava); pYIN usa 2.5 semitoni e nessun termine di salto;
+   - la sonorità resta con probabilità 0.99 (come pYIN).
+4. **Uscita:** `P(vocalizzato)`; f0 del candidato più vicino alla cella vocalizzata più probabile; vocalizzato se
+   `P > 0.5`; confidenza `P · (1 − d')`. Il candidato resta disponibile anche quando il frame non è vocalizzato (serve
+   al mantenimento del periodo in PSOLA, 3.2).
+
+Misure (Tests/Unit/AnalysisTests.cpp e VocalSet, docs/DEVELOPMENT_LOG.md):
+
+- arpeggio sintetico con salti d'ottava 110–440 Hz: 0 errori su 140 frame lontani dai cambi di nota;
+- voce contro rumore alternati: `P(vocalizzato)` medio 1.00 sulla voce, 0.0001 sul rumore;
+- voce soffiata con fondamentale debole: errori d'ottava non superiori al classico (0 per entrambi a 98, 196, 330 Hz);
+- lip trill su VocalSet: frame vocalizzati dall'82.6 % al 91.3 % (la tecnica è vocalizzata per tutta la durata).
 
 Le stime vengono calcolate ogni 256 campioni (a 48 kHz, scalati con fs). Ogni stima porta due tempi:
 `computedAt` (ultimo campione usato) e `describes = computedAt − W − hop` (centro del frame, un hop prima per la
@@ -68,12 +93,24 @@ IFFT, così ogni fase si riferisce al centro del frame (sezione 3.1.1):
 4. **Bin di destinazione:** `k' = round(r ŵ)`. Spostamento intero `d = k' − k` applicato a tutta la regione.
 5. **Fase di sintesi del picco:** `ψ = ψ_prev + 2πH r ŵ / N`. `ψ_prev` è la fase del picco del frame precedente con
    destinazione entro ±1 bin; se non esiste, o il frame è un transiente, `ψ = φ_k` (ripartenza).
+5b. **Phase locking armonico (forma invariata, dalla 0.2.0):** nei frame vocalizzati (confidenza > 0.7) il picco
+   entro il 25 % della f0 del tracker, ed entro 40 dB dal picco più forte, è la fondamentale. Ogni picco armonico
+   (entro `0.2 ŵ_1` da `h ŵ_1`, `h ≥ 2`) prende `ψ_h = h ψ_1 + (φ_h − h φ_1)`. Così le relazioni di fase tra le
+   armoniche, cioè la forma d'onda di ogni periodo, restano quelle dell'ingresso; per un segnale armonico gli
+   incrementi di fase restano coerenti con le frequenze `r ŵ_h`. Propagate ciascuna per conto suo, le fasi delle
+   armoniche perdevano ogni relazione: 60–130° dalle relazioni dell'ingresso su una vocale sorgente-filtro, con una
+   deriva di 24–125° sotto vibrato (sezione 3.1.2).
 6. **Phase locking a identità:** tutti i bin della regione ruotano di `θ = ψ − φ_k`, conservando le relazioni di fase
    attorno al picco.
 7. **Guadagno di correzione** (sezione 4): letto al bin di destinazione e applicato a tutta la regione, così lobo
    principale e lobi laterali di una sinusoide sono scalati insieme.
 8. **Transienti:** nei frame con flusso spettrale sopra soglia la fase riparte e una quota `b` dello spettro non
-   trasposto viene mantenuta (`b` dipende da Transient Preserve e dalla modalità).
+   trasposto viene mantenuta (`b` dipende da Transient Preserve e dalla modalità). Il flusso è la salita media (dB)
+   del modulo sopra 1 kHz sui bin entro 60 dB dal massimo **dell'intero frame** (almeno 4 bin). Fino alla 0.1.1 il
+   riferimento era il massimo sopra 1 kHz: su un tono basso quei bin contengono solo dispersione della finestra, il
+   cui livello oscilla di molti dB da un frame all'altro con la fase del parziale. Il 24 % dei frame di un tono
+   stazionario a 220 Hz era preso per transiente e ripartiva di fase, spezzando il parziale trasposto in componenti a
+   pochi hertz l'una dall'altra (energia fuori dai parziali −1.8 dB; ora −77 dB).
 
 #### 3.1.1 Perché la fase va riferita al centro del frame
 
@@ -82,6 +119,36 @@ Spostare una regione di `d` bin interi lascia, dentro il frame, un errore di fre
 `πδ`. Per un parziale stazionario resta costante e si compensa. Sotto vibrato `δ` cambia da frame a frame, e i frame
 sovrapposti si cancellano in parte: misurato −3,2…−6,5 dB con vibrato di 5 Hz a N = 4096, preservazione disattivata.
 Con la fase al centro l'errore è nullo dove la finestra è massima: −0,4…−1,3 dB (docs/DEVELOPMENT_LOG.md).
+
+#### 3.1.2 Phasiness e valutazione di PGHI
+
+La "phasiness" è la perdita delle relazioni di fase tra i parziali (coerenza verticale): la forma del periodo cambia e
+gli impulsi si spalmano. Misura (`Analysis/Python/pghi_eval.py`, vocale sorgente-filtro a fase naturale, f0 110 e
+220 Hz, anche con vibrato ±50 cents):
+
+- **errore di forma:** per finestre di 3 periodi, fasi armoniche ai minimi quadrati `θ_h`; `δ_h = θ_h − h θ_1` non
+  dipende dall'origine dei tempi e fissa la forma d'onda; errore = media pesata con l'ampiezza di
+  `|princarg(δ_h,uscita − δ_h,ingresso)|`. Il ricampionamento esatto dà 0.0°;
+- **deriva:** deviazione standard circolare di `δ_h` nel tempo;
+- **picco degli impulsi:** fattore di cresta per periodo nella banda 1.5–5 kHz, contro il ricampionamento esatto.
+
+PGHI è stato provato nella forma pubblicata (Průša & Holighaus 2017, "Phase vocoder done right", con la versione in
+tempo reale RTPGHI): modifica della durata di `r` con integrazione a heap del gradiente di fase, poi
+ricampionamento di `1/r`. Due varianti per la derivata temporale della fase: dal modulo (relazioni della finestra
+gaussiana, Hann con `γ = 0.25645 L²`) e dalla fase d'analisi (frequenza istantanea).
+
+Esito, prima del phase locking armonico:
+
+| Metodo | Errore di forma | Deriva (stazionario / vibrato) | Cresta impulsi vs ricampionamento |
+|---|---|---|---|
+| PV del plugin (Balanced, High) | 62–128° | 0° / 24–125° | −0.3…−6.1 dB |
+| PGHI, gradiente temporale dal modulo | 68–100° | 95–150° / 25–93° | −0.2…−2.8 dB |
+| PGHI, gradiente temporale dalla fase | 32–98° | 0–1° / 10–20° | −2.3…+1.7 dB |
+
+PGHI ricostruisce la fase dal modulo: è coerente, ma non può recuperare le relazioni di fase della voce, perché il
+modulo di armoniche risolte non le contiene. Per la voce la soluzione mirata è il phase locking armonico (punto 5b):
+nel test unitario l'errore delle relazioni di fase passa da 75–132° a 0.0007–0.07°. PGHI non è stato adottato; i
+valori dopo il locking sono in docs/DEVELOPMENT_LOG.md.
 
 Con `r = 1` e guadagno unitario il frame passa invariato. Il motore diventa allora un ritardo esatto di `N − 1`
 campioni (test: identità bit a bit). In stereo Linked, picchi, regioni e rotazioni vengono dal segnale di
@@ -95,6 +162,12 @@ Moulines & Charpentier 1990, nella forma con marcatori sincroni al periodo:
   ±0.25·T_a, pesato `1 − 0.3|k − k_pred|/search` verso la previsione. Un mark viene piazzato solo quando la stima di
   pitch che descrive la sua posizione è disponibile (anticipo `W + 1.5·hop`).
 - **Frame non vocalizzati:** mark ogni 5 ms con `r = 1`, quindi le consonanti passano invariate.
+- **Mantenimento del periodo (dalla 0.2.0):** un frame che il tracker non chiama vocalizzato ma che è "simile a voce"
+  (`d' < 0.5`, sopra −70 dBFS ed entro 30 dB dal livello dei frame vocalizzati: fry, lip trill, attacchi ruvidi)
+  tiene l'ultimo periodo valido e segue il candidato del tracker finché resta entro un semitono; ogni candidato
+  coerente rinnova il mantenimento, che senza candidati termina dopo 600 ms. Un tratto simile a voce senza frame
+  vocalizzati prima parte dal suo candidato quando questo resta coerente per 15 ms di mark consecutivi. Così fry e lip
+  trill vengono trasposti invece di passare al pitch originale.
 - **Mark di sintesi:** avanzano di `T_s = T_a / r`; ognuno usa il mark di analisi più vicino.
 - **Grani:** Hann di semilarghezza `h = min(max(T_a, T_s/2), T_max)`. Con il fattore di formante `α` il grano viene
   ricampionato: posizione d'ingresso `m + (o − s)·α`, semilarghezza d'uscita `h/α`, con `α ∈ [0.5, 2]`.
@@ -147,6 +220,24 @@ Scelte misurate (docs/DEVELOPMENT_LOG.md):
 - L'avvio dal massimo mobile porta l'inviluppo entro 0–1 dB dai picchi in 2 iterazioni. Partendo da L restava
   18–37 dB sotto dopo 6 iterazioni.
 
+#### 4.1.1 Armoniche rade (voci acute, falsetto) e frame simili a voce (fry)
+
+- **Inviluppo per i picchi armonici:** per ogni armonica `h f0` il massimo di `L` entro `±0.3 f0`, raffinato con la
+  parabola; tra due armoniche interpolazione di Hermite cubica (Catmull-Rom, pendenze dai vicini), costante prima della
+  prima e dopo l'ultima. Con segmenti lineari un picco formantico che cade tra due armoniche veniva tagliato dalla
+  corda: il livello d'uscita di una vocale a 440 Hz trasposta di +5 st era 4.0 dB sotto l'ideale (con la cubica 3.2 dB;
+  la cubica è più vicina all'ideale in 20 casi su 24 tra 262 e 587 Hz a ±5 e ±12 st). È esatto
+  alle armoniche, dove il lifter `0.85 fs/f0` non riesce a seguire i cambi di livello da un'armonica all'altra quando
+  le armoniche sono poche. Si usa nei frame con confidenza > 0.8, con peso `smoothstep(f0; 200, 300 Hz)` rispetto al
+  true envelope.
+  - Pavimento dello stimatore nella misura di preservazione (vocale /a/ sintetica): true envelope 2.6–13 dB a
+    f0 220–784 Hz, inviluppo armonico 0.1–6 dB.
+  - Errore di preservazione del plugin a 330–587 Hz: da 4.2–10.0 dB a 0.5–4.3 dB (test "high voices with sparse
+    harmonics").
+- **Frame simili a voce non vocalizzati** (stessa definizione del mantenimento in PSOLA): lifter del candidato del
+  tracker, con f0 di almeno 100 Hz (impulsi irregolari, struttura fine non armonica), invece dell'inviluppo grossolano
+  a 1 kHz pensato per il rumore, che fondeva F1 e F2.
+
 ### 4.2 Formanti (LPC-10, radici)
 
 - **Spettro:** la potenza del frame su 0–5.5 kHz, pre-enfatizzata con `|1 − 0.9 e^{−jπk/K}|²`, dà l'autocorrelazione
@@ -192,7 +283,12 @@ originale" (consonanti e respiri, sezione 5):
 `G(f) = E_t(f) − E(f/r)`. `E(f/r)` è l'inviluppo che lo spettro trasposto porta con sé, perché le parziali si muovono
 di `r` con le loro ampiezze. Regolarizzazione:
 
-- `|G| ≤ G_max`: 24 dB, 18–30 dB secondo la modalità, ridotto dalla strategia ZAIC "correction limit";
+- `|G| ≤ G_max`: 24 dB, 18–30 dB secondo la modalità, ridotto dalla strategia ZAIC "correction limit"; dalla 0.2.0
+  moltiplicato per `clamp(d/8, 1, 2)`, con `d = 12·|log2 r − log2 α_f|` la distanza in semitoni tra l'inviluppo
+  trasposto e quello obiettivo. Una caratteristica spostata di `d` semitoni richiede una correzione pari circa alla
+  pendenza dell'inviluppo per `d`: la vocale di test chiede fino a 36.5 dB a 12 st (3 dB per semitono). Con 24 dB fissi
+  la correzione si saturava e l'errore a ±12 st era 6.3–6.5 dB contro un pavimento dello stimatore di 1.7–2.3 dB;
+  ora 2.2–2.3 dB. Fino a 8 st non cambia nulla;
 - `G` pesato con `smoothstep(E(f/r) − E_max; −72, −60)` dB, cioè nessuna correzione dove l'inviluppo della sorgente è
   sul suo fondo;
 - con `p = 1`, `α = 1`, `r = 1` e impostazioni neutre `G = 0` esattamente.

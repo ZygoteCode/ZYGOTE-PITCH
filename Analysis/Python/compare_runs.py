@@ -132,8 +132,17 @@ def compare_vocalset(old: dict, new: dict, out: list, better: list):
         if o["finite"] and not n["finite"]:
             out.append(f"vocalset {name}: non-finite output")
         if not per_technique and not nan(o["level"]) and not nan(n["level"]) and abs(n["level"] - o["level"]) > 0.5:
-            (out if abs(n["level"]) > abs(o["level"]) else better).append(
-                f"vocalset {name} level: {o['level']:+.2f} -> {n['level']:+.2f} dB")
+            # With the envelope preserved the ideal level change is not 0 dB at large shifts: the partials
+            # sample the envelope at a different density (synthetic vowel, f0 110-220 Hz: -12 st +2.4 to
+            # +3.6 dB, +12 st -3.6 to -7.0 dB). There a move towards the expected sign is not a regression.
+            shift = k[1]
+            preserved = "Granular" not in k[0] and "Reference" not in k[0]
+            if preserved and abs(shift) >= 7:
+                expected = -1.0 if shift > 0 else 1.0
+                worse = (n["level"] - o["level"]) * expected < 0.0 or abs(n["level"]) > 4.5
+            else:
+                worse = abs(n["level"]) > abs(o["level"])
+            (out if worse else better).append(f"vocalset {name} level: {o['level']:+.2f} -> {n['level']:+.2f} dB")
 
 
 def main() -> int:

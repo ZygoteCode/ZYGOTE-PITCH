@@ -153,9 +153,19 @@ void SpectralEnvelope::estimateHarmonic (const double* logMag, double f0Hz, doub
         {
             while (seg + 1 < count && harmonicPos[(std::size_t) seg + 1] < k)
                 ++seg;
-            const double x0 = harmonicPos[(std::size_t) seg], x1 = harmonicPos[(std::size_t) seg + 1];
-            const double u = (k - x0) / std::max (x1 - x0, 1.0e-9);
-            envelope[k] = harmonicLevel[(std::size_t) seg] + u * (harmonicLevel[(std::size_t) seg + 1] - harmonicLevel[(std::size_t) seg]);
+            // Cubic Hermite (Catmull-Rom) through the harmonic levels: exact at the harmonics, with
+            // slopes from the neighbours, so a formant peak that falls between two harmonics bulges the
+            // curve instead of being cut by a chord (linear segments put the level of a 440 Hz vowel
+            // shifted +5 st 4 dB below the ideal; docs/DEVELOPMENT_LOG.md).
+            const auto P = [&] (int i) { return harmonicPos[(std::size_t) std::clamp (i, 0, count - 1)]; };
+            const auto V = [&] (int i) { return harmonicLevel[(std::size_t) std::clamp (i, 0, count - 1)]; };
+            const double x0 = P (seg), x1 = P (seg + 1), h = std::max (x1 - x0, 1.0e-9);
+            const double u = (k - x0) / h;
+            const double m0 = seg > 0 ? (V (seg + 1) - V (seg - 1)) / std::max (P (seg + 1) - P (seg - 1), 1.0e-9) * h : V (seg + 1) - V (seg);
+            const double m1 = seg + 2 < count ? (V (seg + 2) - V (seg)) / std::max (P (seg + 2) - P (seg), 1.0e-9) * h : V (seg + 1) - V (seg);
+            const double u2 = u * u, u3 = u2 * u;
+            envelope[k] = (2.0 * u3 - 3.0 * u2 + 1.0) * V (seg) + (u3 - 2.0 * u2 + u) * m0
+                          + (-2.0 * u3 + 3.0 * u2) * V (seg + 1) + (u3 - u2) * m1;
         }
     }
 }

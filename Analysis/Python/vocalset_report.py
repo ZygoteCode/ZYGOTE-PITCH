@@ -25,6 +25,14 @@ def mean(v):
     return float(np.mean(v)) if v else float("nan")
 
 
+def pooled(sel, key="gross_rate", weight="frames"):
+    """Frame-weighted rate over a group of renders: a file with 2 valid frames must not weigh as much as one with
+    600 (lip trills and fry often have few frames voiced in both signals)."""
+    v = [(x[key], x.get(weight, 0)) for x in sel if x.get(key) == x.get(key) and x.get(key) is not None and x.get(weight, 0) > 0]
+    w = sum(n for _, n in v)
+    return float(sum(r * n for r, n in v) / w) if w > 0 else float("nan")
+
+
 def f(v, d=1, suffix=""):
     return "–" if v != v else f"{v:.{d}f}{suffix}"
 
@@ -85,21 +93,39 @@ def main() -> None:
             np_ = med([x.get("ltas_distance_db_no_preservation", float("nan")) for x in sel])
             ltxt = f(ltas, 1, " dB") + (f" (senza preservazione {np_:.1f} dB)" if np_ == np_ else "")
             L.append(f"| {c} | {s:+d} st | {len(sel)} | {f(med([x['rms_cents'] for x in sel]), 1, ' ct')} | "
-                     f"{f(100 * mean([x['gross_rate'] for x in sel]), 1, ' %')} | {ltxt} | "
+                     f"{f(100 * pooled(sel), 1, ' %')} | {ltxt} | "
                      f"{int(sum(x['clicks'] for x in sel)) if c != ORDER[0] else '–'} | "
                      f"{f(med([x['level_change_db'] for x in sel]), 1, ' dB')} |")
     nonfinite = sum(1 for x in rows if not x["finite"])
     L += ["", f"Uscite con valori non finiti: {nonfinite} su {len(rows)} render.", ""]
 
     L += ["## Errori grossolani per tecnica (±5 semitoni)", "",
-          "Quota di frame con |errore| > 50 cents. La colonna del ricampionamento è il pavimento della misura.", "",
+          "Quota di frame con |errore| > 50 cents, pesata con il numero di frame validi di ogni file. La colonna del "
+          "ricampionamento è il pavimento della misura.", "",
           "| Tecnica | " + " | ".join(c.replace("Reference: ", "") for c in ORDER) + " |",
           "|---|" + "---|" * len(ORDER)]
     for t in techniques:
         cells = []
         for c in ORDER:
             sel = [x for x in rows if x["technique"] == t and x["config"] == c and abs(x["shift"]) == 5]
-            cells.append(f(100 * mean([x["gross_rate"] for x in sel]), 1, " %"))
+            cells.append(f(100 * pooled(sel), 1, " %"))
+        L.append(f"| {t} | " + " | ".join(cells) + " |")
+    L.append("")
+
+    eng = ORDER[1:]
+    L += ["## Frame non trasposti per tecnica (±5 semitoni)", "",
+          "Frame energici con un minimo di periodicità in entrambi i segnali (NCCF > 0,5) in cui il pitch d'uscita è più "
+          "vicino a quello d'ingresso che all'obiettivo; pesata con il numero di frame. Il phase vocoder traspone tutto: "
+          "la sua colonna è di fatto il pavimento della misura, alto su vocal fry e lip trill dove l'NCCF salta tra "
+          "periodicità diverse (impulsi, anelli dei formanti, sottoarmoniche).", "",
+          "| Tecnica | " + " | ".join(eng) + " |", "|---|" + "---|" * len(eng)]
+    for t in techniques:
+        cells = []
+        for c in eng:
+            sel = [x for x in rows if x["technique"] == t and x["config"] == c and abs(x["shift"]) == 5]
+            v = pooled(sel, "untransposed_rate", "untransposed_frames") if all("untransposed_frames" in x for x in sel) \
+                else mean([x.get("untransposed_rate", float("nan")) for x in sel])
+            cells.append(f(100 * v, 1, " %"))
         L.append(f"| {t} | " + " | ".join(cells) + " |")
     L.append("")
 
@@ -114,9 +140,9 @@ def main() -> None:
     def cfg(c, s, key, fn=med):
         sel = by.get((c, s), [])
         return fn([x[key] for x in sel]) if sel else float("nan")
-    ref5 = [100 * cfg("Reference: resampling", s, "gross_rate", mean) for s in (-5, 5)]
-    ref12 = [100 * cfg("Reference: resampling", s, "gross_rate", mean) for s in (-12, 12)]
-    eng5 = [100 * cfg(c, s, "gross_rate", mean) for c in ORDER[1:] for s in (-5, 5)]
+    ref5 = [100 * pooled(by.get(("Reference: resampling", s), [])) for s in (-5, 5)]
+    ref12 = [100 * pooled(by.get(("Reference: resampling", s), [])) for s in (-12, 12)]
+    eng5 = [100 * pooled(by.get((c, s), [])) for c in ORDER[1:] for s in (-5, 5)]
     L += ["## Lettura", "",
           f"- **Pitch.** A ±5 semitoni gli errori grossolani di tutti i motori ({min(eng5):.1f}–{max(eng5):.1f} %) sono "
           f"allo stesso livello del pavimento della misura ({min(ref5):.1f}–{max(ref5):.1f} %): ciò che resta viene dallo "
@@ -125,28 +151,38 @@ def main() -> None:
           "- **Inviluppo.** Con la preservazione la distanza dello spettro medio a lungo termine si dimezza circa rispetto "
           "alla trasposizione senza preservazione. Sui toni lunghi (messa di voce) la distanza è più alta per tutti: con "
           "poche altezze le bande di terzo d'ottava basse contengono una o due armoniche, e spostarle cambia l'energia di "
-          "banda anche se l'inviluppo è conservato.",
+          "banda anche se l'inviluppo è conservato. A ±12 semitoni alcune bande restano senza parziali d'uscita: lì "
+          "un'uscita più pulita (meno energia tra le armoniche) aumenta la distanza. Esempio m3, Auto +12: 5,2 dB in "
+          "v0.1.1, 10,0 dB ora, con energia tra le armoniche scesa da −14,3 a −24,0 dB; il ricampionamento esatto ha "
+          "−41 e −33 dB nelle bande di 400 e 630 Hz, prive di parziali.",
           "- **Click.** Nessuno nel phase vocoder; pochi in PSOLA, nel granulare e in Auto (al massimo circa uno ogni 70 s di "
           "audio). Gli eventi ispezionati sono attacchi dopo il silenzio (pre-eco di metà grano o di metà frame, tipico "
           "dell'overlap-add) e impulsi irregolari di lip trill e vocal fry nel granulare.",
           "- **Livello.** Con la preservazione una trasposizione verso l'alto abbassa il livello: le parziali spostate in "
           "alto campionano l'inviluppo dove è più basso. L'entità dipende dall'inviluppo della voce.", "",
           "## Correzioni nate da queste prove", "",
-          "Dettagli e misure prima/dopo in `docs/DEVELOPMENT_LOG.md`:", "",
-          "1. **Phase vocoder.** Inquadratura a fase zero. Con vibrato i frame si cancellavano in parte: il PV High perdeva "
-          "−3,2 / −6,3 dB a −5 / +5 semitoni, ora −0,7 / −3,3 dB, cioè il valore atteso.",
-          "2. **YIN.** Verifica dei multipli del periodo. Sulla voce belt la terza armonica dominante faceva restituire "
-          "3·f0, e PSOLA sbagliava di ottave e quinte.",
-          "3. **Ibrido.**",
-          "   - Il peso PSOLA ora riguarda l'istante del contenuto: prima anticipava di circa 57 ms.",
-          "   - Il peso è moltiplicato per la quota di grani PSOLA vocalizzati, con dissolvenza di 4 ms: niente più "
-          "componente non trasposta quando la confidenza cala (−15 dB prima, −28 dB dopo, su segnale di prova).", "",
+          "Dettagli e misure prima/dopo in `docs/DEVELOPMENT_LOG.md`.", "",
+          "**0.2.0**", "",
+          "1. **Phase vocoder, rilevatore di transienti.** La soglia di 60 dB si riferisce ora al massimo dell'intero "
+          "spettro. Riferita al massimo sopra 1 kHz contava come transienti le oscillazioni della dispersione della "
+          "finestra su toni con poca energia alta: le fasi ripartivano e i parziali trasposti si spezzavano.",
+          "2. **Phase vocoder, phase locking armonico.** Le fasi delle armoniche seguono quella della fondamentale, così "
+          "la forma d'onda del periodo resta quella dell'ingresso (niente phasiness sulle vocali stazionarie).",
+          "3. **Tracciamento del pitch probabilistico** (stile pYIN, causale) e **mantenimento del periodo in PSOLA** su "
+          "fry e lip trill.",
+          "4. **Formanti a ±12 semitoni:** limite di correzione proporzionale allo spostamento; inviluppo sui picchi "
+          "armonici per le voci acute.", "",
+          "**0.1.1**", "",
+          "1. **Phase vocoder.** Inquadratura a fase zero: con vibrato i frame si cancellavano in parte.",
+          "2. **YIN.** Verifica dei multipli del periodo (terza armonica dominante sulla voce belt).",
+          "3. **Ibrido.** Peso PSOLA all'istante del contenuto e moltiplicato per la quota di grani vocalizzati.", "",
           "## Limiti", "",
           "- Un file per cantante e tecnica, primi 6 s.",
-          "- Stimatore NCCF con i suoi errori, quantificati dal pavimento del ricampionamento.",
-          "- Nessun test d'ascolto: le misure non escludono artefatti udibili come phasiness o attacchi ammorbiditi.",
-          "- PSOLA forzato lascia non trasposti i frame a bassa confidenza (lip trill, fry, breathy), per scelta di "
-          "progetto come per le consonanti; Auto e Hybrid li affidano al phase vocoder.", ""]
+          "- Stimatore NCCF con i suoi errori, quantificati dal pavimento del ricampionamento; su vocal fry e lip trill "
+          "anche la quota di frame non trasposti ha un pavimento alto (si veda la colonna del phase vocoder).",
+          "- Distanza dell'inviluppo a bande di terzo d'ottava: sui toni lunghi dipende da quante armoniche cadono in ogni "
+          "banda.",
+          "- Nessun test d'ascolto: le misure non escludono artefatti udibili come attacchi ammorbiditi.", ""]
     OUT.write_text("\n".join(L), encoding="utf-8")
     print(f"wrote {OUT}")
 

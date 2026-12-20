@@ -21,8 +21,14 @@ namespace zygote::pitch
     advances with its new frequency, psi_p = psi_prev + 2 pi r w_p H / N (Laroche & Dolson 1999,
     peak-based pitch shifting with identity phase locking: the phase relations inside a region are
     kept, so the partial stays coherent). Partials are followed between frames by their target
-    bin. Transient frames (positive spectral flux above the threshold) keep the analysis phases and
-    restart the phase tracks, which keeps the attack's vertical phase alignment. Linked channels
+    bin. Shape-invariant harmonic locking (voiced frames, f0 given by the frame callback): the
+    peaks of harmonics h >= 2 take psi_h = h psi_1 + (phi_h - h phi_1) from the fundamental's
+    synthesis phase psi_1, so the phase relations between harmonics, hence the waveform of each
+    period, stay those of the input. Propagated on their own, the partials' phases kept no relation
+    to each other (measured on a source-filter vowel: 60-130 degrees from the input's relations, and
+    drifting by 24-125 degrees under vibrato; docs/DEVELOPMENT_LOG.md). Transient frames (positive
+    spectral flux above the threshold) keep the analysis phases and restart the phase tracks, which
+    keeps the attack's vertical phase alignment. Linked channels
     share the peak analysis and receive the same per-region translation and rotation, so their
     phase and level differences, hence the stereo image, are unchanged. With r == 1 the spectrum
     passes untouched (only the per-bin gain is applied), so the path is transparent.
@@ -45,6 +51,8 @@ public:
         long long frameEndTime;       // input time of the newest sample of the frame
         bool transient;
         double* gain;                 // N/2 + 1 output gains (pre-filled with 1), written by the callback
+        double f0Hz = 0.0;            // written by the callback: fundamental of the frame (0 = unknown)
+        double f0Confidence = 0.0;    // written by the callback: its confidence
     };
     using FrameCallback = std::function<void (FrameView&)>;
 
@@ -57,6 +65,8 @@ public:
     void setTransientSensitivity (double s) noexcept { transientSensitivity = s; }
     /** Share of the unshifted spectrum kept in transient frames (attack preservation), 0..1. */
     void setTransientBlend (double b) noexcept { transientBlend = b; }
+    /** Shape-invariant harmonic phase locking in voiced frames (default on). */
+    void setHarmonicLocking (bool on) noexcept { harmonicLocking = on; }
     /** Per-frame gain/analysis hook (called on the audio thread; must not allocate). */
     void setFrameCallback (FrameCallback cb) { frameCallback = std::move (cb); }
 
@@ -77,6 +87,7 @@ private:
         int lo = 0, hi = 0;   // region of influence [lo, hi]
         int target = 0;       // target bin after shifting
         double psi = 0.0;     // synthesis phase at the target
+        double w = 0.0;       // instantaneous frequency (bins)
     };
 
     void processFrame (int numChannels, double ratio, double formantRatio) noexcept;
@@ -84,7 +95,8 @@ private:
 
     double fs = 48000.0;
     int maxN = 0, n = 0, hopSize = 0, overlapFactor = 4, preparedChannels = 1;
-    bool linked = true;
+    bool linked = true, harmonicLocking = true;
+    double frameF0 = 0.0, frameF0Confidence = 0.0;
     double transientSensitivity = 0.5, transientBlend = 0.0;
     double olaGain = 1.0;
 

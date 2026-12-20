@@ -4,6 +4,8 @@
 #include "DSP/Engines/PhaseVocoderShifter.h"
 #include "DSP/Engines/PsolaShifter.h"
 #include "Support/TestSignals.h"
+#include <complex>
+#include <random>
 #include <sstream>
 
 #include <catch2/catch_test_macros.hpp>
@@ -94,6 +96,60 @@ TEST_CASE ("Phase vocoder output of steady partials carries no frame-rate modula
     const double ratioDb = 10.0 * std::log10 (other / partial);
     INFO ("shift " << st << " order " << order << ": energy away from the partials " << ratioDb << " dB");
     CHECK (ratioDb < -40.0);
+}
+
+TEST_CASE ("Phase vocoder keeps the phase relations between harmonics (shape-invariant locking)", "[engine][pv][shape]")
+{
+    // A steady harmonic signal with fixed random harmonic phases theta_h. delta_h = theta_h - h theta_1
+    // does not depend on the time origin and fixes the waveform of a period; a shift that keeps the
+    // shape keeps delta_h. Measured on the output by DFT at the exact harmonic frequencies over 20
+    // periods. Locking off is the plain peak-based phase vocoder (each partial on its own).
+    const double st = GENERATE (-12.0, -5.0, 5.0, 12.0);
+    const int order = GENERATE (11, 12);
+    const double f0 = 150.0, r = semitonesToRatio (st), fOut = f0 * r;
+    const int harmonics = 10;
+    std::array<double, harmonics + 1> theta {};
+    std::mt19937 rng (7);
+    std::uniform_real_distribution<double> u (-kPi, kPi);
+    for (auto& t : theta)
+        t = u (rng);
+    Signal x ((std::size_t) (2.5 * kFs));
+    for (std::size_t i = 0; i < x.size(); ++i)
+        for (int h = 1; h <= harmonics; ++h)
+            x[i] += 0.3 / h * std::cos (kTwoPi * h * f0 * (double) i / kFs + theta[(std::size_t) h]);
+    auto run = [&] (bool locking) {
+        PhaseVocoderShifter pv;
+        pv.prepare (kFs, 13, 1);
+        pv.configure (order, 8);
+        pv.setHarmonicLocking (locking);
+        pv.setFrameCallback ([&] (PhaseVocoderShifter::FrameView& v) { v.f0Hz = f0; v.f0Confidence = 0.99; });
+        Signal y (x.size());
+        std::vector<double> ratio (x.size(), r);
+        const double* in[1] = { x.data() };
+        double* out[1] = { y.data() };
+        pv.process (in, out, 1, (int) x.size(), ratio.data());
+        const std::size_t start = (std::size_t) (1.5 * kFs), len = (std::size_t) std::lround (20.0 * kFs / fOut);
+        std::array<double, harmonics + 1> ph {};
+        for (int h = 1; h <= harmonics; ++h)
+        {
+            std::complex<double> c;
+            for (std::size_t i = 0; i < len; ++i)
+                c += y[start + i] * std::polar (1.0, -kTwoPi * h * fOut * (double) i / kFs);
+            ph[(std::size_t) h] = std::arg (c);
+        }
+        double err = 0.0, wsum = 0.0;
+        for (int h = 2; h <= harmonics; ++h)
+        {
+            const double dIn = theta[(std::size_t) h] - h * theta[1], dOut = ph[(std::size_t) h] - h * ph[1];
+            const double d = std::abs (princarg (dOut - dIn)) * 180.0 / kPi;
+            err += d / h;
+            wsum += 1.0 / h;
+        }
+        return err / wsum;
+    };
+    const double locked = run (true), free = run (false);
+    INFO ("shift " << st << " order " << order << ": phase-relation error locked " << locked << " deg, unlocked " << free << " deg");
+    CHECK (locked < 5.0);
 }
 
 TEST_CASE ("PSOLA transposes monophonic voice accurately and keeps unvoiced input unchanged", "[engine][psola]")
