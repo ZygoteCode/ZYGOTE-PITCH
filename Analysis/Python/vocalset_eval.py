@@ -258,6 +258,7 @@ def evaluate(item: dict) -> list[dict]:
                     untransposed = float(np.mean(d_in < d_tg))
                 else:
                     untransposed = float("nan")
+                untransposed_frames = int(loose.sum()) if abs(st) >= 2 else 0
                 fine = err[np.abs(err) <= 50.0]
                 vin = (st_in[:n] > 0.85)
                 ltas_in = third_octave_ltas(x, fs, vin, hop)
@@ -268,7 +269,7 @@ def evaluate(item: dict) -> list[dict]:
                 res[pres] = dict(finite=finite, frames=int(voiced.sum()), voiced_input_frames=int(vin.sum()),
                                  rms_cents=float(np.sqrt(np.mean(fine ** 2))) if len(fine) else float("nan"),
                                  median_abs_cents=float(np.median(np.abs(fine))) if len(fine) else float("nan"),
-                                 gross_rate=gross, untransposed_rate=untransposed,
+                                 gross_rate=gross, untransposed_rate=untransposed, untransposed_frames=untransposed_frames,
                                  ltas_distance_db=float(np.sqrt(np.mean(d ** 2))),
                                  clicks=clicks(y[: len(x)], x, fs), level_change_db=float(lvl))
             row = dict(singer=item["singer"], technique=item["technique"], file=Path(item["path"]).name,

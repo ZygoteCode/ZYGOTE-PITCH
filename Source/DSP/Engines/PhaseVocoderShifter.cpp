@@ -89,22 +89,31 @@ void PhaseVocoderShifter::process (const double* const* in, double* const* out, 
 bool PhaseVocoderShifter::detectTransient() noexcept
 {
     // Mean positive rise (dB) of the log magnitude above 1 kHz, over bins within 60 dB of the
-    // frame maximum; compared with an absolute threshold and with the running mean of the flux.
+    // maximum of the whole frame; compared with an absolute threshold and with the running mean of
+    // the flux. The 60 dB gate refers to the whole spectrum: referred to the maximum above 1 kHz it
+    // admitted pure window leakage when a frame has no content there (a low tone), whose level
+    // swings by many dB from frame to frame with the partial's phase; 24 % of the frames of a steady
+    // 220 Hz tone were taken as transients and their phases restarted, which split the shifted
+    // partial into components spaced by a few hertz (docs/DEVELOPMENT_LOG.md).
     const int bins = n / 2 + 1;
     const int k0 = std::max (1, (int) (1000.0 / fs * n));
-    double maxDb = -240.0;
-    for (int k = k0; k < bins; ++k)
-        maxDb = std::max (maxDb, refLogMag[(std::size_t) k]);
+    double maxDb = -240.0, fullMaxDb = -240.0;
+    for (int k = 1; k < bins; ++k)
+    {
+        fullMaxDb = std::max (fullMaxDb, refLogMag[(std::size_t) k]);
+        if (k >= k0)
+            maxDb = std::max (maxDb, refLogMag[(std::size_t) k]);
+    }
     double rise = 0.0;
     int count = 0;
     for (int k = k0; k < bins; ++k)
     {
-        if (refLogMag[(std::size_t) k] < maxDb - 60.0)
+        if (refLogMag[(std::size_t) k] < fullMaxDb - 60.0)
             continue;
         rise += std::max (0.0, refLogMag[(std::size_t) k] - prevRefLogMag[(std::size_t) k]);
         ++count;
     }
-    const double flux = count > 0 ? rise / count : 0.0;
+    const double flux = count >= 4 ? rise / count : 0.0;
     const double absolute = 9.0 - 6.0 * clamp01 (transientSensitivity); // 9 dB .. 3 dB
     const bool t = hasPrevious && flux > absolute && flux > 2.5 * fluxMean && maxDb > -90.0;
     if (! t)

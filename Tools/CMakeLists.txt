@@ -6,6 +6,15 @@ if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/RenderTool/Main.cpp")
     set_target_properties(zpitch_render PROPERTIES FOLDER "ZYGOTE")
 endif()
 
+# zpitch_analyze: per-hop pitch-tracker output of a WAV file as CSV (detector analysis on recordings).
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/AnalyzeTool/Main.cpp")
+    add_executable(zpitch_analyze AnalyzeTool/Main.cpp RenderTool/WavFile.cpp)
+    target_include_directories(zpitch_analyze PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/RenderTool")
+    target_link_libraries(zpitch_analyze PRIVATE zpitch_dsp)
+    zygote_apply_compiler_options(zpitch_analyze)
+    set_target_properties(zpitch_analyze PROPERTIES FOLDER "ZYGOTE")
+endif()
+
 # zpitch_perf: CPU cost of the DSP engine per quality mode and sample rate.
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/PerfTool/Main.cpp")
     add_executable(zpitch_perf PerfTool/Main.cpp)

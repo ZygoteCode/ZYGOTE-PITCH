@@ -134,3 +134,101 @@ TEST_CASE ("YIN finds the period when one upper harmonic dominates", "[analysis]
     INFO ("f0 " << f0 << ", dominant harmonic " << dominant << ": measured " << measured << " Hz");
     CHECK (std::abs (centsBetween (measured, f0)) < 5.0);
 }
+
+namespace
+{
+/** Runs a tracker over a signal at a 256-sample hop; returns the estimates. */
+std::vector<PitchTracker::Estimate> trackAll (const Signal& x, PitchTracker::Mode mode)
+{
+    PitchTracker t;
+    t.prepare (kFs, 50.0, 2000.0);
+    t.setMode (mode);
+    std::vector<PitchTracker::Estimate> out;
+    for (std::size_t s = 0; s + (std::size_t) t.frameLength() < x.size(); s += 256)
+        out.push_back (t.analyse (x.data() + s));
+    return out;
+}
+} // namespace
+
+TEST_CASE ("Probabilistic tracker follows octave leaps within a few hops", "[analysis][pitch][pyin]")
+{
+    // Arpeggio of 0.25 s notes: 110, 220, 440, 220, 110 Hz (octave leaps).
+    const double notes[] = { 110.0, 220.0, 440.0, 220.0, 110.0 };
+    Signal x;
+    for (double f : notes)
+    {
+        const auto seg = harmonic (kFs, 0.25, f, 0.4);
+        x.insert (x.end(), seg.begin(), seg.end());
+    }
+    const auto est = trackAll (x, PitchTracker::Mode::Probabilistic);
+    // The estimate of hop i describes the frame centre: sample i * 256 + W.
+    const int w = (int) std::ceil (kFs / 50.0);
+    int wrong = 0, counted = 0;
+    for (std::size_t i = 0; i < est.size(); ++i)
+    {
+        const double centre = (double) (i * 256 + (std::size_t) w) / kFs;
+        const int note = (int) (centre / 0.25);
+        const double into = centre - note * 0.25;
+        if (note >= 5 || into < 0.05 || into > 0.20)
+            continue; // away from note boundaries, where the 40 ms frame straddles two notes
+        ++counted;
+        if (! est[i].voiced || std::abs (centsBetween (est[i].f0Hz, notes[note])) > 50.0)
+            ++wrong;
+    }
+    INFO (wrong << " wrong of " << counted);
+    CHECK (wrong == 0);
+}
+
+TEST_CASE ("Probabilistic tracker gives a voicing probability that separates voice from noise", "[analysis][pitch][pyin]")
+{
+    Signal x;
+    for (int k = 0; k < 3; ++k)
+    {
+        const auto v = vowel (kFs, 0.4, 150.0, kVowelA, 0.4);
+        const auto n = noise (kFs, 0.4, 0.05, 11u + (unsigned) k);
+        x.insert (x.end(), v.begin(), v.end());
+        x.insert (x.end(), n.begin(), n.end());
+    }
+    const auto est = trackAll (x, PitchTracker::Mode::Probabilistic);
+    const int w = (int) std::ceil (kFs / 50.0);
+    double pv = 0.0, pn = 0.0;
+    int nv = 0, nn = 0;
+    for (std::size_t i = 0; i < est.size(); ++i)
+    {
+        const double centre = (double) (i * 256 + (std::size_t) w) / kFs;
+        const double into = std::fmod (centre, 0.4);
+        if (into < 0.08 || into > 0.32)
+            continue;
+        const bool voicedSegment = ((int) (centre / 0.4)) % 2 == 0;
+        (voicedSegment ? pv : pn) += est[i].voicedProbability;
+        ++(voicedSegment ? nv : nn);
+    }
+    pv /= std::max (nv, 1);
+    pn /= std::max (nn, 1);
+    INFO ("mean P(voiced): voice " << pv << ", noise " << pn);
+    CHECK (pv > 0.95);
+    CHECK (pn < 0.1);
+}
+
+TEST_CASE ("Probabilistic tracker makes no more octave errors than classic YIN on a breathy voice", "[analysis][pitch][pyin]")
+{
+    // Weak fundamental, strong second harmonic, aspiration noise: a classic case for octave errors.
+    const double f0 = GENERATE (98.0, 196.0, 330.0);
+    auto x = harmonicSignal (kFs, 2.0, f0, 0.3, [&] (double f) {
+        const int k = (int) std::lround (f / f0);
+        return k == 1 ? 0.15 : (k == 2 ? 1.0 : 0.6 / k);
+    });
+    const auto n = noise (kFs, 2.0, 0.04, 99u);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] += n[i];
+    auto octaveErrors = [&] (PitchTracker::Mode m) {
+        int errors = 0;
+        for (const auto& e : trackAll (x, m))
+            if (e.voiced && std::abs (centsBetween (e.f0Hz, f0)) > 600.0)
+                ++errors;
+        return errors;
+    };
+    const int classic = octaveErrors (PitchTracker::Mode::Classic), prob = octaveErrors (PitchTracker::Mode::Probabilistic);
+    INFO ("f0 " << f0 << ": octave errors classic " << classic << ", probabilistic " << prob);
+    CHECK (prob <= classic);
+}

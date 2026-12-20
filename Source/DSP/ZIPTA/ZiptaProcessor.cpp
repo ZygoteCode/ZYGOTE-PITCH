@@ -199,6 +199,9 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         FrameSource src;
         src.f0Hz = e.voiced ? e.f0Hz : 0.0;
         src.voicedConfidence = e.voiced ? e.confidence : 0.0;
+        src.candidateF0Hz = e.candidateF0Hz;
+        src.voiceLike = ! (e.voiced && e.confidence > 0.5) && e.aperiodicity < 0.5 && e.levelDb > -70.0
+                        && e.levelDb > st.src.voicedReferenceDb() - 30.0;
         src.levelDb = powerToDb (sum / (n / 2));
         if (e.voiced && e.confidence > 0.7)
             st.voicedLevelDb = src.levelDb + 0.97 * (st.voicedLevelDb - src.levelDb);
@@ -209,8 +212,16 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         st.fp.process (v.refMagnitude, v.ratio, src, settings, v.gain);
     });
     auto query = [this, index] (long long when, long long now) {
-        const auto e = streams[(std::size_t) index].src.query (when, now);
-        return PsolaShifter::PitchInfo { (e.voiced && e.f0Hz > 0.0) ? fs / e.f0Hz : 0.0, e.voiced ? e.confidence : 0.0 };
+        const auto& src = streams[(std::size_t) index].src;
+        const auto e = src.query (when, now);
+        PsolaShifter::PitchInfo info;
+        info.periodSamples = (e.voiced && e.f0Hz > 0.0) ? fs / e.f0Hz : 0.0;
+        info.confidence = e.voiced ? e.confidence : 0.0;
+        info.candidatePeriod = e.candidateF0Hz > 0.0 ? fs / e.candidateF0Hz : 0.0;
+        // Voice-like: clearly periodic (d' < 0.5; noise, breaths and fricatives stay above), audible
+        // (-70 dBFS) and within 30 dB of the level of voiced frames.
+        info.holdable = e.aperiodicity < 0.5 && e.levelDb > -70.0 && e.levelDb > src.voicedReferenceDb() - 30.0;
+        return info;
     };
     s.ps.setPitchQuery (query);
     s.ps.setPitchLookahead (s.src.describeLookahead());

@@ -93,7 +93,7 @@ double envelopeDb (const Signal& x, double f, double f0)
     return acc / std::max (frames, 1);
 }
 /** Mean true-envelope curve (dB per bin, N = 4096) of a signal over its steady part. */
-std::vector<double> meanEnvelopeDb (const Signal& x, double f0)
+std::vector<double> meanEnvelopeDb (const Signal& x, double f0, bool harmonicPeaks = false)
 {
     constexpr int order = 12, n = 1 << order;
     RealFft fft;
@@ -110,7 +110,10 @@ std::vector<double> meanEnvelopeDb (const Signal& x, double f0)
         fft.forward (frame.data(), spec.data());
         for (int k = 0; k <= n / 2; ++k)
             logMag[(std::size_t) k] = std::log (std::abs (spec[(std::size_t) k]) + 1.0e-12);
-        env.estimate (logMag.data(), f0, e.data(), 6);
+        if (harmonicPeaks)
+            env.estimateHarmonic (logMag.data(), f0, e.data());
+        else
+            env.estimate (logMag.data(), f0, e.data(), 6);
         for (int k = 0; k <= n / 2; ++k)
             acc[(std::size_t) k] += 20.0 / std::log (10.0) * e[(std::size_t) k];
         ++frames;
@@ -234,7 +237,7 @@ TEST_CASE ("Formant preservation keeps the vowel envelope through a pitch shift"
     // (up to a constant). Measured on the harmonics themselves, not through a second envelope
     // estimate. The bound is relative to what an ideal processor using the same true-envelope
     // estimate could reach: d_k = (E(f) - env(f)) - (E(f / r) - env(f / r)), E estimated on the input.
-    const double st = GENERATE (-5.0, 5.0);
+    const double st = GENERATE (-12.0, -5.0, 5.0, 12.0);
     const double f0 = 150.0, r = semitonesToRatio (st), f0Out = f0 * r;
     const auto x = vowel (kFs, 2.5, f0, kVowelA, 0.4);
     auto p = transparent (st);
@@ -615,4 +618,65 @@ TEST_CASE ("Low voices get a High Quality suggestion, nothing else does", "[zipt
     REQUIRE (any);
     INFO ("f0 " << c.f0 << ": suggested quality " << last.recommendedQuality << ", low-voice share " << last.lowVoiceShare);
     CHECK (last.recommendedQuality == c.expected);
+}
+
+TEST_CASE ("Formant preservation holds for high voices with sparse harmonics", "[zipta][formant][falsetto]")
+{
+    // High voices and falsetto: few harmonics sample the envelope, and the true envelope's lifter
+    // (0.85 fs / f0) cannot follow the level changes from one harmonic to the next; above 200-300 Hz
+    // the processor uses the envelope through the harmonic peaks. Ground truth as in the test above.
+    // Before: 4.2-10.0 dB at these f0 (the true-envelope estimator's own floor was 4.2-9.7 dB).
+    const double f0 = GENERATE (330.0, 440.0, 587.0);
+    const double st = GENERATE (-12.0, -5.0, 5.0, 12.0);
+    const double r = semitonesToRatio (st), f0Out = f0 * r;
+    const auto x = vowel (kFs, 2.5, f0, kVowelA, 0.4);
+    auto p = transparent (st);
+    p.preserve = 1.0;
+    const auto kept = toDouble (render ({ toFloat (x) }, p)[0]);
+    p.preserve = 0.0;
+    const auto moved = toDouble (render ({ toFloat (x) }, p)[0]);
+    const auto levelsKept = harmonicLevelsDb (kept, f0Out);
+    const auto levelsMoved = harmonicLevelsDb (moved, f0Out);
+    std::vector<double> dKept, dMoved;
+    for (std::size_t k = 1; k < levelsKept.size(); ++k)
+    {
+        const double f = (double) k * f0Out;
+        if (f < 300.0 || f > 3500.0 || f / r < 300.0 || f / r > 3500.0)
+            continue;
+        const double truth = 20.0 * std::log10 (envelopeAt (f, kVowelA));
+        dKept.push_back (levelsKept[k] - truth);
+        dMoved.push_back (levelsMoved[k] - truth);
+    }
+    const double errKept = rmsAboutMean (dKept), errMoved = rmsAboutMean (dMoved);
+    INFO ("f0 " << f0 << " shift " << st << ": harmonic-level error with preservation " << errKept << " dB, without " << errMoved << " dB");
+    CHECK (errKept < 5.0);
+    CHECK (errMoved > errKept + 3.0);
+}
+
+TEST_CASE ("Diagnostic: estimator floors of the true envelope and of the harmonic-peak envelope", "[.diagnostic]")
+{
+    // Not a pass/fail test: prints the preservation measurement's floor for both estimators
+    // (docs/DEVELOPMENT_LOG.md, release 0.2.0). Run with: zpitch_tests "[.diagnostic]"
+    for (double f0 : { 110.0, 150.0, 196.0, 220.0, 262.0, 294.0, 330.0, 392.0, 440.0, 587.0, 784.0 })
+    {
+        const auto x = vowel (kFs, 2.5, f0, kVowelA, 0.4);
+        const auto eTe = meanEnvelopeDb (x, f0, false), eH = meanEnvelopeDb (x, f0, true);
+        std::printf ("f0 %4.0f:", f0);
+        for (double st : { -12.0, -5.0, 5.0, 12.0 })
+        {
+            const double r = semitonesToRatio (st), f0Out = f0 * r;
+            std::vector<double> dT, dH;
+            for (int k = 1; k * f0Out < 4000.0; ++k)
+            {
+                const double f = k * f0Out;
+                if (f < 300.0 || f > 3500.0 || f / r < 300.0 || f / r > 3500.0)
+                    continue;
+                const double truth = 20.0 * std::log10 (envelopeAt (f, kVowelA)), truthSrc = 20.0 * std::log10 (envelopeAt (f / r, kVowelA));
+                dT.push_back ((curveAt (eTe, f) - truth) - (curveAt (eTe, f / r) - truthSrc));
+                dH.push_back ((curveAt (eH, f) - truth) - (curveAt (eH, f / r) - truthSrc));
+            }
+            std::printf ("  %+3.0f: TE %5.2f H %5.2f", st, rmsAboutMean (dT), rmsAboutMean (dH));
+        }
+        std::printf ("\n");
+    }
 }

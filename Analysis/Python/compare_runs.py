@@ -95,9 +95,17 @@ def vs_aggregate(rows):
         def mean(key):
             v = [x[key] for x in sel if not nan(x.get(key))]
             return float(np.mean(v)) if v else float("nan")
-        res[k] = dict(n=len(sel), gross=100 * mean("gross_rate"), rms=med("rms_cents"), ltas=med("ltas_distance_db"),
+        def pooled(key, weight):
+            # Frame-weighted rate over the group: a file with 2 valid frames must not weigh as much as one
+            # with 600 (lip trills and fry often have only a handful of frames voiced in both signals).
+            v = [(x[key], x[weight]) for x in sel if not nan(x.get(key)) and x.get(weight, 0) > 0]
+            w = sum(n for _, n in v)
+            return float(sum(r * n for r, n in v) / w) if w > 0 else float("nan")
+        res[k] = dict(n=len(sel), gross=100 * pooled("gross_rate", "frames"), rms=med("rms_cents"), ltas=med("ltas_distance_db"),
                       clicks=sum(x["clicks"] for x in sel), level=med("level_change_db"),
-                      untransposed=100 * mean("untransposed_rate") if any("untransposed_rate" in x for x in sel) else float("nan"),
+                      untransposed=(100 * (pooled("untransposed_rate", "untransposed_frames")
+                                           if all("untransposed_frames" in x for x in sel) else mean("untransposed_rate"))
+                                    if any("untransposed_rate" in x for x in sel) else float("nan")),
                       finite=all(x["finite"] for x in sel))
     return res
 

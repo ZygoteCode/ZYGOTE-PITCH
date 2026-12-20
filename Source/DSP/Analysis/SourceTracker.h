@@ -23,6 +23,7 @@ public:
         long long computedAt = -1;
         long long describes = 0;
         double f0Hz = 0.0;
+        double candidateF0Hz = 0.0; // best periodic candidate, also when unvoiced
         double confidence = 0.0;
         double aperiodicity = 1.0;
         double levelDb = -120.0;

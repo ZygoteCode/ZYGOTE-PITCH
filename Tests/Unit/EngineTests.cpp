@@ -1,4 +1,6 @@
 // Pitch Transformation Engine paths: phase vocoder, PSOLA, granular (docs/MATHEMATICS.md section 3).
+#include "DSP/Core/Fft.h"
+#include "DSP/Core/MathUtils.h"
 #include "DSP/Engines/PhaseVocoderShifter.h"
 #include "DSP/Engines/PsolaShifter.h"
 #include "Support/TestSignals.h"
@@ -56,6 +58,44 @@ TEST_CASE ("Phase vocoder transposes harmonic signals accurately", "[engine][pv]
     CHECK (std::abs (centsBetween (measured, target)) < 3.0);
 }
 
+TEST_CASE ("Phase vocoder output of steady partials carries no frame-rate modulation", "[engine][pv][modulation]")
+{
+    // Two steady partials (220 and 440 Hz) shifted by +5 st. Each region is translated by an integer
+    // number of bins; if the translation is rounded against the peak bin instead of the partial's own
+    // frequency, the frequency inside each frame misses the target by up to one bin and the
+    // overlap-add of frames whose phases agree only at their centres modulates the partial
+    // (sidebands at multiples of the frame rate fs / hop). Measured: energy away from the two target
+    // partials, relative to them, in a long Hann-windowed spectrum of the steady part.
+    const double st = GENERATE (5.0, -5.0, 7.0, 12.0);
+    const int order = GENERATE (11, 12);
+    Signal x ((std::size_t) (2.0 * kFs));
+    for (std::size_t i = 0; i < x.size(); ++i)
+    {
+        const double t = (double) i / kFs;
+        x[i] = 0.3 * std::cos (kTwoPi * 220.0 * t) + 0.3 * std::cos (kTwoPi * 440.0 * t + 1.0);
+    }
+    const auto y = runPv (x, st, order, 8);
+    const std::size_t n = 1 << 16, start = y.size() - n - 1000;
+    std::vector<double> buf (n);
+    for (std::size_t i = 0; i < n; ++i)
+        buf[i] = y[start + i] * (0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) n));
+    zygote::pitch::RealFft fft;
+    fft.prepare (16);
+    std::vector<zygote::pitch::RealFft::Complex> spec ((std::size_t) fft.numBins());
+    fft.forward (buf.data(), spec.data());
+    const double binHz = kFs / (double) n, r = semitonesToRatio (st);
+    double partial = 0.0, other = 0.0;
+    for (int k = 1; k < fft.numBins(); ++k)
+    {
+        const double f = k * binHz, e = std::norm (spec[(std::size_t) k]);
+        const bool near = std::abs (f - 220.0 * r) < 8.0 || std::abs (f - 440.0 * r) < 8.0;
+        (near ? partial : other) += e;
+    }
+    const double ratioDb = 10.0 * std::log10 (other / partial);
+    INFO ("shift " << st << " order " << order << ": energy away from the partials " << ratioDb << " dB");
+    CHECK (ratioDb < -40.0);
+}
+
 TEST_CASE ("PSOLA transposes monophonic voice accurately and keeps unvoiced input unchanged", "[engine][psola]")
 {
     const double f0 = 150.0;
@@ -90,6 +130,44 @@ TEST_CASE ("PSOLA transposes monophonic voice accurately and keeps unvoiced inpu
         ref += n[i - 2600] * n[i - 2600];
     }
     CHECK (10.0 * std::log10 (err / ref) < -60.0);
+}
+
+TEST_CASE ("PSOLA holds the last valid period through uncertain voice-like stretches", "[engine][psola][hold]")
+{
+    // A steady 150 Hz voice whose middle (0.8 .. 1.2 s) the tracker cannot call voiced but marks as
+    // voice-like (fry, lip trill): with the hold it is transposed like its surroundings; without it
+    // the stretch passes at its own pitch. A stretch that is not voice-like always passes.
+    const double f0 = 150.0, st = 5.0;
+    const auto x = vowel (kFs, 2.0, f0, kVowelA);
+    auto run = [&] (double holdSeconds, bool holdable) {
+        PsolaShifter ps;
+        ps.prepare (kFs, 1, 2600, 60.0);
+        ps.setHoldTime (holdSeconds);
+        ps.setPitchQuery ([holdable] (long long when, long long) {
+            const double sec = (double) when / kFs;
+            if (sec >= 0.8 && sec < 1.2)
+            {
+                PsolaShifter::PitchInfo info;
+                info.holdable = holdable;
+                return info;
+            }
+            return fixedPeriod (150.0);
+        });
+        Signal y (x.size());
+        std::vector<double> ratio (x.size(), semitonesToRatio (st)), alpha (x.size(), 1.0);
+        const double* in[1] = { x.data() };
+        double* out[1] = { y.data() };
+        ps.process (in, out, 1, (int) x.size(), ratio.data(), alpha.data());
+        // Middle of the stretch, in output time (latency 2600 samples).
+        const auto a = (std::size_t) (0.9 * kFs) + 2600, b = (std::size_t) (1.1 * kFs) + 2600;
+        return measureF0 (Signal (y.begin() + (long) a, y.begin() + (long) b), kFs, 0.0);
+    };
+    const double target = f0 * semitonesToRatio (st);
+    const double held = run (0.6, true), passed = run (0.0, true), notVoiceLike = run (0.6, false);
+    INFO ("held " << held << ", hold off " << passed << ", not voice-like " << notVoiceLike);
+    CHECK (std::abs (centsBetween (held, target)) < 10.0);
+    CHECK (std::abs (centsBetween (passed, f0)) < 10.0);
+    CHECK (std::abs (centsBetween (notVoiceLike, f0)) < 10.0);
 }
 
 TEST_CASE ("Granular shifter transposes and is an exact delay at ratio 1", "[engine][granular]")

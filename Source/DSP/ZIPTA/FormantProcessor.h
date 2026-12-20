@@ -28,6 +28,8 @@ struct FrameSource
 {
     double f0Hz = 0.0;
     double voicedConfidence = 0.0;
+    double candidateF0Hz = 0.0;        // tracker candidate, also for frames not called voiced
+    bool voiceLike = false;            // not voiced but periodic at voice level (fry, lip trill)
     double levelDb = -120.0;           // frame level
     double voicedReferenceDb = -120.0; // recent level of voiced frames (for breath detection)
     bool transient = false;
@@ -74,7 +76,7 @@ private:
     std::array<SpectralEnvelope, 16> envelopes;
     std::array<FormantEstimator, 16> estimators;
     FormantTracker tracker;
-    std::vector<double> logMag, power, env, rawEnv, target, smoothTmp, mapSrc;
+    std::vector<double> logMag, power, env, rawEnv, harmEnv, target, smoothTmp, mapSrc;
     bool hasPrevious = false;
     int frameCounter = 0;
     double lastFlatness = 0.0, lastUnvoiced = 0.0, lastKeepOriginal = 0.0, lastAlpha = 1.0, clipFraction = 0.0;

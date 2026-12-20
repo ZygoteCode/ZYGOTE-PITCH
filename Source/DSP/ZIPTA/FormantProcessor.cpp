@@ -20,7 +20,7 @@ void FormantProcessor::prepare (int maxOrder, double sampleRate)
         estimators[(std::size_t) o].prepare (o, fs);
     }
     const int maxBins = (1 << maxOrder) / 2 + 1;
-    for (auto* v : { &logMag, &power, &env, &rawEnv, &target, &smoothTmp, &mapSrc })
+    for (auto* v : { &logMag, &power, &env, &rawEnv, &harmEnv, &target, &smoothTmp, &mapSrc })
         v->assign ((std::size_t) maxBins, 0.0);
     configure (std::min (maxOrder, 11), 100.0);
 }
@@ -86,9 +86,29 @@ void FormantProcessor::process (const double* magnitude, double ratio, const Fra
     lastUnvoiced = unvoiced;
     lastKeepOriginal = clamp01 (clamp01 (s.preserveConsonants) * consonant + clamp01 (s.preserveBreath) * breath);
 
-    // 3. Source envelope (true envelope), temporally smoothed except on transients.
-    const double f0ForLifter = src.voicedConfidence > 0.5 ? src.f0Hz : 0.0;
-    envelope.estimate (logMag.data(), f0ForLifter, rawEnv.data(), 6);
+    // 3. Source envelope, temporally smoothed except on transients.
+    //    - Voiced: true envelope with the lifter of f0.
+    //    - Voice-like frames the tracker does not call voiced (fry, lip trills): the lifter of the
+    //      tracker's candidate, floored at 100 Hz (irregular pulses: the fine structure is not
+    //      harmonic), instead of the coarse 1 kHz envelope meant for noise, which merged F1 and F2.
+    //    - Sparse harmonics (high voices, falsetto), confidently voiced: the envelope through the
+    //      harmonic peaks, blended in from f0 = 200 to 300 Hz. On the synthetic /a/ the estimator
+    //      floor of the preservation measurement fell from 2.6-13 dB (true envelope, f0 220-784 Hz)
+    //      to 0.1-6 dB: the lifter 0.85 fs / f0 cannot follow the level changes from one harmonic to
+    //      the next when the harmonics are few (docs/DEVELOPMENT_LOG.md).
+    double f0ForLifter = src.voicedConfidence > 0.5 ? src.f0Hz : 0.0;
+    if (f0ForLifter <= 0.0 && src.voiceLike && src.candidateF0Hz > 0.0)
+        f0ForLifter = std::max (100.0, src.candidateF0Hz);
+    const double harmonicShare = src.voicedConfidence > 0.8 && src.f0Hz > 0.0 ? smoothstep (src.f0Hz, 200.0, 300.0) : 0.0;
+    if (harmonicShare < 1.0)
+        envelope.estimate (logMag.data(), f0ForLifter, rawEnv.data(), 6);
+    if (harmonicShare > 0.0)
+    {
+        envelope.estimateHarmonic (logMag.data(), src.f0Hz, harmEnv.data());
+        for (int k = 0; k < bins; ++k)
+            rawEnv[(std::size_t) k] = harmonicShare >= 1.0 ? harmEnv[(std::size_t) k]
+                                                           : rawEnv[(std::size_t) k] + harmonicShare * (harmEnv[(std::size_t) k] - rawEnv[(std::size_t) k]);
+    }
     const double tau = 0.040 * clamp01 (s.smoothness);
     const double a = (hasPrevious && ! src.transient) ? onePoleCoefficient (tau, framesPerSec) : 0.0;
     for (int k = 0; k < bins; ++k)
@@ -199,7 +219,11 @@ void FormantProcessor::process (const double* magnitude, double ratio, const Fra
             target[(std::size_t) k] += slope * kNeperPerDb * std::log2 (std::max (k * binHz, 60.0) / 1000.0);
 
     // 9. Correction of the shifted spectrum, regularised (docs/MATHEMATICS.md 4.6):
-    //    - |G| <= G_max (mode-dependent, 24 dB by default);
+    //    - |G| <= G_max (mode-dependent, 24 dB by default), scaled by d / 8 (at most x2) when the
+    //      shifted envelope lies d > 8 semitones from the target one: a feature moved by d semitones
+    //      needs a correction of about the envelope's slope times d. The test vowel needs up to 36.5 dB
+    //      at 12 st (3 dB per semitone): with a fixed 24 dB the corrections clipped there and the
+    //      harmonic-level error was 6.3-6.5 dB against an estimator floor of 1.7-2.3 dB;
     //    - the correction is weighted by the level of the shifted envelope E(f / r): full within
     //      60 dB of the frame's envelope maximum, none 72 dB below it. Where the source envelope
     //      falls away (beyond the source bandwidth, deep nulls, the floor of the estimate) the
@@ -207,7 +231,8 @@ void FormantProcessor::process (const double* magnitude, double ratio, const Fra
     //      input did not have (guarded by the test "Formant preservation adds no energy outside the
     //      source band"). The 60 dB span covers the dynamics of the synthetic test vowels up to F4
     //      (3-3.5 kHz sits 59-62 dB below F1 there; -5 st needs boosts of up to 21 dB).
-    const double gMax = std::max (0.0, s.maxCorrectionDb) * kNeperPerDb;
+    const double displacement = 12.0 * std::abs (std::log2 (std::max (ratio, 1.0e-3)) - log2Alpha); // semitones
+    const double gMax = std::max (0.0, s.maxCorrectionDb) * std::clamp (displacement / 8.0, 1.0, 2.0) * kNeperPerDb;
     const double gBoost = gMax;
     double envMax = -1.0e9;
     for (int k = 0; k < bins; ++k)

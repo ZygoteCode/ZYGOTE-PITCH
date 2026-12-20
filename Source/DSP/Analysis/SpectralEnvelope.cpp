@@ -19,6 +19,8 @@ void SpectralEnvelope::prepare (int fftOrder, double sampleRate)
     padded.assign (padSize, 0.0);
     prefixMax.assign (padSize, 0.0);
     suffixMax.assign (padSize, 0.0);
+    harmonicPos.assign ((std::size_t) fft.numBins(), 0.0);
+    harmonicLevel.assign ((std::size_t) fft.numBins(), 0.0);
 }
 
 int SpectralEnvelope::lifterFor (double f0Hz) const noexcept
@@ -102,6 +104,59 @@ void SpectralEnvelope::estimate (const double* logMag, double f0Hz, double* enve
         }
         if (worst < kConvergenceNepers)
             break;
+    }
+}
+
+void SpectralEnvelope::estimateHarmonic (const double* logMag, double f0Hz, double* envelope) noexcept
+{
+    const int bins = fft.numBins();
+    const double spacing = f0Hz * fft.size() / fs; // bins
+    double top = -1.0e300;
+    for (int k = 0; k < bins; ++k)
+        top = std::max (top, logMag[k]);
+    const double floorLevel = top - floorDecibels * 0.1151292546497023;
+    int count = 0;
+    if (spacing >= 2.0)
+    {
+        for (int h = 1; count < bins; ++h)
+        {
+            const double c = h * spacing;
+            const int lo = std::max (1, (int) std::floor (c - 0.3 * spacing));
+            const int hi = std::min (bins - 2, (int) std::ceil (c + 0.3 * spacing));
+            if (lo > hi || c + 0.3 * spacing > bins - 2)
+                break;
+            int m = lo;
+            for (int k = lo + 1; k <= hi; ++k)
+                if (logMag[k] > logMag[m])
+                    m = k;
+            const double a = logMag[m - 1], b = logMag[m], d = logMag[m + 1];
+            const double den = a - 2.0 * b + d;
+            const double off = den < -1.0e-12 ? std::clamp (0.5 * (a - d) / den, -0.5, 0.5) : 0.0;
+            harmonicPos[(std::size_t) count] = m + off;
+            harmonicLevel[(std::size_t) count] = std::max (b - 0.25 * (a - d) * off, floorLevel);
+            ++count;
+        }
+    }
+    if (count == 0)
+    {
+        estimate (logMag, f0Hz, envelope);
+        return;
+    }
+    int seg = 0;
+    for (int k = 0; k < bins; ++k)
+    {
+        if (k <= harmonicPos[0])
+            envelope[k] = harmonicLevel[0];
+        else if (k >= harmonicPos[(std::size_t) count - 1])
+            envelope[k] = harmonicLevel[(std::size_t) count - 1];
+        else
+        {
+            while (seg + 1 < count && harmonicPos[(std::size_t) seg + 1] < k)
+                ++seg;
+            const double x0 = harmonicPos[(std::size_t) seg], x1 = harmonicPos[(std::size_t) seg + 1];
+            const double u = (k - x0) / std::max (x1 - x0, 1.0e-9);
+            envelope[k] = harmonicLevel[(std::size_t) seg] + u * (harmonicLevel[(std::size_t) seg + 1] - harmonicLevel[(std::size_t) seg]);
+        }
     }
 }
 

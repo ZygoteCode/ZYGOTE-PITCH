@@ -57,6 +57,10 @@ void PsolaShifter::reset() noexcept
     t = -1;
     lastMarkPos = 0;
     lastMarkPeriod = uvPeriod;
+    lastAnchorPos = -(1LL << 40);
+    holdPeriod = 0.0;
+    lastCandidate = 0.0;
+    candidateSince = -1;
     nextSynth = 0.0;
     spliceMismatch = 0.0;
     smoothedEnergy = 0.0;
@@ -80,8 +84,38 @@ void PsolaShifter::placeMarks() noexcept
         double period = lastMarkPeriod;
         long long predicted = lastMarkPos + (long long) std::lround (period);
         const PitchInfo info = pitchQuery ? pitchQuery (predicted, t) : PitchInfo {};
-        const bool voiced = info.periodSamples > 0.0 && info.periodSamples <= maxPeriod && info.confidence > 0.5;
-        period = voiced ? info.periodSamples : (double) uvPeriod;
+        bool voiced = info.periodSamples > 0.0 && info.periodSamples <= maxPeriod && info.confidence > 0.5;
+        bool anchor = voiced;
+        const double candidate = (info.candidatePeriod > 0.0 && info.candidatePeriod <= maxPeriod) ? info.candidatePeriod : 0.0;
+        auto near = [] (double a, double b) { return a > 0.0 && b > 0.0 && std::abs (std::log2 (a / b)) < 1.0 / 12.0; };
+        if (voiced)
+            period = info.periodSamples;
+        else if (holdSeconds > 0.0 && info.holdable && holdPeriod > 0.0 && (double) (predicted - lastAnchorPos) <= holdSeconds * fs)
+        {
+            // Keep the last valid period; follow (and renew the hold with) a candidate within a semitone.
+            period = holdPeriod;
+            if (near (candidate, holdPeriod))
+            {
+                period = candidate;
+                anchor = true;
+            }
+            voiced = true;
+        }
+        else if (holdSeconds > 0.0 && info.holdable && near (candidate, lastCandidate) && candidateSince >= 0
+                 && (double) (predicted - candidateSince) >= 0.015 * fs)
+        {
+            // A voice-like stretch with no voiced frame before it: start from its candidate once it has
+            // agreed over 15 ms of consecutive marks (several tracker hops).
+            period = candidate;
+            voiced = anchor = true;
+        }
+        else
+            period = (double) uvPeriod;
+        if (! (info.holdable && candidate > 0.0))
+            candidateSince = -1;
+        else if (! near (candidate, lastCandidate) || candidateSince < 0)
+            candidateSince = predicted;
+        lastCandidate = info.holdable ? candidate : 0.0;
         predicted = lastMarkPos + (long long) std::lround (voiced ? 0.5 * (period + (lastMarkPeriod > uvPeriod ? lastMarkPeriod : period))
                                                                   : period);
         const int search = voiced ? (int) (0.25 * period) : 0;
@@ -114,6 +148,9 @@ void PsolaShifter::placeMarks() noexcept
         ++markCount;
         lastMarkPos = pos;
         lastMarkPeriod = period;
+        holdPeriod = voiced ? period : 0.0; // a frame that is neither voiced nor held ends the hold
+        if (anchor)
+            lastAnchorPos = pos;
     }
 }
 

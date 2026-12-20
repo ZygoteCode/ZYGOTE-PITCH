@@ -38,6 +38,12 @@ public:
         maxFilter: start from the running maximum of L over one harmonic spacing instead of L;
         floorDb: the log spectrum is floored this far below its maximum before smoothing. */
     void setIterationStart (bool maxFilter, double floorDb) noexcept { useMaxFilter = maxFilter; floorDecibels = floorDb; }
+    /** Envelope through the harmonic peaks, for sparse harmonics (high voices, falsetto): the log
+        magnitude of each harmonic h f0 (maximum within +-0.3 f0, parabolically refined) joined by
+        straight lines; constant below the first and beyond the last harmonic. Exact at the
+        harmonics, where the true envelope's lifter (0.85 fs / f0) cannot follow level changes from
+        one harmonic to the next once the harmonics are few. */
+    void estimateHarmonic (const double* logMag, double f0Hz, double* envelope) noexcept;
     /** One cepstral smoothing pass with lifter order q. */
     void smooth (const double* logSpectrum, int q, double* out) noexcept;
 
@@ -51,7 +57,7 @@ private:
     double fs = 48000.0;
     RealFft fft;
     std::vector<RealFft::Complex> spec;
-    std::vector<double> cep, work, current, padded, prefixMax, suffixMax;
+    std::vector<double> cep, work, current, padded, prefixMax, suffixMax, harmonicPos, harmonicLevel;
     int iterationsUsed = 0;
     bool useMaxFilter = true;
     double floorDecibels = 90.0;

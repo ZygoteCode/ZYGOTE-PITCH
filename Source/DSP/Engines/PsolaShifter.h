@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -19,7 +20,13 @@ namespace zygote::pitch
     overlap-added; the output is normalised by the summed windows. Because grains keep their own
     spectral envelope, formants are preserved without any envelope estimation. Unvoiced regions
     (consonants, breaths, noise) use fixed 5 ms marks with r = 1 and alpha = 1: they pass unshifted,
-    which preserves consonants and breaths by construction. The pitch track comes from the caller.
+    which preserves consonants and breaths by construction. Frames the tracker cannot call voiced but
+    that the caller marks as voice-like (periodic enough, at voice level: fry, lip trills, rough
+    onsets) are held: they keep the last valid period, following the tracker's candidate while it
+    stays within a semitone of it (each such candidate renews the hold; without one the hold ends
+    after the hold time), and a stretch with no voiced frame before it starts from its candidate once
+    the candidate has agreed (within a semitone) over 15 ms of consecutive marks. Held frames are transposed instead of passing at their own
+    pitch. The pitch track comes from the caller.
     Fixed latency (reported), no allocation after prepare(). Linked channels share marks and grains. */
 class PsolaShifter
 {
@@ -28,8 +35,10 @@ public:
 
     struct PitchInfo
     {
-        double periodSamples = 0.0; // 0 = unvoiced
+        double periodSamples = 0.0;   // 0 = unvoiced
         double confidence = 0.0;
+        double candidatePeriod = 0.0; // best periodic candidate when unvoiced (0 = none)
+        bool holdable = false;        // voice-like although not voiced: may keep the last valid period
     };
     /** Returns the pitch estimate that best describes input time `when`, using only estimates
         computed from samples up to `now` (so the result never depends on the host block size). */
@@ -42,6 +51,9 @@ public:
         for a mark finds an estimate that describes the mark's own position instead of an older
         one (the tracker's analysis delay plus 1.5 hops). The latency must cover it. */
     void setPitchLookahead (int samples) noexcept { pitchLookahead = samples > 0 ? samples : 0; }
+    /** Longest stretch after the last voiced mark through which holdable frames keep the last
+        valid period (0 = off: such frames pass at their own pitch). Default 600 ms. */
+    void setHoldTime (double seconds) noexcept { holdSeconds = std::max (0.0, seconds); }
 
     /** ratio / alpha per sample (sampled when a grain is created). voiced (optional) receives, per
         output sample, the window-weighted share of grains taken from voiced marks: 1 where the output
@@ -75,6 +87,11 @@ private:
     long long t = -1;            // newest input time
     long long lastMarkPos = 0;
     double lastMarkPeriod = 0.0;
+    double holdSeconds = 0.6;
+    long long lastAnchorPos = -(1LL << 40); // last voiced mark, or held mark that followed a candidate
+    double holdPeriod = 0.0;                // period of the last voiced or held mark
+    double lastCandidate = 0.0;             // candidate period of the previous voice-like mark
+    long long candidateSince = -1;          // first mark of the current run of agreeing candidates
     double nextSynth = 0.0;      // next synthesis mark (input-time axis)
     double currentRatio = 1.0, currentAlpha = 1.0;
     double spliceMismatch = 0.0;

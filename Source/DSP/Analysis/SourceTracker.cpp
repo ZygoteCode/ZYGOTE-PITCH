@@ -63,6 +63,7 @@ void SourceTracker::push (double x) noexcept
     // Centre of the analysis frame, one hop earlier again for the tracker's 3-frame median.
     entry.describes = t - tracker.analysisDelay() - hop;
     entry.f0Hz = e.f0Hz;
+    entry.candidateF0Hz = e.candidateF0Hz;
     entry.confidence = e.confidence;
     entry.aperiodicity = e.aperiodicity;
     entry.levelDb = e.rmsDb;
