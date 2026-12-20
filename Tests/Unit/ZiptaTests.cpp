@@ -589,3 +589,30 @@ TEST_CASE ("Hybrid does not let untransposed PSOLA grains through when confidenc
     CHECK (hybrid < pv + 6.0);
     CHECK (hybrid < -25.0);
 }
+
+TEST_CASE ("Low voices get a High Quality suggestion, nothing else does", "[zipta][quality]")
+{
+    struct Case { double f0; QualityMode quality; int expected; };
+    const auto c = GENERATE (Case { 55.0, QualityMode::Balanced, (int) QualityMode::High },
+                             Case { 62.0, QualityMode::Eco, (int) QualityMode::High },
+                             Case { 110.0, QualityMode::Balanced, -1 },
+                             Case { 55.0, QualityMode::High, -1 });
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.quality = c.quality;
+    p.pitchSemitones = 3.0;
+    ZiptaProcessor z;
+    z.setParameters (p);
+    z.prepare (kFs, 512, 1);
+    auto x = toFloat (harmonic (kFs, 3.0, c.f0, 0.4));
+    MonitorSnapshot snap, last;
+    bool any = false;
+    for (std::size_t off = 0; off < x.size(); off += 512)
+    {
+        float* ch[1] = { x.data() + off };
+        z.process (ch, 1, (int) std::min<std::size_t> (512, x.size() - off));
+        if (z.readMonitor (snap)) { last = snap; any = true; }
+    }
+    REQUIRE (any);
+    INFO ("f0 " << c.f0 << ": suggested quality " << last.recommendedQuality << ", low-voice share " << last.lowVoiceShare);
+    CHECK (last.recommendedQuality == c.expected);
+}

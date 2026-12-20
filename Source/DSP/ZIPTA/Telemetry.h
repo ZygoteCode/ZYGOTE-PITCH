@@ -51,6 +51,8 @@ struct MonitorSnapshot
     int latencySamples = 0;
     int strategies = 0;             // bit field of active ZAIC strategies (see ZiptaProcessor::Strategy)
     int recommendedAlgorithm = 0;   // Assisted mode recommendation (Algorithm enum)
+    int recommendedQuality = -1;    // QualityMode suggested for the material, -1 = keep the current one
+    float lowVoiceShare = 0.0f;     // share of recent voiced frames below 70 Hz (last ~2 s)
     long long serial = 0;
 };
 

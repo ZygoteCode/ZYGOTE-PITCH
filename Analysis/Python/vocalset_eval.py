@@ -36,7 +36,7 @@ from scipy.io import wavfile
 from scipy.signal import butter, resample, sosfilt
 
 ROOT = Path(__file__).resolve().parents[2]
-RENDER = ROOT / "build" / "release" / "Tools" / "zpitch_render.exe"
+RENDER = Path(os.environ["ZPITCH_RENDER"]) if os.environ.get("ZPITCH_RENDER") else ROOT / "build" / "release" / "Tools" / "zpitch_render.exe"
 OUT_JSON = ROOT / "Analysis" / "Reports" / "generated" / "vocalset.json"
 
 # (category, technique folder) -> label. One file per singer and technique (vowel 'a' when available).
@@ -249,6 +249,15 @@ def evaluate(item: dict) -> list[dict]:
                 voiced = (st_in[:n] > 0.85) & (st_out[:n] > 0.85) & (f0_in[:n] > 0) & (f0_out[:n] > 0)
                 err = 1200.0 * np.log2(np.maximum(f0_out[:n][voiced], 1e-9) / (f0_in[:n][voiced] * r)) if voiced.any() else np.array([])
                 gross = float(np.mean(np.abs(err) > 50.0)) if len(err) else float("nan")
+                # Untransposed share: energetic frames with some periodicity in both signals (NCCF > 0.5, looser than
+                # above so lip trills and fry count) whose output pitch is nearer the input pitch than the target.
+                loose = (st_in[:n] > 0.5) & (st_out[:n] > 0.5) & (f0_in[:n] > 0) & (f0_out[:n] > 0)
+                if loose.any() and abs(st) >= 2:
+                    d_in = np.abs(1200.0 * np.log2(f0_out[:n][loose] / f0_in[:n][loose]))
+                    d_tg = np.abs(1200.0 * np.log2(f0_out[:n][loose] / (f0_in[:n][loose] * r)))
+                    untransposed = float(np.mean(d_in < d_tg))
+                else:
+                    untransposed = float("nan")
                 fine = err[np.abs(err) <= 50.0]
                 vin = (st_in[:n] > 0.85)
                 ltas_in = third_octave_ltas(x, fs, vin, hop)
@@ -259,7 +268,8 @@ def evaluate(item: dict) -> list[dict]:
                 res[pres] = dict(finite=finite, frames=int(voiced.sum()), voiced_input_frames=int(vin.sum()),
                                  rms_cents=float(np.sqrt(np.mean(fine ** 2))) if len(fine) else float("nan"),
                                  median_abs_cents=float(np.median(np.abs(fine))) if len(fine) else float("nan"),
-                                 gross_rate=gross, ltas_distance_db=float(np.sqrt(np.mean(d ** 2))),
+                                 gross_rate=gross, untransposed_rate=untransposed,
+                                 ltas_distance_db=float(np.sqrt(np.mean(d ** 2))),
                                  clicks=clicks(y[: len(x)], x, fs), level_change_db=float(lvl))
             row = dict(singer=item["singer"], technique=item["technique"], file=Path(item["path"]).name,
                        config=cname, shift=st, **res[1.0])
@@ -275,7 +285,12 @@ def main() -> int:
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) // 2))
     ap.add_argument("--out", default=str(OUT_JSON))
+    ap.add_argument("--render", default="", help="zpitch_render executable (default: the build tree's)")
     args = ap.parse_args()
+    if args.render:
+        global RENDER
+        RENDER = Path(args.render)
+        os.environ["ZPITCH_RENDER"] = args.render
     root = Path(args.root)
     if not root.is_dir():
         print("set --root to the VocalSet 'FULL' folder")

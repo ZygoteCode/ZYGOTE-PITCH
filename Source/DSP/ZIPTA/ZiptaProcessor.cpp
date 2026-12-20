@@ -263,6 +263,9 @@ void ZiptaProcessor::applyConfig (const Config& c) noexcept
 void ZiptaProcessor::reset() noexcept
 {
     applyConfig (config);
+    lowVoiceRing.fill (0);
+    lowVoicePos = voicedTicks = lowTicks = 0;
+    suggestedQuality = QualityMode::Count;
     pitchSemis = std::clamp (params.pitchSemitones + params.pitchCents / 100.0 + params.midiPitchOffset, -36.0, 36.0);
     formantSemis = std::clamp (params.formantSemitones, -36.0, 36.0);
     mixNow = params.mix;
@@ -578,6 +581,20 @@ void ZiptaProcessor::controlTick() noexcept
     const auto e = src.query (src.time(), src.time());
     const bool audible = src.levelDb() > src.floorDb() + 20.0;
 
+    // Low-voice detector: share of confidently voiced ticks below 70 Hz over the last ~2 s.
+    {
+        auto& slot = lowVoiceRing[(std::size_t) lowVoicePos];
+        voicedTicks -= slot != 0 ? 1 : 0;
+        lowTicks -= slot == 2 ? 1 : 0;
+        slot = (e.voiced && e.confidence > 0.7 && src.levelDb() > -70.0) ? (e.f0Hz < 70.0 ? 2 : 1) : 0;
+        voicedTicks += slot != 0 ? 1 : 0;
+        lowTicks += slot == 2 ? 1 : 0;
+        lowVoicePos = (lowVoicePos + 1) % kLowVoiceWindow;
+        const bool coarseFrames = config.usePv && config.pvOrder - scaleOrder (fs) <= 11;
+        const bool lowVoice = voicedTicks >= kLowVoiceWindow / 4 && lowTicks * 10 >= voicedTicks * 6;
+        suggestedQuality = (lowVoice && coarseFrames) ? QualityMode::High : QualityMode::Count;
+    }
+
     // Artifact Prediction Engine: risk factors and per-engine risk.
     const double shift = std::abs (pitchSemis);
     double formantMotion = std::abs (formantSemis) + (1.0 - params.preserve) * shift;
@@ -864,6 +881,8 @@ void ZiptaProcessor::runMonitor() noexcept
     snap.latencySamples = config.latency;
     snap.strategies = strategies;
     snap.recommendedAlgorithm = (int) recommended;
+    snap.recommendedQuality = suggestedQuality == QualityMode::Count ? -1 : (int) suggestedQuality;
+    snap.lowVoiceShare = voicedTicks > 0 ? (float) lowTicks / (float) voicedTicks : 0.0f;
     snap.serial = ++monitorSerial;
     monitor.publish();
 }

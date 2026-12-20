@@ -123,6 +123,22 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
     formantReadout.setJustificationType (juce::Justification::topLeft);
     engineStatus.setJustificationType (juce::Justification::topLeft);
 
+    qualitySuggestion.setTooltip ("The voice stays below 70 Hz: with the current quality the analysis frame (2048 points) cannot "
+                                  "resolve its harmonics and transposed bass notes lose accuracy. High Quality uses 4096-point "
+                                  "frames (more latency). Nothing changes until you click.");
+    qualitySuggestion.setColour (juce::TextButton::buttonColourId, c::warning.withAlpha (0.35f));
+    qualitySuggestion.onClick = [this] {
+        if (! haveSnapshot || snapshot.recommendedQuality < 0)
+            return;
+        if (auto* prm = processor.getValueTreeState().getParameter (id::quality))
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (prm->convertTo0to1 ((float) snapshot.recommendedQuality));
+            prm->endChangeGesture();
+        }
+    };
+    qualitySuggestion.setVisible (false);
+
     applyRecommended.setTooltip ("In Assisted mode: set the engine to the one ZAIC recommends for the current material.");
     applyRecommended.onClick = [this] {
         if (! haveSnapshot)
@@ -171,6 +187,7 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
              &consonants, &breath, &brightness, &smoothness, &intensity, &tilt, &identityHint, &formantReadout, &lfoRate,
              &lfoPitch, &lfoFormant, &bendRange, &lfoSync, &lfoDivision, &midiMode, &modulationHint, &stereo, &integrity,
              &applyRecommended, &engineStatus, &aButton, &bButton, &copyButton, &advancedButton, &pageIdentity,
+             &qualitySuggestion,
              &pageFormants, &pageModulation, &pageEngine })
         addAndMakeVisible (comp);
     for (int i = 0; i < 4; ++i)
@@ -364,6 +381,8 @@ void ZygotePitchEditor::resized()
         bar.removeFromLeft (px (4.0f));
         pageEngine.setBounds (bar.removeFromLeft (tabW));
         latencyLabel.setBounds (bar.removeFromRight (px (230.0f)));
+        bar.removeFromRight (px (8.0f));
+        qualitySuggestion.setBounds (bar.removeFromRight (px (150.0f)));
         advancedButton.setBounds (bar.withSizeKeepingCentre (px (130.0f), bar.getHeight()));
     }
     if (advancedVisible)
@@ -457,6 +476,7 @@ void ZygotePitchEditor::updateReadouts()
     }
     const auto integrityMode = (zp::IntegrityMode) juce::roundToInt (vts.getRawParameterValue (id::integrity)->load());
     applyRecommended.setEnabled (integrityMode == zp::IntegrityMode::Assisted && haveSnapshot);
+    qualitySuggestion.setVisible (haveSnapshot && snapshot.recommendedQuality >= 0);
 
     const auto mm = (MidiMode) juce::roundToInt (vts.getRawParameterValue (id::midiMode)->load());
     const bool synced = vts.getRawParameterValue (id::lfoSync)->load() >= 0.5f;

@@ -10,6 +10,7 @@
 #include "DSP/ZIPTA/ZiptaParameters.h"
 
 #include <array>
+#include <cstdint>
 #include <vector>
 
 namespace zygote::pitch
@@ -126,6 +127,14 @@ private:
     std::array<double, 6> riskParts {};
     double transientSensitivity = 0.5, transientBlend = 0.0, smoothnessBoost = 0.0, correctionLimitDb = 24.0;
     Algorithm recommended = Algorithm::Auto;
+
+    // Low-voice detector (control rate): voiced ticks of the last ~2 s and how many lie below 70 Hz. With 2048-point
+    // frames such fundamentals are not resolved (docs/VALIDATION.md), so High Quality is suggested; the quality is
+    // never changed automatically because it changes the latency.
+    static constexpr int kLowVoiceWindow = 384;
+    std::array<std::uint8_t, kLowVoiceWindow> lowVoiceRing {}; // 0 = not voiced, 1 = voiced >= 70 Hz, 2 = voiced < 70 Hz
+    int lowVoicePos = 0, voicedTicks = 0, lowTicks = 0;
+    QualityMode suggestedQuality = QualityMode::Count;
 
     // Monitor (Reconstruction & Verification).
     int monitorOrder = 11, monitorTicks = 0, monitorEvery = 8;

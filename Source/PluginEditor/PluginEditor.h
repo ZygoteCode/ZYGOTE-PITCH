@@ -68,6 +68,7 @@ private:
     ui::Toggle link, bypass;
     ui::ChoiceBox quality, engine;
     juce::Label latencyLabel;
+    juce::TextButton qualitySuggestion { "USE HIGH QUALITY" };
 
     // Identity page.
     ui::Knob transient, consonants, breath, brightness, smoothness, intensity, tilt;
