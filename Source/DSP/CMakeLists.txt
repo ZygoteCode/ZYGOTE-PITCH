@@ -17,4 +17,6 @@ add_library(zpitch_dsp STATIC
 target_include_directories(zpitch_dsp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_features(zpitch_dsp PUBLIC cxx_std_20)
 zygote_apply_compiler_options(zpitch_dsp)
+# The DSP version is the project version (CMakeLists.txt), so the two can never drift apart.
+set_source_files_properties(Core/DspInfo.cpp PROPERTIES COMPILE_DEFINITIONS "ZPITCH_DSP_VERSION=\"${PROJECT_VERSION}\"")
 set_target_properties(zpitch_dsp PROPERTIES FOLDER "ZYGOTE")

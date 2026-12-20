@@ -206,3 +206,109 @@ Dettagli in `docs/VALIDATION.md`.
 - **CPU:** misura rumorosa con altre sessioni attive sulla stessa macchina (un run dava valori 2–3 volte più alti).
   `zpitch_perf` ora tiene il più veloce di tre run.
 
+
+## 2026-12-20 — Prove su voce reale (VocalSet) e correzioni (v0.1.1)
+
+**Dataset.** VocalSet 1.1 (Wilkins et al., ISMIR 2018, CC BY 4.0), copia locale indicata dall'utente, solo letta e
+non inclusa nel repository.
+
+**Selezione.** 20 cantanti × 10 tecniche (belt, breathy, vocal fry, lip trill, vibrato, scala dritta e veloce, messa
+di voce, parlato, estratto con vibrato), primi 6 s. Suite: `Analysis/Python/vocalset_eval.py`; risultati in
+`docs/VALIDATION_VOCALSET.md`.
+
+### Metrica e suo pavimento
+
+Senza verità esatta:
+
+- f0 di ingresso e uscita con correlazione incrociata normalizzata (NCCF), uno stimatore diverso dallo YIN interno;
+- spettro medio a lungo termine in terzi d'ottava;
+- click: energia sopra 4 kHz oltre 25 dB sopra la mediana locale, assente nell'ingresso;
+- livello.
+
+Il pavimento della misura è l'ingresso ricampionato esattamente di r, misurato con la stessa pipeline. Lungo la strada
+sono stati corretti due difetti della metrica:
+
+- picchi NCCF al bordo dell'intervallo o con raffinamento parabolico degenere producevano f0 assurdi (negativi,
+  30 kHz), contati come errori grossolani;
+- prima della voce, rumore periodico di basso livello passava come vocalizzato: aggiunto un gate di energia (35 dB
+  sotto il frame più forte).
+
+Le percentuali dei primi run (3–12 % di errori grossolani) erano in buona parte questi artefatti. Con la metrica
+corretta il pavimento è 0,9–1,3 %.
+
+### 1. Phase vocoder: perdita di livello con vibrato
+
+Sintomo: in High Quality il PV perdeva −3,2 dB a −5 st e −6,3 dB a +5 st sulla voce reale; peggio con vibrato e
+scale veloci, mentre PSOLA perdeva −0,8 e −2,5 dB. Su segnali sintetici stazionari il livello coincideva con la teoria
+(Σ env² delle armoniche) entro 0,5 dB. Riprodotto su vocale sintetica con vibrato di 5 Hz, preservazione disattivata
+(livello atteso invariato):
+
+| Vibrato | N = 4096 | N = 2048 |
+|---|---|---|
+| ±0,35 st | −3,2 / −4,4 dB | −0,9 / −1,6 dB |
+| ±1 st | −3,8 / −6,5 dB | −1,9 / −3,7 dB |
+
+Causa: lo spostamento per bin interi lascia dentro il frame un errore di frequenza fino a ±1 bin. Con la fase
+riferita all'inizio del frame diventava uno sfasamento al centro fino a π, che cambia da frame a frame sotto vibrato,
+e i frame sovrapposti si cancellavano.
+
+Correzione: inquadratura a fase zero, con il frame ruotato di N/2 attorno alla FFT.
+
+| Misura | Prima | Dopo |
+|---|---|---|
+| Vibrato sintetico ±0,35 st, N = 4096 | −3,2 / −4,4 dB | −0,4 / −0,4 dB |
+| Vibrato sintetico ±1 st, N = 4096 | −3,8 / −6,5 dB | −0,6 / −1,3 dB |
+| VocalSet, PV High, livello a −5 / +5 st | −3,2 / −6,3 dB | −0,7 / −3,3 dB |
+| VocalSet, PV High, errore RMS di pitch a −5 / +5 st | 6,2 / 9,0 cents | 4,8 / 6,5 cents |
+
+I −3,3 dB residui a +5 st sono attesi: le parziali spostate in alto campionano l'inviluppo dove è più basso.
+
+Test di regressione: livello entro 1,5 dB con vibrato ±0,35 e ±1 st.
+
+### 2. YIN: periodo scambiato per un terzo su voce belt
+
+Sintomo: PSOLA sbagliava di ottave e quinte su f4 belt (18 % di errori grossolani contro 1,1 % del PV) e sul
+controtenore m9.
+
+Causa: con la terza armonica rinforzata da F1 vicino a 1 kHz, le valli CMNDF a T/3 e 2T/3 (0,07–0,16) stavano sotto
+la soglia 0,15. Quella al periodo vero valeva 0,005–0,02. La regola del primo minimo restituiva 3·f0, e PSOLA
+piazzava i mark ogni T/3.
+
+Correzione: verifica dei multipli. Una valle a k·τ (k = 2…4) almeno due volte più profonda e 0,04 più bassa sposta la
+stima a k·τ. La prima versione, senza margine assoluto, spostava di un'ottava i periodi corretti di segnali quasi
+perfetti, dove d' ≈ 0,001: lo hanno rilevato i test del phase vocoder.
+
+Risultato: f4 belt −5 st da 18 % a 2,1 %; m9 scala dritta −5 / +5 st da 19 % / 28 % a 0 % / 11,7 %. Misure fatte
+con la metrica prima della correzione NCCF, quindi confrontabili tra loro. Test di regressione: armonica dominante 2
+o 3, a 220/330/440 Hz.
+
+### 3. Ibrido: componente non trasposta
+
+Due difetti di temporizzazione:
+
+- il peso PSOLA usava la confidenza dell'istante d'ingresso più recente, ma si applicava a un campione d'uscita che
+  viene dall'ingresso di una latenza prima: anticipava il contenuto di circa 57 ms;
+- dove PSOLA lascia passare grani non vocalizzati al pitch originale, il peso scendeva solo con la levigatura di
+  50 ms.
+
+Correzione:
+
+- la confidenza viene letta all'istante del contenuto;
+- PSOLA esporta per campione la quota di grani vocalizzati, che moltiplica il suo peso, con dissolvenza di 4 ms.
+
+Misura (voce sintetica con brevi raffiche di rumore, +5 st): componente alla fondamentale non trasposta −15,3 dB
+prima, −28,3 dB dopo; il phase vocoder puro dà −30,4 dB. Test di regressione con soglia −25 dB.
+
+**Regressione introdotta e corretta nella stessa sessione.** A −12 st i grani PSOLA si toccano agli estremi e tra un
+grano e l'altro la copertura delle finestre va a zero. La prima versione della quota vocalizzata valeva 0 lì e
+faceva oscillare il peso a ogni grano: 1241 click su VocalSet in Auto −12 st, contro 15 prima. Correzione: la quota
+mantiene l'ultimo valore dove la copertura è nulla, e la dissolvenza di 4 ms evita il salto tra motori non in fase.
+Sui 40 file del sottoinsieme rapido Auto −12 st è sceso a 2 click (3 prima delle modifiche all'ibrido).
+
+### Osservazioni non corrette (comportamenti del metodo)
+
+- **PSOLA forzato:** i frame a bassa confidenza (lip trill, fry, breathy) passano non trasposti, per scelta di
+  progetto, come per le consonanti. Auto e Hybrid li affidano al phase vocoder.
+- **Pre-eco agli attacchi dopo il silenzio:** i metodi a overlap-add anticipano di metà grano o di metà frame.
+  L'unico "click" PSOLA ispezionato era questo.
+- **Granulare su vocal fry:** gli impulsi irregolari producono qualche giunzione udibile.

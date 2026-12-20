@@ -2,7 +2,7 @@
 
 namespace zygote::pitch
 {
-/** Version of the DSP library (kept equal to the project version in CMakeLists.txt). */
+/** Version of the DSP library: the project version of CMakeLists.txt, set at build time. */
 struct DspInfo
 {
     static const char* versionString() noexcept;

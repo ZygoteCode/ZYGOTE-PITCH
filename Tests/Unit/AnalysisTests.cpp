@@ -118,3 +118,19 @@ TEST_CASE ("LPC-10 estimates the first formants of synthetic vowels", "[analysis
     CHECK (std::abs (f[1].frequencyHz / kVowelA[1].f - 1.0) < 0.12);
     CHECK (std::abs (f[2].frequencyHz / kVowelA[2].f - 1.0) < 0.10);
 }
+
+TEST_CASE ("YIN finds the period when one upper harmonic dominates", "[analysis][pitch]")
+{
+    // Belt voice with F1 near the third harmonic: the dips at T/3 and 2T/3 fell below the YIN
+    // threshold and the plain first-dip rule returned 3 f0 (seen on VocalSet). The multiple check
+    // must return f0; a steady signal must not be moved down an octave.
+    const double f0 = GENERATE (220.0, 330.0, 440.0);
+    const int dominant = GENERATE (2, 3);
+    const auto x = harmonicSignal (kFs, 1.0, f0, 0.5, [&] (double f) {
+        const int k = (int) std::lround (f / f0);
+        return k == dominant ? 1.0 : (k == 1 ? 0.3 : 0.25 / k);
+    });
+    const double measured = measureF0 (x, kFs, 0.2);
+    INFO ("f0 " << f0 << ", dominant harmonic " << dominant << ": measured " << measured << " Hz");
+    CHECK (std::abs (centsBetween (measured, f0)) < 5.0);
+}

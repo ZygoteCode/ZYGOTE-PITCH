@@ -17,13 +17,13 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
 | Verifica e monitor (RVE) | | Fatto (7 indicatori, errore d'inviluppo, errore di pitch) |
 | Interfaccia nello stile di ZYGOTE COMP | | Fatto |
 | Preset (250+) con descrizioni | | Fatto (257) |
-| Validazione | matrice di accuratezza, benchmark | Fatto su segnali sintetici (`docs/VALIDATION.md`); test d'ascolto da fare |
+| Validazione | matrice di accuratezza, benchmark, voce reale | Fatto su segnali sintetici (`docs/VALIDATION.md`) e su VocalSet (`docs/VALIDATION_VOCALSET.md`, v0.1.1); test d'ascolto da fare |
 | Documentazione e rilascio | | Fatto per v0.1.0 |
 
 ## Prossimi passi
 
-1. **Test d'ascolto** MUSHRA su materiale reale con licenza permissiva (VCTK, VocalSet), confrontando i motori e
-   baseline esterne usate solo per A/B.
+1. **Test d'ascolto** MUSHRA su materiale reale con licenza permissiva (VocalSet, già usato per le misure in v0.1.1),
+   confrontando i motori e baseline esterne usate solo per A/B.
 2. **Pitch tracking:** HMM online a ritardo fisso sopra YIN, ispirato a pYIN, per ridurre gli errori d'ottava e dare
    una confidenza calibrata (progetto nelle note di ricerca).
 3. **Voce non modale:** rilevatori di creaky voice (fry) e falsetto, ora solo descritti come ipotesi nelle note, con

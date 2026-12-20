@@ -117,4 +117,7 @@ PSOLA e Hybrid hanno 82.2 ms di latenza, il granulare 12.5 ms. La latenza effett
 - PSOLA lavora sopra 60 Hz; in Auto/Hybrid sotto 70 Hz lavora il phase vocoder.
 - Con frame da 2048 punti le fondamentali sotto ~60 Hz non sono risolte: usa High Quality.
 - Le etichette di genere o età nei nomi dei timbri descrivono un carattere, non una conversione affidabile.
-- Le misure pubblicate (`docs/VALIDATION.md`) usano segnali sintetici; non ci sono ancora test d'ascolto.
+- Le misure pubblicate usano segnali sintetici (`docs/VALIDATION.md`) e registrazioni di canto VocalSet
+  (`docs/VALIDATION_VOCALSET.md`); non ci sono ancora test d'ascolto.
+- Con il motore PSOLA forzato i tratti a bassa confidenza (lip trill, vocal fry, voce molto soffiata) passano non
+  trasposti; in Auto e Hybrid li elabora il phase vocoder.

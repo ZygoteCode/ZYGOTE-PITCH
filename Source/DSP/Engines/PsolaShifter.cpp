@@ -36,6 +36,7 @@ void PsolaShifter::prepare (double sampleRate, int numChannels, int latency, dou
         ola[(std::size_t) c].assign ((std::size_t) size, 0.0);
     }
     wsum.assign ((std::size_t) size, 0.0);
+    vsum.assign ((std::size_t) size, 0.0);
     energy.assign ((std::size_t) size, 0.0);
     marks.assign (kMarkCapacity, {});
     reset();
@@ -49,8 +50,10 @@ void PsolaShifter::reset() noexcept
         std::fill (ola[(std::size_t) c].begin(), ola[(std::size_t) c].end(), 0.0);
     }
     std::fill (wsum.begin(), wsum.end(), 0.0);
+    std::fill (vsum.begin(), vsum.end(), 0.0);
     std::fill (energy.begin(), energy.end(), 0.0);
     markHead = markCount = 0;
+    lastVoicedShare = 0.0;
     t = -1;
     lastMarkPos = 0;
     lastMarkPeriod = uvPeriod;
@@ -168,13 +171,15 @@ void PsolaShifter::synthesise (int channels) noexcept
             for (int c = 0; c < channels; ++c)
                 ola[(std::size_t) c][(std::size_t) (o & ringMask)] += w * readInput (c, inPos);
             wsum[(std::size_t) (o & ringMask)] += w;
+            if (m->voiced)
+                vsum[(std::size_t) (o & ringMask)] += w;
         }
         nextSynth = s + ts;
     }
 }
 
 void PsolaShifter::process (const double* const* in, double* const* out, int numChannels, int numSamples,
-                            const double* ratio, const double* alpha) noexcept
+                            const double* ratio, const double* alpha, double* voiced) noexcept
 {
     const int channels = std::clamp (numChannels, 1, preparedChannels);
     const double aEnergy = onePoleCoefficient (0.0007, fs);
@@ -204,7 +209,17 @@ void PsolaShifter::process (const double* const* in, double* const* out, int num
             out[c][i] = o < 0 ? 0.0 : ola[(std::size_t) c][idx] * norm;
             ola[(std::size_t) c][idx] = 0.0;
         }
+        if (voiced != nullptr)
+        {
+            // Between grains that barely overlap (large downward shifts) the window coverage reaches
+            // zero and the share is undefined: hold the last value there. Setting it to 0 made the
+            // hybrid blend flip between the engines at every grain (1241 clicks on VocalSet at -12 st).
+            if (o >= 0 && wsum[idx] > 0.05)
+                lastVoicedShare = std::min (1.0, vsum[idx] / wsum[idx]);
+            voiced[i] = o < 0 ? 0.0 : lastVoicedShare;
+        }
         wsum[idx] = 0.0;
+        vsum[idx] = 0.0;
     }
 }
 

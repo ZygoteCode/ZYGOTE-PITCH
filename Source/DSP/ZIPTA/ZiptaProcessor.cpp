@@ -128,6 +128,8 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
             st.psAlign[(std::size_t) c].prepare (maxLatency);
             st.grAlign[(std::size_t) c].prepare (maxLatency);
         }
+        st.psVoiced.assign (kControlInterval, 0.0);
+        st.psVoicedAlign.prepare (maxLatency);
         setupStream (st, s);
     }
     ratioBuf.assign (kControlInterval, 1.0);
@@ -173,6 +175,7 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
     aParam = onePoleCoefficient (kParamTauS, fs);
     aGain = onePoleCoefficient (kGainTauS, fs);
     aWeight = onePoleCoefficient (kWeightTauS, fs);
+    aVoicedShare = onePoleCoefficient (0.004, fs);
     bypassStep = 1.0 / (kBypassFadeS * fs);
     fadeStep = 1.0 / (kConfigFadeS * fs);
 
@@ -248,10 +251,12 @@ void ZiptaProcessor::applyConfig (const Config& c) noexcept
             st.psAlign[(std::size_t) ch].reset();
             st.grAlign[(std::size_t) ch].reset();
         }
+        st.psVoicedAlign.reset();
     }
     for (auto& d : dryDelay)
         d.reset();
     weightPsola = c.hybrid ? 0.0 : (c.usePsola ? 1.0 : 0.0);
+    voicedShareSmoothed = 0.0;
     fadeIn = 0.0;
 }
 
@@ -434,7 +439,7 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
             // alphaBuf is reused for PSOLA after the phase vocoder has consumed it.
             for (int n = 0; n < len; ++n)
                 wet[0][(std::size_t) n] = std::clamp (alphaBuf[(std::size_t) n] * std::pow (ratioBuf[(std::size_t) n], follow), 0.5, 2.0);
-            st.ps.process (in, out, st.channels, len, ratioBuf.data(), wet[0].data());
+            st.ps.process (in, out, st.channels, len, ratioBuf.data(), wet[0].data(), st.psVoiced.data());
         }
         if (cfg.useGranular)
         {
@@ -450,16 +455,33 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
     for (int n = 0; n < len; ++n)
     {
         double wPs = cfg.usePsola ? 1.0 : 0.0;
+        double psVoicedShare = 1.0;
         if (cfg.hybrid)
         {
+            // The blend is decided for the input sample this output sample comes from (tn - latency):
+            // queried at tn the weight ran ahead of the content by the latency minus the analysis delay
+            // (about 57 ms), so at voice onsets PSOLA was weighted while it still passed unvoiced grains
+            // at the original pitch (docs/DEVELOPMENT_LOG.md).
             const long long tn = chunkStart + n;
-            const auto e = A.src.query (tn, tn);
+            const auto e = A.src.query (tn - cfg.latency, tn);
             const double target = (strategy.allowPsola || params.algorithm == Algorithm::Hybrid)
                                       ? smoothstep (e.voiced ? e.confidence : 0.0, 0.55, 0.85)
                                             * (std::abs (pitchSemis) <= 12.0 ? 1.0 : 0.0) * (e.f0Hz >= 70.0 ? 1.0 : 0.0)
                                       : 0.0;
             weightPsola = target + aWeight * (weightPsola - target);
             wPs = weightPsola;
+        }
+        if (cfg.hybrid)
+        {
+            // PSOLA counts only for the share of its output that is transposed (grains from voiced
+            // marks); unvoiced grains pass at the original pitch, so there the phase vocoder takes over
+            // at once instead of after the 50 ms weight smoothing.
+            // A 4 ms crossfade instead of a step: the two engines' outputs are not phase-aligned, so
+            // switching between them within one sample clicked at voicing transitions.
+            A.psVoicedAlign.push (A.psVoiced[(std::size_t) n]);
+            psVoicedShare = A.psVoicedAlign.read (cfg.latency - cfg.psLatency);
+            voicedShareSmoothed = psVoicedShare + aVoicedShare * (voicedShareSmoothed - psVoicedShare);
+            wPs *= voicedShareSmoothed;
         }
         const double wPv = cfg.usePv ? (cfg.hybrid ? 1.0 - wPs : 1.0) : 0.0;
         const double wGr = cfg.useGranular ? 1.0 : 0.0;

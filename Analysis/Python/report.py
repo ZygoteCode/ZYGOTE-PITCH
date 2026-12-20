@@ -34,6 +34,7 @@ def main() -> None:
           "rimossa) come **periodicità**: picco dell'autocorrelazione raffinato a multipli crescenti del periodo. "
           "Per confronto si riporta anche la frequenza del picco spettrale della fondamentale (FFT di Hann con "
           "zero-padding). Gli stimatori sono indipendenti dall'analisi interna del plugin.", "",
+          "La validazione su voce reale (VocalSet) è in `docs/VALIDATION_VOCALSET.md`.", "",
           "Per riprodurre:", "", "```powershell", ".\\scripts\\build.ps1",
           ".venv\\Scripts\\python Analysis\\Python\\validate.py",
           ".venv\\Scripts\\python Analysis\\Python\\report.py", "```", ""]
@@ -77,13 +78,18 @@ def main() -> None:
         L.append("")
 
     pv_spec = max(abs(x["spectral_peak_cents"]) for n, d in r["pitch"].items() if "Phase Vocoder" in n for x in d["rows"])
+    bal = r["pitch"].get("Vocal / Balanced / Phase Vocoder", {"rows": []})["rows"]
+    low = [x for x in bal if x["f0"] < 60]
+    low_err = max((abs(x["cents"]) for x in low if x["cents"] == x["cents"]), default=float("nan"))
+    low_np = sum(1 for x in low if x["cents"] != x["cents"])
     L += ["### Lettura", "",
           f"- **Phase vocoder.** La fondamentale trasposta è esatta: il picco spettrale resta entro ±{pv_spec:.2f} cents "
-          "in tutti i casi delle due configurazioni. Con frame di 2048 punti (Eco, Low Latency, Balanced a 48 kHz) le armoniche di una fondamentale di "
-          "55 Hz distano 2.35 bin e non sono risolte: l'uscita diventa inarmonica e la periodicità si scosta fino a "
-          "decine di cents o non è più misurabile (n.p.). Questo riguarda anche la modalità Vocal con qualità "
-          "Balanced, perché sotto 70 Hz l'ibrido usa il phase vocoder. Con High Quality (4096 punti) lo stesso "
-          "materiale resta entro 0.01 cents: per bassi profondi va scelto High Quality o Ultra.",
+          "in tutti i casi delle due configurazioni. Con frame di 2048 punti (Eco, Low Latency, Balanced a 48 kHz) le "
+          "armoniche di una fondamentale di 55 Hz distano 2.35 bin e non sono risolte: l'uscita diventa in parte "
+          f"inarmonica e a 55 Hz la periodicità si scosta fino a {low_err:.1f} cents, con {low_np} casi in cui non è più "
+          "misurabile (n.p.). Questo riguarda anche la modalità Vocal con qualità Balanced, perché sotto 70 Hz l'ibrido "
+          "usa il phase vocoder. Con High Quality (4096 punti) lo stesso materiale resta entro 0.01 cents: per bassi "
+          "profondi va scelto High Quality o Ultra.",
           f"- **PSOLA.** Lavora sopra {PSOLA_MIN_F0:g} Hz: più in basso il periodo supera quello massimo dei grani, i "
           "frame vengono trattati come non vocalizzati e passano senza trasposizione (righe \"fuori gamma\"). In "
           "Auto e Hybrid il peso PSOLA è zero sotto 70 Hz, quindi lì lavora il phase vocoder.",

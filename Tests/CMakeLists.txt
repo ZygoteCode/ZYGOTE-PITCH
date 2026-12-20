@@ -30,7 +30,8 @@ if (ZYGOTE_BUILD_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Integration/Plug
     add_executable(zpitch_vst3_host_tests Integration/Vst3HostTests.cpp)
     target_compile_definitions(zpitch_vst3_host_tests PRIVATE
         JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=0
-        ZYGOTE_VST3_PATH="${CMAKE_BINARY_DIR}/Source/ZygotePitch_artefacts/$<CONFIG>/VST3/ZYGOTE PITCH.vst3")
+        ZYGOTE_VST3_PATH="${CMAKE_BINARY_DIR}/Source/ZygotePitch_artefacts/$<CONFIG>/VST3/ZYGOTE PITCH.vst3"
+        ZYGOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
     target_link_libraries(zpitch_vst3_host_tests PRIVATE
         juce::juce_audio_processors juce::juce_recommended_config_flags Catch2::Catch2WithMain)
     add_dependencies(zpitch_vst3_host_tests ZygotePitch_VST3)

@@ -4,6 +4,45 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] — 2026-12-20
+
+Fixes found by testing on real singing (VocalSet).
+
+### Fixed
+
+- **Phase vocoder level under vibrato.** Phases now refer to the frame centre (zero-phase framing). With integer-bin
+  shifts, a frame-start reference turned the within-frame frequency error into a centre phase error that changed from
+  frame to frame under vibrato, so overlapping frames partly cancelled.
+  - Synthetic 5 Hz vibrato at N = 4096: −3.2 to −6.5 dB before, −0.4 to −1.3 dB now.
+  - Real singing, High Quality, level at −5 / +5 st: from −3.2 / −6.3 dB to −0.7 / −3.3 dB (the expected value).
+  - 2048-point frames at 55 Hz: worst periodicity error from 48 to 6.3 cents.
+- **Pitch tracking with a dominant upper harmonic.** YIN now checks integer multiples of the first dip. On belt voice
+  the third harmonic, boosted by F1 near 1 kHz, made it return 3·f0, and PSOLA produced octave and fifth errors (one
+  recording: 18 % of frames off by more than 50 cents, now 2 %).
+- **Hybrid engine blend.**
+  - The PSOLA weight now follows the input time of the output sample; it ran about 57 ms ahead.
+  - It is multiplied by the share of voiced PSOLA grains, with a 4 ms crossfade. Where confidence dips, PSOLA no
+    longer leaks grains at the original pitch: that component went from −15 to −28 dB on a test signal.
+
+### Added
+
+- Real-voice evaluation on VocalSet (`Analysis/Python/vocalset_eval.py`, report in `docs/VALIDATION_VOCALSET.md`): pitch
+  error against a resampling measurement floor, long-term envelope with and without preservation, clicks, level. The
+  dataset itself is not distributed.
+- Regression tests: phase-vocoder level with vibrato, YIN with a dominant second or third harmonic, hybrid
+  untransposed component.
+
+### Changed
+
+- The DSP version string is generated from the project version.
+
+### Measured (VocalSet, 200 recordings, 3200 renders)
+
+- **Pitch:** at ±5 semitones the gross error rate is 0.4–1.3 % for every engine, the same as the measurement floor
+  (0.9–1.3 %); at ±12 semitones 2.2–4.0 %, against a floor of 3.8–4.5 %.
+- **Formants:** long-term envelope distance with preservation 5.2–6.3 dB, against 10.7–11.1 dB without.
+- **Glitches:** none in the phase vocoder; at most about one every 70 s of audio in the other engines.
+
 ## [0.1.0] — 2026-12-20
 
 First release.

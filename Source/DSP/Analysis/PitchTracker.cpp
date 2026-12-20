@@ -94,6 +94,34 @@ PitchTracker::Estimate PitchTracker::analyse (const double* frame) noexcept
             if (cmnd[(std::size_t) tau] < cmnd[(std::size_t) best])
                 best = tau;
     }
+    else
+    {
+        // Multiple check (project addition, docs/DEVELOPMENT_LOG.md): a dip at an integer multiple
+        // k * tau (k = 2..4) at least twice as deep (and 0.04 lower) means tau is a fraction of the period, picked
+        // because one harmonic dominates. Measured on VocalSet belt voice: dips at T/3 and 2T/3 of
+        // d' = 0.07-0.16 (below the threshold) against d' = 0.005-0.02 at the true period, with the
+        // third harmonic boosted by F1 near 1 kHz. For a true period d'(2T) is about d'(T), so the
+        // check does not move a correct estimate down an octave.
+        const double here = cmnd[(std::size_t) best];
+        for (int k = 2; k <= 4; ++k)
+        {
+            const int centre = k * best, span = std::max (2, centre / 10);
+            if (centre + span + 1 >= maxLag)
+                break;
+            int m = centre - span;
+            for (int tau = centre - span + 1; tau <= centre + span; ++tau)
+                if (cmnd[(std::size_t) tau] < cmnd[(std::size_t) m])
+                    m = tau;
+            // Twice as deep AND at least 0.04 lower: on clean periodic signals d'(T) and d'(2T) are
+            // both about 0.001 and their ratio is numerical noise.
+            if (m > centre - span && m < centre + span && cmnd[(std::size_t) m] <= 0.5 * here
+                && here - cmnd[(std::size_t) m] >= 0.04)
+            {
+                best = m;
+                break;
+            }
+        }
+    }
 
     // Parabolic interpolation of the minimum.
     double tauRefined = best;

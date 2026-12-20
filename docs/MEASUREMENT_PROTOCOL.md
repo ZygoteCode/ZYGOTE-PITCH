@@ -49,7 +49,21 @@ nota su segnali sintetici e lascia la qualità percepita ai test d'ascolto, che 
    - latenza dichiarata per profilo e motore.
 4. **CPU.** `zpitch_perf` (5 s per configurazione, 44.1/48/96 kHz).
 
-## 4. Test d'ascolto (non ancora svolti)
+## 4. Voce reale (VocalSet)
+
+`Analysis/Python/vocalset_eval.py` → `Analysis/Python/vocalset_report.py` → `docs/VALIDATION_VOCALSET.md`. Il dataset
+(VocalSet 1.1, CC BY 4.0) viene solo letto da una copia locale e non è distribuito.
+
+- **Selezione:** 20 cantanti × 10 tecniche, un file ciascuno, primi 6 s.
+- **Pitch:** f0 frame per frame con NCCF su ingresso e uscita allineata, solo frame vocalizzati con sicurezza ed
+  energetici (entro 35 dB dal frame più forte). Si riportano l'errore RMS fine e la quota di errori grossolani
+  (> 50 cents).
+- **Pavimento della misura:** l'ingresso ricampionato esattamente di r, misurato allo stesso modo.
+- **Inviluppo:** spettro medio a lungo termine in terzi d'ottava, con e senza preservazione.
+- **Altro:** click (energia sopra 4 kHz oltre 25 dB sopra la mediana locale, assente nell'ingresso), livello, valori
+  non finiti.
+
+## 5. Test d'ascolto (non ancora svolti)
 
 Proposta per le prossime versioni, dalle note di ricerca:
 

@@ -118,6 +118,14 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
     const int bins = n / 2 + 1;
 
     // 1. Frames, windowing, spectra; reference = mean of the linked channels.
+    //    Zero-phase framing: the windowed frame is rotated by N/2 before the transform, so every
+    //    phase refers to the frame centre. A region moved by an integer number of bins carries a
+    //    frequency error of up to one bin within the frame; referred to the frame start it became a
+    //    phase error of up to pi at the centre, constant for a steady partial but changing from frame
+    //    to frame under vibrato, and overlapping frames cancelled (measured: -3 to -6 dB with a 5 Hz
+    //    vibrato at N = 4096; docs/DEVELOPMENT_LOG.md). Referred to the centre the error is zero where
+    //    the window is largest. Phase differences per bin (instantaneous frequency) are unchanged.
+    const int half = n / 2, mask = n - 1;
     for (int c = 0; c < channels; ++c)
     {
         const auto& ring = inRing[(std::size_t) c];
@@ -125,7 +133,7 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
         for (int i = 0; i < n; ++i)
         {
             const int idx = writePos + i < n ? writePos + i : writePos + i - n;
-            f[(std::size_t) i] = ring[(std::size_t) idx] * window[(std::size_t) i];
+            f[(std::size_t) ((i + half) & mask)] = ring[(std::size_t) idx] * window[(std::size_t) i];
         }
         fft.forward (f.data(), spectrum[(std::size_t) c].data());
     }
@@ -300,7 +308,7 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
         for (int i = 0; i < n; ++i)
         {
             const int idx = writePos + i < n ? writePos + i : writePos + i - n;
-            acc[(std::size_t) idx] += timeBuffer[(std::size_t) i] * window[(std::size_t) i] * olaGain;
+            acc[(std::size_t) idx] += timeBuffer[(std::size_t) ((i + half) & mask)] * window[(std::size_t) i] * olaGain;
         }
     }
 

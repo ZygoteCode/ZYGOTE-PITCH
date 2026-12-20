@@ -73,7 +73,7 @@ cases per configuration). Measured as periodicity on the latency-aligned output.
 | Configuration | Result |
 |---|---|
 | Phase vocoder, High Quality | all 108 cases within 0.005 cents |
-| Phase vocoder, Balanced | 101 cases within 1 cent; the transposed fundamental is exact everywhere, but at 55 Hz the 2048-point frame cannot resolve the harmonics and the output turns inharmonic: use High Quality for very low fundamentals |
+| Phase vocoder, Balanced | 101 cases within 1 cent; the transposed fundamental is exact everywhere, but at 55 Hz the 2048-point frame cannot resolve the harmonics and the output turns partly inharmonic (up to 6.3 cents, 3 cases without measurable periodicity): use High Quality for very low fundamentals |
 | PSOLA | within 1.6 cents from 60 Hz up; below 60 Hz the input passes untransposed by design, and Auto / Hybrid use the phase vocoder there |
 | Granular | all 108 cases within 3.1 cents |
 
@@ -92,6 +92,18 @@ cases per configuration). Measured as periodicity on the latency-aligned output.
 - No allocation in the audio path.
 - The built VST3 loads and processes correctly in a VST3 host at 44.1, 48, 96 and 192 kHz.
 
+**Real singing (VocalSet).** 200 recordings from VocalSet (20 singers × 10 techniques: belt, breathy, vocal fry,
+lip trill, vibrato, straight and fast scales, messa di voce, speech; Wilkins et al., ISMIR 2018, CC BY 4.0, not
+distributed here), 3200 renders. Details in [`docs/VALIDATION_VOCALSET.md`](docs/VALIDATION_VOCALSET.md) (Italian).
+
+- **Pitch:** at ±5 semitones every engine's gross error rate (0.4–1.3 % of frames off by more than 50 cents) matches
+  the measurement floor (0.9–1.3 %, the same estimator on exactly resampled input). At ±12 semitones the engines stay
+  at or below the floor (2.2–4.0 % against 3.8–4.5 %).
+- **Formants:** with preservation, the long-term spectral envelope stays about twice as close to the input
+  (5.2–6.3 dB against 10.7–11.1 dB without).
+- **Glitches:** no click in the phase vocoder; at most about one every 70 s of audio in the other engines (onsets
+  after silence, lip trills and vocal fry). No non-finite output in 3200 renders.
+
 **CPU.** One core of the development machine, stereo, +5 semitones, fastest of three runs.
 
 | Engine | Quality | CPU |
@@ -106,7 +118,7 @@ out audible artifacts. Large shifts (beyond about ±7 semitones) remain audible 
 
 ## Installation (Windows 10/11 x64)
 
-1. Download `ZYGOTE-PITCH-v0.1.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-PITCH-v0.1.1-windows-x64-VST3.zip` from the
    [releases](https://github.com/ZygoteCode/ZYGOTE-PITCH/releases).
 2. Copy the `ZYGOTE PITCH.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 3. Rescan plug-ins in your host. The plug-in appears as **ZYGOTE PITCH** by ZygoteCode, category Fx | Pitch Shift.
@@ -133,6 +145,13 @@ Validation (needs Python 3.11+ with NumPy and SciPy, for example through `uv ven
 .venv\Scripts\python Analysis\Python\report.py
 ```
 
+Real-voice evaluation, with a local copy of VocalSet 1.1 (its `FULL` folder):
+
+```powershell
+.venv\Scripts\python Analysis\Python\vocalset_eval.py --root "<path>\VocalSet\FULL"
+.venv\Scripts\python Analysis\Python\vocalset_report.py
+```
+
 ## Documentation
 
 Written in Italian, like the rest of the project documentation.
@@ -141,6 +160,7 @@ Written in Italian, like the rest of the project documentation.
 |---|---|
 | [User manual](docs/USER_MANUAL.md) | Controls, monitors, advice, known limits |
 | [Validation](docs/VALIDATION.md) | Every measured number, with the method |
+| [Real-voice validation](docs/VALIDATION_VOCALSET.md) | VocalSet results by engine and singing technique |
 | [Mathematics](docs/MATHEMATICS.md) | The formulas implemented, with sources |
 | [Architecture](docs/ARCHITECTURE.md) | Layers, the nine ZIPTA engines in the code, real-time contract |
 | [Measurement protocol](docs/MEASUREMENT_PROTOCOL.md) | What is tested and why |

@@ -43,9 +43,11 @@ public:
         one (the tracker's analysis delay plus 1.5 hops). The latency must cover it. */
     void setPitchLookahead (int samples) noexcept { pitchLookahead = samples > 0 ? samples : 0; }
 
-    /** ratio / alpha per sample (sampled when a grain is created). */
+    /** ratio / alpha per sample (sampled when a grain is created). voiced (optional) receives, per
+        output sample, the window-weighted share of grains taken from voiced marks: 1 where the output
+        is transposed, 0 where unvoiced input passes at its own pitch (used by the hybrid blend). */
     void process (const double* const* in, double* const* out, int numChannels, int numSamples,
-                  const double* ratio, const double* alpha) noexcept;
+                  const double* ratio, const double* alpha, double* voiced = nullptr) noexcept;
 
     [[nodiscard]] int latency() const noexcept { return latencySamples; }
     [[nodiscard]] double lastSpliceMismatch() const noexcept { return spliceMismatch; }
@@ -64,9 +66,10 @@ private:
 
     double fs = 48000.0;
     int preparedChannels = 1, latencySamples = 0, maxPeriod = 0, uvPeriod = 0, pitchLookahead = 0;
+    double lastVoicedShare = 0.0;
     int ringMask = 0;
     std::array<std::vector<double>, kMaxChannels> ring, ola;
-    std::vector<double> wsum, energy;
+    std::vector<double> wsum, vsum, energy;
     std::vector<Mark> marks;     // circular queue of analysis marks
     int markHead = 0, markCount = 0;
     long long t = -1;            // newest input time

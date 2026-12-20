@@ -510,3 +510,82 @@ TEST_CASE ("Granular engine keeps its two taps in phase: no deep amplitude modul
     CHECK (cv < 0.08);
     CHECK (std::abs (centsBetween (measureF0 (y, kFs, 0.8), f0 * semitonesToRatio (st))) < 5.0);
 }
+
+TEST_CASE ("Phase vocoder keeps the level of a vibrato voice (zero-phase framing)", "[zipta][pv]")
+{
+    // With phases referred to the frame start, the within-frame frequency error of integer-bin shifts
+    // changed from frame to frame under vibrato and overlapping frames cancelled: -3.2 to -6.5 dB at
+    // N = 4096 (preservation off, where the level should not change). Referred to the frame centre: within 1 dB.
+    const double depth = GENERATE (0.35, 1.0);
+    const double st = GENERATE (-5.0, 5.0);
+    const int n = (int) (3.0 * kFs);
+    Signal x ((std::size_t) n, 0.0);
+    std::vector<double> phase (60, 0.0);
+    for (int i = 0; i < n; ++i)
+    {
+        const double f0 = 150.0 * std::exp2 (depth / 12.0 * std::sin (kTwoPi * 5.0 * i / kFs));
+        for (int k = 1; k < 60; ++k)
+        {
+            phase[(std::size_t) k] += kTwoPi * k * f0 / kFs;
+            x[(std::size_t) i] += envelopeAt (k * 150.0, kVowelA) * std::sin (phase[(std::size_t) k]);
+        }
+    }
+    double peak = 1.0e-9;
+    for (double v : x) peak = std::max (peak, std::abs (v));
+    for (double& v : x) v *= 0.4 / peak;
+    auto p = transparent (st);
+    p.preserve = 0.0;
+    int lat = 0;
+    const auto y = toDouble (render ({ toFloat (x) }, p, 512, 0, &lat)[0]);
+    double ex = 0.0, ey = 0.0;
+    for (std::size_t i = 38400; i + (std::size_t) lat < (std::size_t) n - 4800; ++i)
+    {
+        ex += x[i] * x[i];
+        ey += y[i + (std::size_t) lat] * y[i + (std::size_t) lat];
+    }
+    const double levelDb = 10.0 * std::log10 (ey / ex);
+    INFO ("vibrato +-" << depth << " st, shift " << st << ": level change " << levelDb << " dB");
+    CHECK (std::abs (levelDb) < 1.5);
+}
+
+TEST_CASE ("Hybrid does not let untransposed PSOLA grains through when confidence dips", "[zipta][hybrid]")
+{
+    // A steady voice with short noise bursts (YIN confidence dips). PSOLA passes the frames it treats as
+    // unvoiced at the original pitch; the hybrid blend must hand those samples to the phase vocoder
+    // (PSOLA's voiced share) instead of fading PSOLA out over 50 ms. Measured as the level at the
+    // untransposed fundamental against the transposed one.
+    const double f0 = 196.0, st = 5.0;
+    auto x = vowel (kFs, 3.0, f0, kVowelA, 0.3);
+    std::mt19937 rng (3);
+    std::normal_distribution<double> g (0.0, 1.0);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        if (std::fmod ((double) i / kFs, 0.25) < 0.03)
+            x[i] = 0.3 * x[i] + 0.12 * g (rng);
+    auto ghostDb = [&] (Algorithm a) {
+        auto p = modeDefaults (ProcessingMode::Vocal);
+        p.algorithm = a;
+        p.pitchSemitones = st;
+        const auto y = toDouble (render ({ toFloat (x) }, p)[0]);
+        constexpr int order = 16, n = 1 << order;
+        RealFft fft;
+        fft.prepare (order);
+        std::vector<double> frame (n);
+        std::vector<RealFft::Complex> spec (n / 2 + 1);
+        const std::size_t start = y.size() - (std::size_t) n - 4800;
+        for (int i = 0; i < n; ++i)
+            frame[(std::size_t) i] = y[start + (std::size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / n));
+        fft.forward (frame.data(), spec.data());
+        auto level = [&] (double f) {
+            const int c = (int) std::lround (f / (kFs / n));
+            double m = 0.0;
+            for (int q = c - 4; q <= c + 4; ++q)
+                m = std::max (m, std::abs (spec[(std::size_t) q]));
+            return 20.0 * std::log10 (m + 1.0e-12);
+        };
+        return level (f0) - level (f0 * semitonesToRatio (st));
+    };
+    const double hybrid = ghostDb (Algorithm::Hybrid), pv = ghostDb (Algorithm::PhaseVocoder);
+    INFO ("untransposed fundamental relative to the transposed one: hybrid " << hybrid << " dB, phase vocoder " << pv << " dB");
+    CHECK (hybrid < pv + 6.0);
+    CHECK (hybrid < -25.0);
+}

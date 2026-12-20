@@ -86,6 +86,8 @@ private:
         int channels = 1;
         std::array<std::vector<double>, kMaxChannels> in, pvOut, psOut, grOut;
         std::array<DelayLine, kMaxChannels> pvAlign, psAlign, grAlign;
+        std::vector<double> psVoiced;   // PSOLA voiced share per output sample (hybrid blend)
+        DelayLine psVoicedAlign;
         double voicedLevelDb = -120.0;
     };
 
@@ -115,6 +117,7 @@ private:
     double fadeIn = 1.0, fadeStep = 0.0;
     double lfoPhase = 0.0;
     double weightPsola = 0.0, aWeight = 0.0;
+    double voicedShareSmoothed = 0.0, aVoicedShare = 0.0; // PSOLA voiced share, 4 ms crossfade
     long long sampleCounter = 0;
 
     // ZAIC state.

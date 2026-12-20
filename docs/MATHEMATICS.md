@@ -28,6 +28,12 @@ De Cheveigné & Kawahara 2002 (passi 1–5), funzione differenza calcolata con F
 - `d(τ) = Σ_{j=0}^{W−1} (x_j − x_{j+τ})²`, finestra `W = ⌈fs / 50 Hz⌉`, frame `2W`;
 - normalizzazione cumulativa `d'(τ) = d(τ) · τ / Σ_{j=1}^{τ} d(j)`, `d'(0) = 1`;
 - primo minimo locale con `d'(τ) < 0.15`, altrimenti il minimo globale;
+- **verifica dei multipli** (aggiunta del progetto): se a un multiplo intero `kτ` (k = 2…4) c'è una valle con
+  `d'(kτ) ≤ 0.5·d'(τ)` e almeno 0.04 più bassa, il periodo è `kτ`. Su VocalSet (voce belt, terza armonica rinforzata
+  da F1 vicino a 1 kHz) le valli a T/3 e 2T/3 valevano 0.07–0.16, sotto soglia, contro 0.005–0.02 al periodo vero, e
+  la regola del primo minimo restituiva 3·f0. Per un periodo vero `d'(2T) ≈ d'(T)`, quindi la verifica non sposta
+  un'ottava sotto una stima corretta; il margine assoluto evita gli scatti dovuti al rumore numerico quando entrambe
+  le valli sono prossime a 0;
 - interpolazione parabolica sul minimo;
 - frame vocalizzato se `d' < 0.3`, confidenza `1 − d'`;
 - mediana di `log2 f0` sugli ultimi 3 frame vocalizzati, che scarta gli errori d'ottava isolati.
@@ -51,7 +57,9 @@ a 2000 campioni: differenza 0).
 
 ### 3.1 Phase vocoder a picchi (Laroche & Dolson 1999)
 
-Per ogni frame (analisi con Hann, N = 2^11…2^13 a 48 kHz secondo la qualità, sovrapposizione 4…16):
+Per ogni frame (analisi con Hann, N = 2^11…2^13 a 48 kHz secondo la qualità, sovrapposizione 4…16), con
+**inquadratura a fase zero**: il frame finestrato è ruotato di N/2 prima della FFT, e ruotato indietro dopo la
+IFFT, così ogni fase si riferisce al centro del frame (sezione 3.1.1):
 
 1. **Picchi:** bin `k` con modulo maggiore dei vicini entro ±2 bin e sopra −80 dB rispetto al massimo del frame.
 2. **Regioni d'influenza:** confine nel minimo spettrale tra due picchi consecutivi.
@@ -66,6 +74,14 @@ Per ogni frame (analisi con Hann, N = 2^11…2^13 a 48 kHz secondo la qualità, 
    principale e lobi laterali di una sinusoide sono scalati insieme.
 8. **Transienti:** nei frame con flusso spettrale sopra soglia la fase riparte e una quota `b` dello spettro non
    trasposto viene mantenuta (`b` dipende da Transient Preserve e dalla modalità).
+
+#### 3.1.1 Perché la fase va riferita al centro del frame
+
+Spostare una regione di `d` bin interi lascia, dentro il frame, un errore di frequenza `δ = ŵ + d − rŵ` fino a
+±1 bin. Con la fase riferita all'inizio del frame, al centro (dove la finestra pesa di più) diventa uno sfasamento
+`πδ`. Per un parziale stazionario resta costante e si compensa. Sotto vibrato `δ` cambia da frame a frame, e i frame
+sovrapposti si cancellano in parte: misurato −3,2…−6,5 dB con vibrato di 5 Hz a N = 4096, preservazione disattivata.
+Con la fase al centro l'errore è nullo dove la finestra è massima: −0,4…−1,3 dB (docs/DEVELOPMENT_LOG.md).
 
 Con `r = 1` e guadagno unitario il frame passa invariato. Il motore diventa allora un ritardo esatto di `N − 1`
 campioni (test: identità bit a bit). In stereo Linked, picchi, regioni e rotazioni vengono dal segnale di
@@ -102,7 +118,13 @@ Moulines & Charpentier 1990, nella forma con marcatori sincroni al periodo:
 
 Peso PSOLA obiettivo: `w* = smoothstep(c; 0.55, 0.85) · [|s| ≤ 12] · [f0 ≥ 70 Hz]`, con `c` la confidenza YIN.
 
-- Il peso viene levigato con una costante di 50 ms, e `w_PV = 1 − w_PSOLA`.
+- Il peso viene levigato con una costante di 50 ms. La confidenza è quella dell'istante d'ingresso da cui proviene il
+  campione d'uscita (`t − latenza`): letta all'istante d'ingresso più recente, anticipava il contenuto di circa
+  57 ms.
+- Il peso effettivo è moltiplicato per la **quota vocalizzata** di PSOLA in quel campione (la parte di grani presi da
+  mark vocalizzati, quindi trasposti): `w_PSOLA,eff = w_PSOLA · v`, `w_PV = 1 − w_PSOLA,eff`. Dove PSOLA lascia
+  passare grani non vocalizzati al pitch originale subentra subito il phase vocoder. Misura: componente non trasposta
+  −15 dB prima, −28 dB dopo (docs/DEVELOPMENT_LOG.md).
 - Le uscite dei motori sono allineate con linee di ritardo alla latenza comune, il massimo tra quelle attive.
 - Solo l'integrità Adaptive usa l'ibrido quando il motore è Auto; Manual e Assisted risolvono Auto in modo statico.
 
