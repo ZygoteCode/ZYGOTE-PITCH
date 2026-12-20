@@ -1,0 +1,152 @@
+#pragma once
+
+#include "DSP/Analysis/SourceTracker.h"
+#include "DSP/Analysis/SpectralEnvelope.h"
+#include "DSP/Core/Buffers.h"
+#include "DSP/Engines/PhaseVocoderShifter.h"
+#include "DSP/Engines/PsolaShifter.h"
+#include "DSP/ZIPTA/FormantProcessor.h"
+#include "DSP/ZIPTA/Telemetry.h"
+#include "DSP/ZIPTA/ZiptaParameters.h"
+
+#include <array>
+#include <vector>
+
+namespace zygote::pitch
+{
+/** ZYGOTE Identity-Preserving Transformation Architecture — top-level processor.
+
+    Coordinates the Source Characterization (SourceTracker), Pitch Transformation (phase vocoder,
+    PSOLA, granular), Formant Preservation/Transformation and Identity Preservation
+    (FormantProcessor), Artifact Prediction (risk estimate), Artifact Suppression and ZAIC
+    (adaptive strategies), Temporal Continuity (smoothing, crossfades, latency alignment) and
+    Reconstruction & Verification (output analysis and indicators). Signal flow and equations:
+    docs/ARCHITECTURE.md, docs/MATHEMATICS.md.
+
+    Real-time contract: all memory is allocated in prepare(); process() never allocates, locks or
+    performs I/O. Processing runs in chunks aligned to a global 256-sample control grid and every
+    engine sees pitch estimates through causal queries, so the output does not depend on the host
+    block size. The reported latency depends on the quality and algorithm (latencyFor()). */
+class ZiptaProcessor
+{
+public:
+    static constexpr int kMaxChannels = 2;
+    static constexpr int kControlInterval = 256;
+
+    /** Bit field of the ZAIC strategies currently active. */
+    enum Strategy : int
+    {
+        kStratPsolaVoice       = 1 << 0, // confident monophonic voice routed to PSOLA (hybrid)
+        kStratPvFallback       = 1 << 1, // uncertain / polyphonic material routed to the phase vocoder
+        kStratTransientBoost   = 1 << 2, // dense onsets: stronger transient handling
+        kStratFormantSmoothing = 1 << 3, // unstable formants: more envelope smoothing
+        kStratCorrectionLimit  = 1 << 4, // envelope correction clipping: lower correction limit
+        kStratConsonantGuard   = 1 << 5, // unvoiced frames keep their original envelope
+        kStratLowLatency       = 1 << 6, // granular low-latency path
+    };
+
+    void prepare (double sampleRate, int maxBlockSize, int numChannels);
+    void reset() noexcept;
+    void setParameters (const ZiptaParameters& p) noexcept;
+    [[nodiscard]] const ZiptaParameters& getParameters() const noexcept { return params; }
+
+    /** In-place processing of 1 or 2 channels. */
+    void process (float* const* channels, int numChannels, int numSamples) noexcept;
+
+    [[nodiscard]] int getLatencySamples() const noexcept { return config.latency; }
+    /** Latency (samples) of a parameter set at a sample rate, without processing. */
+    static int latencyFor (const ZiptaParameters& p, double sampleRate) noexcept;
+
+    [[nodiscard]] const BlockTelemetry& getBlockTelemetry() const noexcept { return block; }
+    /** GUI thread: copies the newest monitor snapshot; false if none since the last call. */
+    bool readMonitor (MonitorSnapshot& out) noexcept { return monitor.read (out); }
+
+private:
+    struct Config
+    {
+        int pvOrder = 11, pvOverlap = 8;
+        bool usePv = true, usePsola = false, useGranular = false;
+        bool hybrid = false;
+        Algorithm resolved = Algorithm::PhaseVocoder;
+        StereoMode stereo = StereoMode::Linked;
+        int channels = 2;
+        int latency = 2047;
+        int pvLatency = 2047, psLatency = 0, grLatency = 0;
+        bool operator== (const Config&) const = default;
+    };
+    static Config resolve (const ZiptaParameters& p, double sampleRate, int channels) noexcept;
+
+    struct Stream
+    {
+        PhaseVocoderShifter pv;
+        PsolaShifter ps;
+        GranularShifter gr;
+        FormantProcessor fp;
+        SourceTracker src;
+        int channels = 1;
+        std::array<std::vector<double>, kMaxChannels> in, pvOut, psOut, grOut;
+        std::array<DelayLine, kMaxChannels> pvAlign, psAlign, grAlign;
+        double voicedLevelDb = -120.0;
+    };
+
+    void applyConfig (const Config& c) noexcept;
+    void processChunk (float* const* channels, int numChannels, int offset, int len) noexcept;
+    void controlTick() noexcept;
+    void runMonitor() noexcept;
+    void setupStream (Stream& s, int index) noexcept;
+    [[nodiscard]] FormantSettings formantSettingsFor (int streamIndex) const noexcept;
+
+    double fs = 48000.0;
+    int preparedChannels = 2, maxPvOrder = 13;
+    bool prepared = false;
+    ZiptaParameters params;
+    ModeStrategy strategy = strategyFor (ProcessingMode::Vocal);
+    Config config;
+    std::array<Stream, 2> streams;
+
+    // Per-chunk buffers.
+    std::vector<double> ratioBuf, alphaBuf;
+    std::array<std::vector<double>, kMaxChannels> dryIn, wet;
+    std::array<DelayLine, kMaxChannels> dryDelay;
+
+    // Smoothed controls and temporal continuity.
+    double pitchSemis = 0.0, formantSemis = 0.0, aParam = 0.0;
+    double mixNow = 1.0, gainNow = 1.0, bypassMix = 0.0, bypassStep = 0.0, aGain = 0.0;
+    double fadeIn = 1.0, fadeStep = 0.0;
+    double lfoPhase = 0.0;
+    double weightPsola = 0.0, aWeight = 0.0;
+    long long sampleCounter = 0;
+
+    // ZAIC state.
+    int strategies = 0;
+    double risk = 0.0;
+    std::array<double, 6> riskParts {};
+    double transientSensitivity = 0.5, transientBlend = 0.0, smoothnessBoost = 0.0, correctionLimitDb = 24.0;
+    Algorithm recommended = Algorithm::Auto;
+
+    // Monitor (Reconstruction & Verification).
+    int monitorOrder = 11, monitorTicks = 0, monitorEvery = 8;
+    std::vector<double> monIn, monOut, monFrame, monWindow, monMagIn, monMagOut, monLogIn, monLogOut, monEnvIn, monEnvOut;
+    std::vector<double> monPowIn, monPowOut, prevGridIn, prevGridOut;
+    std::vector<RealFft::Complex> monSpec;
+    int monitorMask = 0;
+    RealFft monitorFft;
+    SpectralEnvelope monitorEnvelope;
+    FormantEstimator monitorFormantsIn, monitorFormantsOut;
+    FormantTracker formantTrackIn, formantTrackOut;
+    PitchTracker outputTracker, inputTracker;
+    std::vector<double> outTrackFrame, prevOffset, nextOffset;
+    std::vector<long long> prevOffsetStamp;
+    std::vector<char> nextOffsetValid;
+    std::array<double, MonitorSnapshot::kPoints> gridHz {};
+    double pitchErrVar = 0.0, formantExcess = 0.0, fluxExcess = 0.0, transientLoss = 0.0, partialWobble = 0.0,
+           stereoDiff = 0.0, spliceLevel = 0.0;
+    double prevF1Out = 0.0, prevF2Out = 0.0, prevF1In = 0.0, prevF2In = 0.0;
+    double corrInXY = 0.0, corrInXX = 0.0, corrInYY = 0.0, corrOutXY = 0.0, corrOutXX = 0.0, corrOutYY = 0.0;
+    long long monitorSerial = 0;
+    TripleBuffer<MonitorSnapshot> monitor;
+
+    BlockTelemetry block;
+};
+
+} // namespace zygote::pitch

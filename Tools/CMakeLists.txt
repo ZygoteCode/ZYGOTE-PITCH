@@ -1,0 +1,22 @@
+# zpitch_render: offline renderer driven by the Python validation suite (Analysis/Python).
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/RenderTool/Main.cpp")
+    add_executable(zpitch_render RenderTool/Main.cpp RenderTool/WavFile.cpp)
+    target_link_libraries(zpitch_render PRIVATE zpitch_dsp)
+    zygote_apply_compiler_options(zpitch_render)
+    set_target_properties(zpitch_render PROPERTIES FOLDER "ZYGOTE")
+endif()
+
+# zpitch_perf: CPU cost of the DSP engine per quality mode and sample rate.
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/PerfTool/Main.cpp")
+    add_executable(zpitch_perf PerfTool/Main.cpp)
+    target_link_libraries(zpitch_perf PRIVATE zpitch_dsp)
+    zygote_apply_compiler_options(zpitch_perf)
+    set_target_properties(zpitch_perf PROPERTIES FOLDER "ZYGOTE")
+endif()
+
+# zpitch_ui_snapshot: renders the editor off-screen to a PNG (UI review without a host).
+if (ZYGOTE_BUILD_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/UISnapshot/Main.cpp")
+    add_executable(zpitch_ui_snapshot UISnapshot/Main.cpp)
+    target_link_libraries(zpitch_ui_snapshot PRIVATE zpitch_plugin_shared)
+    set_target_properties(zpitch_ui_snapshot PROPERTIES FOLDER "ZYGOTE")
+endif()

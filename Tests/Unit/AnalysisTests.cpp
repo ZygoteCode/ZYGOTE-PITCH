@@ -1,0 +1,120 @@
+// Source Characterization and envelope / formant analysis (docs/MATHEMATICS.md sections 2 and 4).
+#include "DSP/Analysis/PitchTracker.h"
+#include "DSP/Analysis/SpectralEnvelope.h"
+#include "DSP/Core/Fft.h"
+#include "Support/TestSignals.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+using namespace zygote::pitch;
+using namespace zp::test;
+
+namespace
+{
+constexpr double kFs = 48000.0;
+
+/** Envelope (dB) of the middle frame of x estimated with the true envelope, at frequency f. */
+struct EnvelopeProbe
+{
+    explicit EnvelopeProbe (const Signal& x, double f0, int order = 12)
+    {
+        const int n = 1 << order;
+        fft.prepare (order);
+        env.prepare (order, kFs);
+        std::vector<double> frame ((std::size_t) n), logMag ((std::size_t) n / 2 + 1);
+        std::vector<RealFft::Complex> spec ((std::size_t) n / 2 + 1);
+        const std::size_t start = x.size() / 2 - (std::size_t) n / 2;
+        for (int i = 0; i < n; ++i)
+            frame[(std::size_t) i] = x[start + (std::size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / n));
+        fft.forward (frame.data(), spec.data());
+        power.resize ((std::size_t) n / 2 + 1);
+        for (int k = 0; k <= n / 2; ++k)
+        {
+            logMag[(std::size_t) k] = std::log (std::abs (spec[(std::size_t) k]) + 1.0e-12);
+            power[(std::size_t) k] = std::norm (spec[(std::size_t) k]);
+        }
+        e.resize ((std::size_t) n / 2 + 1);
+        env.estimate (logMag.data(), f0, e.data(), 8);
+        binHz = kFs / n;
+    }
+    double dbAt (double f) const
+    {
+        const double b = f / binHz;
+        const int i = (int) b;
+        const double v = e[(std::size_t) i] + (b - i) * (e[(std::size_t) i + 1] - e[(std::size_t) i]);
+        return 20.0 / std::log (10.0) * v;
+    }
+    RealFft fft;
+    SpectralEnvelope env;
+    std::vector<double> e, power;
+    double binHz = 1.0;
+};
+} // namespace
+
+TEST_CASE ("YIN finds the fundamental of harmonic signals across the vocal and instrument range", "[analysis][pitch]")
+{
+    const double f0 = GENERATE (55.0, 65.406, 82.407, 110.0, 146.832, 220.0, 440.0, 880.0, 1760.0);
+    const auto x = harmonic (kFs, 1.0, f0);
+    PitchTracker t;
+    t.prepare (kFs, 50.0, 2000.0);
+    const auto e = t.analyse (x.data() + 12000);
+    INFO ("f0 " << f0 << " estimated " << e.f0Hz << " confidence " << e.confidence);
+    REQUIRE (e.voiced);
+    CHECK (std::abs (centsBetween (e.f0Hz, f0)) < 2.0);
+    CHECK (e.confidence > 0.9);
+}
+
+TEST_CASE ("YIN reports noise and silence as unvoiced", "[analysis][pitch]")
+{
+    PitchTracker t;
+    t.prepare (kFs, 50.0, 2000.0);
+    const auto n = noise (kFs, 0.5, 0.1, 3);
+    const auto e = t.analyse (n.data() + 1000);
+    CHECK ((! e.voiced || e.confidence < 0.6));
+    const Signal silent ((std::size_t) t.frameLength(), 0.0);
+    CHECK_FALSE (t.analyse (silent.data()).voiced);
+}
+
+TEST_CASE ("The true envelope follows the formant peaks of a synthetic vowel", "[analysis][envelope]")
+{
+    const double f0 = GENERATE (110.0, 220.0);
+    const auto x = vowel (kFs, 1.0, f0, kVowelA);
+    EnvelopeProbe probe (x, f0);
+    // Compared at the harmonics (between them the source carries no envelope information), after
+    // removing the constant offset between estimate and analytic envelope.
+    std::vector<double> diff;
+    for (double f = f0 * std::ceil (300.0 / f0); f <= 3500.0; f += f0)
+        diff.push_back (probe.dbAt (f) - 20.0 * std::log10 (envelopeAt (f, kVowelA)));
+    double mean = 0.0;
+    for (double d : diff)
+        mean += d;
+    mean /= (double) diff.size();
+    double rms = 0.0;
+    for (double d : diff)
+        rms += (d - mean) * (d - mean);
+    rms = std::sqrt (rms / (double) diff.size());
+    // The envelope must not follow the harmonic structure: midway between two harmonics it may not
+    // fall more than 1 dB below the straight line joining its values at the harmonics.
+    double ripple = 0.0;
+    for (double f = f0 * std::ceil (300.0 / f0); f + f0 <= 3500.0; f += f0)
+        ripple = std::max (ripple, 0.5 * (probe.dbAt (f) + probe.dbAt (f + f0)) - probe.dbAt (f + 0.5 * f0));
+    INFO ("f0 " << f0 << " envelope RMS error " << rms << " dB, inter-harmonic ripple " << ripple << " dB");
+    CHECK (rms < 3.0);
+    CHECK (ripple < 1.0);
+}
+
+TEST_CASE ("LPC-10 estimates the first formants of synthetic vowels", "[analysis][formants]")
+{
+    const double f0 = GENERATE (110.0, 160.0, 230.0);
+    const auto x = vowel (kFs, 1.0, f0, kVowelA);
+    EnvelopeProbe probe (x, f0);
+    FormantEstimator fe;
+    fe.prepare (12, kFs);
+    const auto f = fe.estimate (probe.power.data());
+    INFO ("f0 " << f0 << " F1 " << f[0].frequencyHz << " F2 " << f[1].frequencyHz << " F3 " << f[2].frequencyHz);
+    CHECK (std::abs (f[0].frequencyHz / kVowelA[0].f - 1.0) < 0.12);
+    CHECK (std::abs (f[1].frequencyHz / kVowelA[1].f - 1.0) < 0.12);
+    CHECK (std::abs (f[2].frequencyHz / kVowelA[2].f - 1.0) < 0.10);
+}

@@ -1,0 +1,294 @@
+#include "DSP/Engines/PsolaShifter.h"
+
+#include "DSP/Core/MathUtils.h"
+
+#include <algorithm>
+
+namespace zygote::pitch
+{
+namespace
+{
+    constexpr int kMarkCapacity = 2048;
+
+    /** 4-point cubic Hermite interpolation (Catmull-Rom). */
+    inline double hermite (double xm1, double x0, double x1, double x2, double f) noexcept
+    {
+        const double c1 = 0.5 * (x1 - xm1);
+        const double c2 = xm1 - 2.5 * x0 + 2.0 * x1 - 0.5 * x2;
+        const double c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
+        return ((c3 * f + c2) * f + c1) * f + x0;
+    }
+} // namespace
+
+//==================================================================================================
+void PsolaShifter::prepare (double sampleRate, int numChannels, int latency, double minF0Hz)
+{
+    fs = sampleRate;
+    preparedChannels = std::clamp (numChannels, 1, kMaxChannels);
+    latencySamples = latency;
+    maxPeriod = (int) std::ceil (fs / minF0Hz);
+    uvPeriod = std::max (8, (int) std::lround (0.005 * fs));
+    const int size = nextPowerOfTwo (latency + 6 * maxPeriod + 4096);
+    ringMask = size - 1;
+    for (int c = 0; c < kMaxChannels; ++c)
+    {
+        ring[(std::size_t) c].assign ((std::size_t) size, 0.0);
+        ola[(std::size_t) c].assign ((std::size_t) size, 0.0);
+    }
+    wsum.assign ((std::size_t) size, 0.0);
+    energy.assign ((std::size_t) size, 0.0);
+    marks.assign (kMarkCapacity, {});
+    reset();
+}
+
+void PsolaShifter::reset() noexcept
+{
+    for (int c = 0; c < kMaxChannels; ++c)
+    {
+        std::fill (ring[(std::size_t) c].begin(), ring[(std::size_t) c].end(), 0.0);
+        std::fill (ola[(std::size_t) c].begin(), ola[(std::size_t) c].end(), 0.0);
+    }
+    std::fill (wsum.begin(), wsum.end(), 0.0);
+    std::fill (energy.begin(), energy.end(), 0.0);
+    markHead = markCount = 0;
+    t = -1;
+    lastMarkPos = 0;
+    lastMarkPeriod = uvPeriod;
+    nextSynth = 0.0;
+    spliceMismatch = 0.0;
+    smoothedEnergy = 0.0;
+}
+
+double PsolaShifter::readInput (int c, double pos) const noexcept
+{
+    const auto& r = ring[(std::size_t) c];
+    const double fl = std::floor (pos);
+    const long long i = (long long) fl;
+    const double f = pos - fl;
+    auto at = [&] (long long k) { return (k < 0 || k > t) ? 0.0 : r[(std::size_t) (k & ringMask)]; };
+    return hermite (at (i - 1), at (i), at (i + 1), at (i + 2), f);
+}
+
+void PsolaShifter::placeMarks() noexcept
+{
+    for (int guard = 0; guard < 64; ++guard)
+    {
+        // Predicted position from the period at the last mark, refined with the period found there.
+        double period = lastMarkPeriod;
+        long long predicted = lastMarkPos + (long long) std::lround (period);
+        const PitchInfo info = pitchQuery ? pitchQuery (predicted, t) : PitchInfo {};
+        const bool voiced = info.periodSamples > 0.0 && info.periodSamples <= maxPeriod && info.confidence > 0.5;
+        period = voiced ? info.periodSamples : (double) uvPeriod;
+        predicted = lastMarkPos + (long long) std::lround (voiced ? 0.5 * (period + (lastMarkPeriod > uvPeriod ? lastMarkPeriod : period))
+                                                                  : period);
+        const int search = voiced ? (int) (0.25 * period) : 0;
+        if (predicted + search > t)
+            return;
+        long long pos = predicted;
+        if (voiced)
+        {
+            double best = -1.0;
+            for (long long k = predicted - search; k <= predicted + search; ++k)
+            {
+                // Energy maximum, mildly weighted towards the prediction to keep the spacing regular.
+                const double w = 1.0 - 0.3 * std::abs ((double) (k - predicted)) / std::max (1, search);
+                const double e = energy[(std::size_t) (k & ringMask)] * w;
+                if (e > best)
+                {
+                    best = e;
+                    pos = k;
+                }
+            }
+            if (pos <= lastMarkPos)
+                pos = lastMarkPos + 1;
+        }
+        if (markCount == kMarkCapacity)
+        {
+            markHead = (markHead + 1) % kMarkCapacity;
+            --markCount;
+        }
+        marks[(std::size_t) ((markHead + markCount) % kMarkCapacity)] = { pos, period, voiced };
+        ++markCount;
+        lastMarkPos = pos;
+        lastMarkPeriod = period;
+    }
+}
+
+void PsolaShifter::synthesise (int channels) noexcept
+{
+    const long long outputPos = t - latencySamples;
+    for (int guard = 0; guard < 64 && markCount > 0; ++guard)
+    {
+        const double s = nextSynth;
+        const Mark& newest = marks[(std::size_t) ((markHead + markCount - 1) % kMarkCapacity)];
+        if ((double) newest.pos < s)
+            return; // the analysis mark at or after s is not known yet
+
+        // Drop marks that can no longer be the nearest one.
+        while (markCount > 1)
+        {
+            const Mark& a = marks[(std::size_t) markHead];
+            const Mark& b = marks[(std::size_t) ((markHead + 1) % kMarkCapacity)];
+            if ((double) b.pos <= s)
+            {
+                markHead = (markHead + 1) % kMarkCapacity;
+                --markCount;
+            }
+            else
+            {
+                (void) a;
+                break;
+            }
+        }
+        const Mark& a = marks[(std::size_t) markHead];
+        const Mark* m = &a;
+        if (markCount > 1)
+        {
+            const Mark& b = marks[(std::size_t) ((markHead + 1) % kMarkCapacity)];
+            if (std::abs ((double) b.pos - s) < std::abs ((double) a.pos - s))
+                m = &b;
+        }
+
+        const double ta = m->voiced ? m->period : (double) uvPeriod;
+        const double r = m->voiced ? currentRatio : 1.0;
+        const double alpha = m->voiced ? std::clamp (currentAlpha, 0.5, 2.0) : 1.0;
+        const double ts = ta / std::max (r, 0.25);
+        const double h = std::min (std::max (ta, 0.5 * ts), 1.0 * maxPeriod);
+        const double ho = h / alpha;
+        if ((double) m->pos + h + 2.0 > (double) t)
+            return; // grain data not complete yet
+
+        const long long o0 = (long long) std::ceil (s - ho);
+        const long long o1 = (long long) std::floor (s + ho);
+        for (long long o = std::max (o0, outputPos + 1); o <= o1; ++o)
+        {
+            const double u = (o - s) / ho;
+            const double w = 0.5 + 0.5 * std::cos (kPi * u);
+            const double inPos = (double) m->pos + (o - s) * alpha;
+            for (int c = 0; c < channels; ++c)
+                ola[(std::size_t) c][(std::size_t) (o & ringMask)] += w * readInput (c, inPos);
+            wsum[(std::size_t) (o & ringMask)] += w;
+        }
+        nextSynth = s + ts;
+    }
+}
+
+void PsolaShifter::process (const double* const* in, double* const* out, int numChannels, int numSamples,
+                            const double* ratio, const double* alpha) noexcept
+{
+    const int channels = std::clamp (numChannels, 1, preparedChannels);
+    const double aEnergy = onePoleCoefficient (0.0007, fs);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        ++t;
+        double e = 0.0;
+        for (int c = 0; c < channels; ++c)
+        {
+            const double x = in[c][i];
+            ring[(std::size_t) c][(std::size_t) (t & ringMask)] = x;
+            e += x * x;
+        }
+        smoothedEnergy = e + aEnergy * (smoothedEnergy - e);
+        energy[(std::size_t) (t & ringMask)] = smoothedEnergy;
+        currentRatio = ratio != nullptr ? ratio[i] : 1.0;
+        currentAlpha = alpha != nullptr ? alpha[i] : 1.0;
+
+        placeMarks();
+        synthesise (channels);
+
+        const long long o = t - latencySamples;
+        const std::size_t idx = (std::size_t) (o & ringMask);
+        const double norm = 1.0 / std::max (wsum[idx], 0.5);
+        for (int c = 0; c < channels; ++c)
+        {
+            out[c][i] = o < 0 ? 0.0 : ola[(std::size_t) c][idx] * norm;
+            ola[(std::size_t) c][idx] = 0.0;
+        }
+        wsum[idx] = 0.0;
+    }
+}
+
+//==================================================================================================
+void GranularShifter::prepare (double sampleRate, int numChannels, double windowMs, double minDelayMs)
+{
+    fs = sampleRate;
+    preparedChannels = std::clamp (numChannels, 1, kMaxChannels);
+    nominalWindow = windowMs * 1.0e-3 * fs;
+    minDelay = minDelayMs * 1.0e-3 * fs;
+    const int size = nextPowerOfTwo ((int) (minDelay + 3.0 * nominalWindow) + 64);
+    ringMask = size - 1;
+    for (int c = 0; c < kMaxChannels; ++c)
+        ring[(std::size_t) c].assign ((std::size_t) size, 0.0);
+    reset();
+}
+
+void GranularShifter::reset() noexcept
+{
+    for (int c = 0; c < kMaxChannels; ++c)
+        std::fill (ring[(std::size_t) c].begin(), ring[(std::size_t) c].end(), 0.0);
+    t = -1;
+    window = nominalWindow;
+    // Integer start delay = the reported latency, so that r = 1 is an exact delay.
+    delay[0] = (double) latency();
+    delay[1] = std::max (minDelay, delay[0] - 0.5 * window);
+    spliceMismatch = 0.0;
+}
+
+double GranularShifter::read (int c, double d) const noexcept
+{
+    const auto& r = ring[(std::size_t) c];
+    const double pos = (double) t - d;
+    const double fl = std::floor (pos);
+    const long long i = (long long) fl;
+    const double f = pos - fl;
+    auto at = [&] (long long k) { return (k < 0 || k > t) ? 0.0 : r[(std::size_t) (k & ringMask)]; };
+    return hermite (at (i - 1), at (i), at (i + 1), at (i + 2), f);
+}
+
+void GranularShifter::process (const double* const* in, double* const* out, int numChannels, int numSamples,
+                               const double* ratio) noexcept
+{
+    const int channels = std::clamp (numChannels, 1, preparedChannels);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        ++t;
+        for (int c = 0; c < channels; ++c)
+            ring[(std::size_t) c][(std::size_t) (t & ringMask)] = in[c][i];
+        const double r = ratio != nullptr ? ratio[i] : 1.0;
+
+        for (int k = 0; k < 2; ++k)
+        {
+            delay[(std::size_t) k] += 1.0 - r;
+            const bool below = delay[(std::size_t) k] < minDelay;
+            const bool above = delay[(std::size_t) k] > minDelay + window;
+            if (below || above)
+            {
+                // Jump by a whole number of periods when the input is periodic (in-phase splice).
+                double w = nominalWindow;
+                if (pitchQuery)
+                {
+                    const auto info = pitchQuery (t - (long long) (minDelay + 0.5 * nominalWindow), t);
+                    if (info.periodSamples > 0.0 && info.confidence > 0.6)
+                        w = std::max (1.0, std::round (nominalWindow / info.periodSamples)) * info.periodSamples;
+                }
+                window = w;
+                const double before = read (0, delay[(std::size_t) k]);
+                delay[(std::size_t) k] += below ? window : -window;
+                delay[(std::size_t) k] = std::clamp (delay[(std::size_t) k], minDelay, minDelay + window);
+                const double after = read (0, delay[(std::size_t) k]);
+                spliceMismatch = 0.95 * spliceMismatch + 0.05 * std::abs (after - before);
+            }
+        }
+        auto weight = [&] (double d) {
+            const double ph = clamp01 ((d - minDelay) / std::max (window, 1.0));
+            const double s = std::sin (kPi * ph);
+            return s * s;
+        };
+        const double w0 = weight (delay[0]), w1 = weight (delay[1]);
+        const double norm = 1.0 / std::max (w0 + w1, 1.0e-3);
+        for (int c = 0; c < channels; ++c)
+            out[c][i] = (w0 * read (c, delay[0]) + w1 * read (c, delay[1])) * norm;
+    }
+}
+
+} // namespace zygote::pitch

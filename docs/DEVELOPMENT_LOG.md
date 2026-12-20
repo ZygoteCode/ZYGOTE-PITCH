@@ -1,0 +1,118 @@
+# ZYGOTE PITCH — Diario di sviluppo
+
+Registro cronologico delle decisioni tecniche e delle misure che le motivano. Ogni numero qui
+riportato è stato misurato dai test C++ del repository (Catch2, build Release, 48 kHz) sui segnali
+sintetici di `Tests/Support/TestSignals.h`; dove un valore viene da letteratura è indicato.
+
+## 2026-12-20 — Nucleo DSP ZIPTA e prima campagna di misure
+
+### Stato
+
+- Analisi: YIN (FFT, CMNDF, soglia 0,15, interpolazione parabolica, mediana log su 3 frame),
+  true envelope cepstrale, formanti LPC, tracker della sorgente (livello, rumore di fondo a
+  statistiche minime, polifonia, onset).
+- Motori: phase vocoder a picchi (Laroche & Dolson 1999) con phase locking a identità, TD-PSOLA
+  pitch-sincrono, granulare a bassa latenza a due testine.
+- ZIPTA: coordinatore con modalità ibrida PSOLA/PV, stima del rischio, strategie ZAIC, indicatori
+  del monitor; processore dei formanti (preservazione, warping per formante, F1–F4, tilt,
+  brillantezza, protezione consonanti/respiro).
+- Test: 21 casi, 179 701 asserzioni, tutti verdi.
+
+### Errore di pitch a −1 semitono con preservazione dei formanti
+
+Sintomo: segnale armonico a 220 Hz (ampiezze 1/f fino a 8,8 kHz), shift −1 st, modalità
+Transparent (preservazione 1, qualità High, N = 4096): YIN misurava 212,8 Hz invece di 207,65 Hz.
+Senza preservazione o con N = 2048 il valore era corretto.
+
+Ipotesi verificate e scartate:
+
+1. *Guadagno di correzione a pettine.* Il processore dei formanti da solo su un frame a 220 Hz
+   dava un guadagno liscio (−0,04…+0,56 dB tra 100 Hz e 4 kHz). Scartata.
+2. *Energia creata fuori banda.* Energia sopra il bordo di banda spostato: −150 dB sia con sia
+   senza preservazione. Scartata (il test di guardia è rimasto nella suite).
+3. *Guadagno per-bin dentro le regioni del phase vocoder.* Applicare un guadagno unico per
+   regione (al bin del picco) non cambiava l'errore. Scartata come causa; il guadagno per regione
+   è rimasto perché coerente con il motore a regioni.
+
+Misura decisiva: energia armonica per banda. Nella banda 8–9 kHz le armoniche uscivano a 52 dB con
+preservazione contro 36 dB senza (+16 dB); sotto gli 8 kHz le bande coincidevano entro 1 dB.
+Le armoniche alte rinforzate creavano un'ondulazione della funzione differenza di YIN vicino al
+periodo, e YIN si fermava su un minimo locale sbagliato (τ = 226 invece di 231).
+
+Causa: il true envelope non convergeva. Partendo dal log-spettro L, sei iterazioni lasciavano
+l'inviluppo 18–21 dB sotto i picchi armonici ovunque e 37 dB sotto all'ultima armonica, perché il
+silenzio digitale oltre il bordo (−240 dB) trascinava giù il lisciamento. Il guadagno
+G = E(f) − E(f/r) leggeva quindi un "buco" inesistente al bordo e lo compensava.
+
+Correzione: l'iterazione parte dal massimo mobile di L su una spaziatura armonica (±f0/2, 1 kHz
+per l'inviluppo grossolano; van Herk / Gil-Werman, O(N), senza allocazioni) e il log-spettro viene
+limitato a 90 dB sotto il suo massimo.
+
+| Avvio | Soglia | Iterazioni | E − picco a 1,1 kHz | 4,4 kHz | 8,58 kHz | 8,8 kHz (bordo) |
+|---|---|---|---|---|---|---|
+| L | nessuna | 6 | −20,6 dB | −17,9 dB | −22,2 dB | −37,2 dB |
+| L | 90 dB | 6 | −20,6 dB | −17,7 dB | −20,3 dB | −27,7 dB |
+| massimo mobile | nessuna | 2 | +0,2 dB | +0,4 dB | 0,0 dB | −4,4 dB |
+| massimo mobile | 90 dB | 6 | +0,6 dB | +0,8 dB | 0,0 dB | −1,9 dB |
+
+Dopo la correzione: −1 st a 220 Hz misura 207,66 Hz (test di accuratezza in cents verde su 110,
+220, 440 Hz × ±1, ±5, ±12 st).
+
+### Forma del lifter del true envelope
+
+Confronto su /a/ e /i/ maschili, f0 110/160/230 Hz, 8 iterazioni con avvio da L. L'errore è l'RMS
+alle armoniche (300–3500 Hz) dopo aver tolto lo scarto medio. Il ripple è la massima discesa a metà
+tra due armoniche rispetto alla retta tra i loro valori.
+
+| Lifter (q = 0,85·fs/(2·f0)) | RMS /a/ | RMS /i/ | Ripple |
+|---|---|---|---|
+| half-Hamming fino a q (iniziale) | 1,9–4,0 dB | 1,8–3,7 dB | 0,2–0,3 dB |
+| rettangolare fino a q | 1,4–4,3 dB | 1,3–4,3 dB | 1,6–5,2 dB |
+| half-Hamming fino a 2q = 0,85·T0 (adottato) | 0,9–2,0 dB | 0,8–2,2 dB | 0,3–0,6 dB |
+| Tukey fino a 1,4q | 0,5–3,0 dB | 0,5–2,8 dB | 0,8–2,3 dB |
+
+Scelta: il half-Hamming che termina a 0,85·T0, appena sotto la prima rahmonica (le note di ricerca
+citano un lifter lungo "quasi un periodo"). Con l'avvio a massimo mobile la vocale /a/ di test misura
+1,3 dB (110 Hz) e 2,4 dB (220 Hz) con 0,4–0,7 dB di ripple.
+
+### Stima dei formanti
+
+Le note di ricerca proponevano un LPC adattato al true envelope (TE-LPC) per le voci acute.
+Misure (errore percentuale su F1/F2/F3, radici del polinomio LPC):
+
+| Sorgente | Ordine | /a/ e /i/ maschili, f0 110–230 | /a/ maschile e femminile, f0 260–400 |
+|---|---|---|---|
+| TE (half-Hamming 2q) | 10 | peggiore 45 % (F1 di /i/ a 230 Hz) | F3 perso a 350–400 Hz |
+| TE | 12 / 14 | peggiore 51 % / 54 % (poli spuri) | — |
+| spettro di potenza | 10 | peggiore 15 % | peggiore 9 % |
+| spettro di potenza | 12 / 14 | peggiore 21 % / 53 % | — |
+
+Scelta: LPC di ordine 10 sullo spettro di potenza del frame (banda 0–5,5 kHz, pre-enfasi 0,9,
+finestra di lag gaussiana 60 Hz), formanti dalle radici di A(z) (Durand-Kerner con partenza dalle
+radici del frame precedente). La ricerca dei picchi di |1/A| perdeva F2 di /a/ quando era una spalla
+di F1. Test finale: /a/ a 110/160/230 Hz → F1 731/735/695 Hz, F2 1102/1113/1126 Hz,
+F3 2452/2447/2469 Hz (riferimento 730/1090/2440).
+
+### Modello della vocale di test
+
+Il modello iniziale usava solo la sorgente glottale (−12 dB/ottava) senza radiazione labiale: F2 di
+/a/ stava 0,3 dB sotto il livello a 900 Hz, quindi non era un picco. Aggiunta la radiazione
+(+6 dB/ottava, modello sorgente-filtro di Fant 1960): inclinazione netta −6 dB/ottava come nel
+parlato registrato.
+
+### Metriche dei test sui formanti
+
+I test di preservazione e di spostamento dei formanti misurano ora i livelli delle armoniche
+d'uscita contro l'inviluppo analitico (verità di base). Non usano più un secondo true envelope
+sull'uscita, che aggiungeva il proprio limite di risoluzione.
+
+La soglia è relativa a ciò che un processore ideale con lo stesso stimatore potrebbe ottenere:
+d_k = (E(f) − env(f)) − (E(f/r) − env(f/r)). Sono valutate solo le armoniche con f e f/r dentro
+300–3500 Hz: oltre F4 la vocale sintetica scende di decine di dB e lì nessun algoritmo può
+ricostruire l'inviluppo senza amplificare ciò che non è segnale.
+
+| Caso | Con preservazione | Senza | Minimo dello stimatore |
+|---|---|---|---|
+| −5 st, /a/ 150 Hz | 1,75 dB | 9,45 dB | 1,97 dB |
+| +5 st, /a/ 150 Hz | 2,17 dB | 8,79 dB | 1,75 dB |
+| formanti +4 st, pitch invariato, /a/ 160 Hz | 2,63 dB (contro l'inviluppo spostato) | 7,84 dB (contro l'originale) | 2,67 dB |

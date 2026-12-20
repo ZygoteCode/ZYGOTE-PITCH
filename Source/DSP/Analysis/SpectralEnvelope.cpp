@@ -1,0 +1,334 @@
+#include "DSP/Analysis/SpectralEnvelope.h"
+
+#include "DSP/Core/MathUtils.h"
+
+#include <algorithm>
+
+namespace zygote::pitch
+{
+//==================================================================================================
+void SpectralEnvelope::prepare (int fftOrder, double sampleRate)
+{
+    fs = sampleRate;
+    fft.prepare (fftOrder);
+    spec.assign ((std::size_t) fft.numBins(), {});
+    cep.assign ((std::size_t) fft.size(), 0.0);
+    work.assign ((std::size_t) fft.numBins(), 0.0);
+    current.assign ((std::size_t) fft.numBins(), 0.0);
+    const std::size_t padSize = (std::size_t) fft.numBins() * 2 + 8;
+    padded.assign (padSize, 0.0);
+    prefixMax.assign (padSize, 0.0);
+    suffixMax.assign (padSize, 0.0);
+}
+
+int SpectralEnvelope::lifterFor (double f0Hz) const noexcept
+{
+    // Taper end L = 0.85 T0 (voiced) or 0.85 fs / 1000 Hz (coarse); see the class comment.
+    const int q = (int) std::lround (0.85 * fs / (f0Hz > 30.0 ? f0Hz : 1000.0));
+    return std::clamp (q, 16, fft.size() / 4);
+}
+
+void SpectralEnvelope::smooth (const double* logSpectrum, int q, double* out) noexcept
+{
+    const int n = fft.size();
+    const int bins = fft.numBins();
+    for (int k = 0; k < bins; ++k)
+        spec[(std::size_t) k] = RealFft::Complex (logSpectrum[k], 0.0);
+    fft.inverse (spec.data(), cep.data()); // real, even cepstrum
+    // Half-Hamming lifter over quefrencies 0..q (and the mirrored N-q..N-1).
+    for (int i = 0; i < n; ++i)
+    {
+        const int qi = (i <= n / 2) ? i : n - i;
+        const double h = (qi <= q) ? 0.54 + 0.46 * std::cos (kPi * qi / (q + 1)) : 0.0;
+        cep[(std::size_t) i] *= h;
+    }
+    fft.forward (cep.data(), spec.data());
+    for (int k = 0; k < bins; ++k)
+        out[k] = spec[(std::size_t) k].real();
+}
+
+void SpectralEnvelope::estimate (const double* logMag, double f0Hz, double* envelope, int maxIterations) noexcept
+{
+    const int bins = fft.numBins();
+    const int q = lifterFor (f0Hz);
+
+    // Floor of the dynamic range: below (max - floorDb) a spectrum holds leakage, dither or digital
+    // silence, whose depth (down to the -240 dB of log(1e-12)) would drag the smoothing down near a
+    // band edge and slow the iteration.
+    double top = -1.0e300;
+    for (int k = 0; k < bins; ++k)
+        top = std::max (top, logMag[k]);
+    const double floorLevel = top - floorDecibels * 0.1151292546497023; // dB -> nepers (ln 10 / 20)
+    for (int k = 0; k < bins; ++k)
+        current[(std::size_t) k] = std::max (logMag[k], floorLevel);
+
+    // Start of the iteration: the running maximum of L over one harmonic spacing (+-f0/2; 1 kHz
+    // for the coarse envelope), computed in O(N) (van Herk / Gil-Werman). It lies on the harmonic
+    // peaks from the start, so the iteration refines a curve that is already above L instead of
+    // lifting it out of the inter-harmonic valleys: with L itself as the start, six iterations left
+    // the envelope 18-21 dB under the peaks of a harmonic signal, and 37 dB under them at a sharp
+    // band edge (docs/DEVELOPMENT_LOG.md).
+    if (useMaxFilter)
+    {
+        const double binHz = fs / fft.size();
+        const double spacing = (f0Hz > 30.0) ? f0Hz : 1000.0;
+        const int w = std::clamp ((int) std::lround (0.5 * spacing / binHz), 0, bins / 2);
+        if (w > 0)
+        {
+            const int block = 2 * w + 1, m = bins + 2 * w;
+            for (int i = 0; i < m; ++i)
+                padded[(std::size_t) i] = (i >= w && i < w + bins) ? current[(std::size_t) (i - w)] : floorLevel;
+            for (int i = 0; i < m; ++i)
+                prefixMax[(std::size_t) i] = (i % block == 0) ? padded[(std::size_t) i]
+                                                              : std::max (prefixMax[(std::size_t) i - 1], padded[(std::size_t) i]);
+            for (int i = m - 1; i >= 0; --i)
+                suffixMax[(std::size_t) i] = (i % block == block - 1 || i == m - 1) ? padded[(std::size_t) i]
+                                                                                  : std::max (suffixMax[(std::size_t) i + 1], padded[(std::size_t) i]);
+            for (int k = 0; k < bins; ++k)
+                current[(std::size_t) k] = std::max (suffixMax[(std::size_t) k], prefixMax[(std::size_t) (k + 2 * w)]);
+        }
+    }
+    iterationsUsed = 0;
+    for (int it = 0; it < std::max (1, maxIterations); ++it)
+    {
+        smooth (current.data(), q, envelope);
+        ++iterationsUsed;
+        double worst = 0.0;
+        for (int k = 0; k < bins; ++k)
+        {
+            const double v = envelope[k];
+            worst = std::max (worst, current[(std::size_t) k] - v);
+            current[(std::size_t) k] = std::max (current[(std::size_t) k], v);
+        }
+        if (worst < kConvergenceNepers)
+            break;
+    }
+}
+
+//==================================================================================================
+void FormantEstimator::prepare (int fftOrder, double sampleRate, double cutoffHz, int order)
+{
+    fs = sampleRate;
+    n = 1 << fftOrder;
+    p = std::clamp (order, 2, kMaxOrder);
+    kc = std::clamp ((int) std::lround (cutoffHz / fs * n), 16, n / 2);
+    fc = kc * fs / n;
+    rootsValid = false;
+    autocorr.assign ((std::size_t) p + 1, 0.0);
+    lpc.assign ((std::size_t) p + 1, 0.0);
+    tmp.assign ((std::size_t) p + 1, 0.0);
+    lagWindow.assign ((std::size_t) p + 1, 1.0);
+    // Gaussian lag window for 60 Hz of bandwidth expansion at the band-limited rate 2 f_c.
+    const double bandRate = 2.0 * kc * fs / n;
+    for (int t = 0; t <= p; ++t)
+        lagWindow[(std::size_t) t] = std::exp (-0.5 * std::pow (kTwoPi * 60.0 * t / bandRate, 2.0));
+    preEmphasis.assign ((std::size_t) kc + 1, 1.0);
+    const double mu = 0.9;
+    for (int k = 0; k <= kc; ++k)
+        preEmphasis[(std::size_t) k] = 1.0 + mu * mu - 2.0 * mu * std::cos (kPi * k / kc);
+    envDb.assign ((std::size_t) kc + 1, -120.0);
+    cosTable.assign ((std::size_t) p + 1, std::vector<double> ((std::size_t) kc + 1, 0.0));
+    sinTable.assign ((std::size_t) p + 1, std::vector<double> ((std::size_t) kc + 1, 0.0));
+    for (int t = 0; t <= p; ++t)
+        for (int k = 0; k <= kc; ++k)
+        {
+            cosTable[(std::size_t) t][(std::size_t) k] = std::cos (kPi * k * t / kc);
+            sinTable[(std::size_t) t][(std::size_t) k] = std::sin (kPi * k * t / kc);
+        }
+}
+
+FormantEstimator::Set FormantEstimator::estimate (const double* power) noexcept
+{
+    Set out {};
+    // Autocorrelation of the pre-emphasised band-limited spectrum (endpoints weighted 1/2).
+    for (int t = 0; t <= p; ++t)
+    {
+        double acc = 0.0;
+        const auto& row = cosTable[(std::size_t) t];
+        for (int k = 0; k <= kc; ++k)
+        {
+            const double w = (k == 0 || k == kc) ? 0.5 : 1.0;
+            acc += w * power[k] * preEmphasis[(std::size_t) k] * row[(std::size_t) k];
+        }
+        autocorr[(std::size_t) t] = acc * lagWindow[(std::size_t) t];
+    }
+    if (! (autocorr[0] > 1.0e-18))
+        return out;
+    autocorr[0] *= 1.0001; // white-noise correction (-40 dB)
+
+    // Levinson-Durbin.
+    std::fill (lpc.begin(), lpc.end(), 0.0);
+    lpc[0] = 1.0;
+    double err = autocorr[0];
+    for (int i = 1; i <= p; ++i)
+    {
+        double acc = autocorr[(std::size_t) i];
+        for (int j = 1; j < i; ++j)
+            acc += lpc[(std::size_t) j] * autocorr[(std::size_t) (i - j)];
+        const double kRefl = -acc / err;
+        if (! std::isfinite (kRefl) || std::abs (kRefl) >= 1.0)
+            return out; // numerically unstable frame: no formants rather than wrong ones
+        std::copy (lpc.begin(), lpc.end(), tmp.begin());
+        for (int j = 1; j < i; ++j)
+            lpc[(std::size_t) j] = tmp[(std::size_t) j] + kRefl * tmp[(std::size_t) (i - j)];
+        lpc[(std::size_t) i] = kRefl;
+        err *= (1.0 - kRefl * kRefl);
+    }
+
+    // |1/A(e^{j pi k / kc})|^2 in dB.
+    for (int k = 0; k <= kc; ++k)
+    {
+        double re = 0.0, im = 0.0;
+        for (int j = 0; j <= p; ++j)
+        {
+            re += lpc[(std::size_t) j] * cosTable[(std::size_t) j][(std::size_t) k];
+            im -= lpc[(std::size_t) j] * sinTable[(std::size_t) j][(std::size_t) k];
+        }
+        envDb[(std::size_t) k] = 10.0 * std::log10 (std::max (err, 1.0e-30) / std::max (re * re + im * im, 1.0e-30));
+    }
+
+    // Formants from the roots of A(z).
+    if (! solveRoots())
+        return out;
+    double envMax = -1.0e9;
+    for (int k = 0; k <= kc; ++k)
+        envMax = std::max (envMax, envDb[(std::size_t) k]);
+    std::array<Formant, kMaxOrder> cand {};
+    int count = 0;
+    for (int i = 0; i < p; ++i)
+    {
+        const auto z = roots[(std::size_t) i];
+        const double r = std::abs (z);
+        if (z.imag() <= 1.0e-9 || r <= 1.0e-6 || r >= 1.0)
+            continue;
+        Formant f;
+        f.frequencyHz = std::arg (z) * fc / kPi;
+        f.bandwidthHz = -std::log (r) * 2.0 * fc / kPi;
+        if (f.frequencyHz <= 90.0 || f.frequencyHz >= fc - 100.0 || f.bandwidthHz >= 800.0)
+            continue;
+        const double b = f.frequencyHz / fc * kc;
+        const int k0 = std::clamp ((int) b, 0, kc - 1);
+        f.levelDb = envDb[(std::size_t) k0] + (b - k0) * (envDb[(std::size_t) k0 + 1] - envDb[(std::size_t) k0]);
+        f.confidence = (1.0 - smoothstep (f.bandwidthHz, 200.0, 800.0)) * smoothstep (f.levelDb - envMax, -45.0, -25.0);
+        if (f.confidence > 0.05)
+            cand[(std::size_t) count++] = f;
+    }
+    std::sort (cand.begin(), cand.begin() + count, [] (const Formant& x, const Formant& y) { return x.frequencyHz < y.frequencyHz; });
+    for (int i = 0; i < std::min (count, kMaxFormants); ++i)
+        out[(std::size_t) i] = cand[(std::size_t) i];
+    return out;
+}
+
+bool FormantEstimator::solveRoots() noexcept
+{
+    // Durand-Kerner (Weierstrass) iteration on the monic z^p + a_1 z^(p-1) + ... + a_p, updated in
+    // place. Warm start from the previous frame's roots (they move little between hops); a cold
+    // start uses points on a circle of radius 0.9, rotated off the real axis.
+    using C = std::complex<double>;
+    bool finite = rootsValid;
+    for (int i = 0; i < p && finite; ++i)
+        finite = std::isfinite (roots[(std::size_t) i].real()) && std::isfinite (roots[(std::size_t) i].imag());
+    if (! finite)
+        for (int i = 0; i < p; ++i)
+            roots[(std::size_t) i] = std::polar (0.9, kTwoPi * (i + 0.25) / p + 0.4);
+    for (int iter = 0; iter < 100; ++iter)
+    {
+        double worst = 0.0;
+        for (int i = 0; i < p; ++i)
+        {
+            const C z = roots[(std::size_t) i];
+            C num (1.0, 0.0);
+            for (int j = 1; j <= p; ++j)
+                num = num * z + lpc[(std::size_t) j];
+            C den (1.0, 0.0);
+            for (int j = 0; j < p; ++j)
+                if (j != i)
+                    den *= z - roots[(std::size_t) j];
+            if (std::abs (den) < 1.0e-200)
+                den = C (1.0e-12, 0.0);
+            const C delta = num / den;
+            roots[(std::size_t) i] = z - delta;
+            worst = std::max (worst, std::abs (delta));
+        }
+        if (! std::isfinite (worst))
+            break;
+        if (worst < 1.0e-11)
+        {
+            rootsValid = true;
+            return true;
+        }
+    }
+    rootsValid = false;
+    return false;
+}
+
+//==================================================================================================
+void FormantTracker::prepare (double framesPerSecond)
+{
+    a = onePoleCoefficient (0.015, framesPerSecond);
+    decay = onePoleCoefficient (0.150, framesPerSecond);
+    reset();
+}
+
+void FormantTracker::reset() noexcept
+{
+    tracks = {};
+    pendingJump.fill (0);
+}
+
+const FormantEstimator::Set& FormantTracker::update (const FormantEstimator::Set& est, bool voiced) noexcept
+{
+    for (std::size_t i = 0; i < tracks.size(); ++i)
+    {
+        auto& t = tracks[i];
+        // Candidate: the estimate closest (in log frequency) to the track, else the same index.
+        const FormantEstimator::Formant* best = nullptr;
+        double bestDist = 1.0e9;
+        for (const auto& f : est)
+        {
+            if (f.frequencyHz <= 0.0)
+                continue;
+            const double d = (t.frequencyHz > 0.0) ? std::abs (std::log2 (f.frequencyHz / t.frequencyHz)) : 0.0;
+            if (t.frequencyHz <= 0.0)
+            {
+                best = &est[i];
+                break;
+            }
+            if (d < bestDist)
+            {
+                bestDist = d;
+                best = &f;
+            }
+        }
+        if (! voiced || best == nullptr || best->frequencyHz <= 0.0)
+        {
+            t.confidence *= decay;
+            continue;
+        }
+        if (t.frequencyHz <= 0.0)
+        {
+            t = *best;
+            continue;
+        }
+        if (bestDist > 1.0 / 3.0 && ++pendingJump[i] < 2)
+        {
+            t.confidence *= decay; // wait for a second consistent frame before jumping
+            continue;
+        }
+        pendingJump[i] = 0;
+        const double lf = std::log2 (best->frequencyHz) + a * (std::log2 (t.frequencyHz) - std::log2 (best->frequencyHz));
+        t.frequencyHz = std::exp2 (lf);
+        t.bandwidthHz = best->bandwidthHz + a * (t.bandwidthHz - best->bandwidthHz);
+        t.levelDb = best->levelDb + a * (t.levelDb - best->levelDb);
+        t.confidence = best->confidence + a * (t.confidence - best->confidence);
+    }
+    // Keep the tracks ordered by frequency.
+    std::sort (tracks.begin(), tracks.end(), [] (const auto& x, const auto& y) {
+        if (x.frequencyHz <= 0.0) return false;
+        if (y.frequencyHz <= 0.0) return true;
+        return x.frequencyHz < y.frequencyHz;
+    });
+    return tracks;
+}
+
+} // namespace zygote::pitch
