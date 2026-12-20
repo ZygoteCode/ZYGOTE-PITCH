@@ -1,0 +1,500 @@
+#include "PluginEditor/PluginEditor.h"
+
+#include "Parameters/ParameterLayout.h"
+#include "PluginProcessor/PluginProcessor.h"
+
+namespace zygote
+{
+namespace
+{
+    using namespace params;
+    namespace c = ui::colours;
+    namespace zp = zygote::pitch;
+
+    juce::String formantShiftTip (int i)
+    {
+        return "Moves only formant F" + juce::String (i + 1) + " (semitones), after preservation, within its neighbours. "
+               "The amount is scaled by the tracker's confidence, so an uncertain formant is left closer to its place.";
+    }
+    juce::String formantGainTip (int i)
+    {
+        return "Boosts or cuts formant F" + juce::String (i + 1) + " (dB) with a bump as wide as its measured bandwidth, "
+               "scaled by the tracker's confidence.";
+    }
+    const char* const kShiftNames[4] = { "F1 Shift", "F2 Shift", "F3 Shift", "F4 Shift" };
+    const char* const kGainNames[4] = { "F1 Gain", "F2 Gain", "F3 Gain", "F4 Gain" };
+
+    void setupHint (juce::Label& l)
+    {
+        l.setJustificationType (juce::Justification::centredLeft);
+        l.setColour (juce::Label::textColourId, c::textSecondary);
+        l.setMinimumHorizontalScale (0.75f);
+    }
+} // namespace
+
+ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
+    : AudioProcessorEditor (p),
+      processor (p),
+      modeSelector (p.getValueTreeState(), id::mode,
+                    [this] (int m) { applyModeDefaults (processor.getValueTreeState(), (zp::ProcessingMode) m); }),
+      presetBar (p.getPresetManager(), p.getValueTreeState()),
+      pitch (p.getValueTreeState(), id::pitch, "Pitch", c::pitch,
+             "Transposition in semitones (-24 to +24). Added to Fine, MIDI and the LFO. Double-click to reset."),
+      fine (p.getValueTreeState(), id::fine, "Fine", c::pitch, "Fine transposition in cents."),
+      formant (p.getValueTreeState(), id::formant, "Formant", c::formant,
+               "Moves the spectral envelope (the vowel resonances) in semitones, independently of the pitch: "
+               "positive values sound smaller or brighter, negative values larger or darker. With LINK on it is an "
+               "offset from the pitch shift."),
+      preserve (p.getValueTreeState(), id::preserve, "Preserve", c::identity,
+                "How much of the original formant positions survives a pitch shift. 100 %: the vowel envelope stays "
+                "in place (natural voice). 0 %: the formants move with the pitch (resampling character). In between "
+                "they follow partly, which often sounds more natural for large shifts."),
+      mix (p.getValueTreeState(), id::mix, "Mix", c::metalLight,
+           "Dry/wet balance. The dry signal is delayed by the same latency, so the mix is time-aligned."),
+      output (p.getValueTreeState(), id::output, "Output", c::metalLight, "Gain after processing and mix."),
+      link (p.getValueTreeState(), id::link, "LINK",
+            "Formants follow the pitch shift (including MIDI transposition); FORMANT becomes an offset from it. "
+            "The LFO keeps its own pitch and formant depths."),
+      bypass (p.getValueTreeState(), id::bypass, "BYPASS",
+              "Bypass with a 20 ms crossfade. The output stays delayed by the reported latency, so the host's "
+              "delay compensation remains valid."),
+      quality (p.getValueTreeState(), id::quality, "Quality",
+               "Analysis resolution, CPU and latency. Eco, Low Latency and Balanced use 2048-point frames at 48 kHz "
+               "(Low Latency with the Auto engine takes the granular path); High and Ultra 4096; Offline Master 8192. "
+               "Ultra and Offline Master add overlap. The latency is reported to the host. Presets never change this "
+               "setting.", false),
+      engine (p.getValueTreeState(), id::algorithm, "Engine",
+              "Auto: the mode's preferred engine. Phase Vocoder: any material, polyphonic included. PSOLA: "
+              "monophonic voice, best attack and consonant integrity. Granular: lowest latency, rougher on large "
+              "shifts. Hybrid: PSOLA on confident monophonic voice, phase vocoder elsewhere, blended continuously.", false),
+      transient (p.getValueTreeState(), id::transient, "Transients", c::transient,
+                 "Keeps onsets sharp: phases restart on detected attacks and part of the unshifted attack is kept in "
+                 "those frames (attacks carry little pitch)."),
+      consonants (p.getValueTreeState(), id::consonants, "Consonants", c::identity,
+                  "Unvoiced consonants (s, sh, f, t) keep their original spectral envelope instead of being "
+                  "formant-processed."),
+      breath (p.getValueTreeState(), id::breath, "Breath", c::identity,
+              "Breaths (quiet unvoiced passages) keep their original spectral envelope."),
+      brightness (p.getValueTreeState(), id::brightness, "Brightness", c::identity,
+                  "Compensates the change of spectral centroid that a shift causes, with a gentle tilt around 1 kHz."),
+      smoothness (p.getValueTreeState(), id::smoothness, "Smoothing", c::formant,
+                  "Temporal smoothing of the spectral envelope (up to 40 ms). Reduces formant flutter; too much "
+                  "smears fast vowel changes. Bypassed on detected attacks."),
+      intensity (p.getValueTreeState(), id::intensity, "Intensity", c::formant,
+                 "Formant contrast: 100 % as estimated, 0 % flattens the resonances, 200 % exaggerates them."),
+      tilt (p.getValueTreeState(), id::tilt, "Tilt", c::formant,
+            "Spectral tilt applied with the formant processing, in dB per octave around 1 kHz."),
+      lfoRate (p.getValueTreeState(), id::lfoRate, "LFO Rate", c::modulation,
+               "Rate of the sine LFO (Hz). Ignored while SYNC is on."),
+      lfoPitch (p.getValueTreeState(), id::lfoPitch, "Pitch Depth", c::modulation,
+                "Peak pitch modulation (vibrato) in semitones."),
+      lfoFormant (p.getValueTreeState(), id::lfoFormant, "Formant Depth", c::modulation,
+                  "Peak formant modulation in semitones."),
+      bendRange (p.getValueTreeState(), id::bendRange, "Bend Range", c::modulation,
+                 "Transposition at full pitch-wheel deflection."),
+      lfoSync (p.getValueTreeState(), id::lfoSync, "SYNC",
+               "Locks the LFO to the host tempo; while the transport plays its phase follows the song position."),
+      lfoDivision (p.getValueTreeState(), id::lfoDivision, "Division", "LFO period in note values when SYNC is on.", false),
+      midiMode (p.getValueTreeState(), id::midiMode, "MIDI",
+                "Pitch Bend: the wheel transposes by +- Bend Range. Notes: a held note transposes relative to middle C "
+                "(MIDI note 60, C4), last note wins, release returns to 0. Bend + Notes: both.", false),
+      stereo (p.getValueTreeState(), id::stereo, "Stereo",
+              "Linked: one analysis and identical processing for both channels, so the stereo image is kept. "
+              "Independent: each channel analysed and processed on its own. Mid/Side: mid and side processed "
+              "independently.", false),
+      integrity (p.getValueTreeState(), id::integrity, "Integrity (ZAIC)",
+                 "ZYGOTE Adaptive Integrity Control. Manual: nothing changes on its own. Assisted: an engine is "
+                 "recommended and nothing is applied. Adaptive: the engine blend, transient handling, envelope "
+                 "smoothing and correction limit follow the measured artefact risk.", false)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        formantShift[(std::size_t) i] = std::make_unique<ui::Knob> (p.getValueTreeState(), id::formantShift[(std::size_t) i],
+                                                                    kShiftNames[i], c::formant, formantShiftTip (i));
+        formantGain[(std::size_t) i] = std::make_unique<ui::Knob> (p.getValueTreeState(), id::formantGain[(std::size_t) i],
+                                                                   kGainNames[i], c::formant.brighter (0.25f), formantGainTip (i));
+    }
+
+    latencyLabel.setJustificationType (juce::Justification::centredRight);
+    latencyLabel.setColour (juce::Label::textColourId, c::textSecondary);
+    latencyLabel.setTooltip ("Latency reported to the host for the current quality, mode and engine.");
+    for (auto* l : { &identityHint, &formantReadout, &modulationHint, &engineStatus })
+        setupHint (*l);
+    formantReadout.setJustificationType (juce::Justification::topLeft);
+    engineStatus.setJustificationType (juce::Justification::topLeft);
+
+    applyRecommended.setTooltip ("In Assisted mode: set the engine to the one ZAIC recommends for the current material.");
+    applyRecommended.onClick = [this] {
+        if (! haveSnapshot)
+            return;
+        if (auto* prm = processor.getValueTreeState().getParameter (id::algorithm))
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (prm->convertTo0to1 ((float) juce::jlimit (0, zp::kNumAlgorithms - 1, snapshot.recommendedAlgorithm)));
+            prm->endChangeGesture();
+        }
+    };
+
+    for (auto* b : { &aButton, &bButton })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (0x7a1b);
+        b->setColour (juce::TextButton::buttonOnColourId, c::accent.withAlpha (0.55f));
+    }
+    aButton.setTooltip ("Settings A. Switching stores the current settings in the active slot and recalls the other.");
+    bButton.setTooltip ("Settings B. The first switch to B starts from a copy of A.");
+    copyButton.setTooltip ("Copy the current settings to the other slot.");
+    aButton.onClick = [this] { if (aButton.getToggleState()) { processor.selectAbSlot (0); updateAbButtons(); } };
+    bButton.onClick = [this] { if (bButton.getToggleState()) { processor.selectAbSlot (1); updateAbButtons(); } };
+    copyButton.onClick = [this] { processor.copyCurrentToOtherSlot(); };
+    updateAbButtons();
+
+    for (auto* b : { &pageIdentity, &pageFormants, &pageModulation, &pageEngine })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (0x5a18);
+        b->setColour (juce::TextButton::buttonOnColourId, c::panelRaised.brighter (0.25f));
+    }
+    pageIdentity.setTooltip ("Transients, consonants, breath, brightness and the envelope processing.");
+    pageFormants.setTooltip ("Individual control of the tracked formants F1-F4.");
+    pageModulation.setTooltip ("LFO (free or tempo-synced) and MIDI control of the pitch.");
+    pageEngine.setTooltip ("Stereo processing, integrity control and what the engines are doing.");
+    pageIdentity.onClick = [this] { if (pageIdentity.getToggleState()) showPage (Page::Identity); };
+    pageFormants.onClick = [this] { if (pageFormants.getToggleState()) showPage (Page::Formants); };
+    pageModulation.onClick = [this] { if (pageModulation.getToggleState()) showPage (Page::Modulation); };
+    pageEngine.onClick = [this] { if (pageEngine.getToggleState()) showPage (Page::Engine); };
+    pageIdentity.setToggleState (true, juce::dontSendNotification);
+
+    for (juce::Component* comp : std::initializer_list<juce::Component*> {
+             &modeSelector, &presetBar, &inputMeter, &outputMeter, &spectrumView, &pitchView, &artifactMonitor, &pitch,
+             &fine, &formant, &preserve, &mix, &output, &link, &bypass, &quality, &engine, &latencyLabel, &transient,
+             &consonants, &breath, &brightness, &smoothness, &intensity, &tilt, &identityHint, &formantReadout, &lfoRate,
+             &lfoPitch, &lfoFormant, &bendRange, &lfoSync, &lfoDivision, &midiMode, &modulationHint, &stereo, &integrity,
+             &applyRecommended, &engineStatus, &aButton, &bButton, &copyButton, &advancedButton, &pageIdentity,
+             &pageFormants, &pageModulation, &pageEngine })
+        addAndMakeVisible (comp);
+    for (int i = 0; i < 4; ++i)
+    {
+        addAndMakeVisible (*formantShift[(std::size_t) i]);
+        addAndMakeVisible (*formantGain[(std::size_t) i]);
+    }
+
+    // After the children exist, so that every child is rebuilt with it.
+    setLookAndFeel (&lookAndFeel);
+
+    advancedButton.setClickingTogglesState (true);
+    advancedButton.setToggleState (true, juce::dontSendNotification);
+    advancedButton.setTooltip ("Show or hide the advanced controls.");
+    advancedButton.onClick = [this] { setAdvancedVisible (advancedButton.getToggleState()); };
+
+    updatePageVisibility();
+    updateReadouts();
+    setResizable (true, true);
+    setResizeLimits (960, 640, 1920, 1280);
+    setSize (1120, 740);
+    startTimerHz (50);
+}
+
+ZygotePitchEditor::~ZygotePitchEditor()
+{
+    stopTimer();
+    setLookAndFeel (nullptr);
+}
+
+void ZygotePitchEditor::updateAbButtons()
+{
+    const int slot = processor.getAbSlot();
+    aButton.setToggleState (slot == 0, juce::dontSendNotification);
+    bButton.setToggleState (slot == 1, juce::dontSendNotification);
+    copyButton.setButtonText (slot == 0 ? "A > B" : "B > A");
+}
+
+void ZygotePitchEditor::showPage (Page newPage)
+{
+    page = newPage;
+    pageIdentity.setToggleState (page == Page::Identity, juce::dontSendNotification);
+    pageFormants.setToggleState (page == Page::Formants, juce::dontSendNotification);
+    pageModulation.setToggleState (page == Page::Modulation, juce::dontSendNotification);
+    pageEngine.setToggleState (page == Page::Engine, juce::dontSendNotification);
+    updatePageVisibility();
+    resized();
+}
+
+void ZygotePitchEditor::setAdvancedVisible (bool visible)
+{
+    advancedVisible = visible;
+    updatePageVisibility();
+    resized();
+}
+
+void ZygotePitchEditor::updatePageVisibility()
+{
+    const bool idn = advancedVisible && page == Page::Identity;
+    const bool frm = advancedVisible && page == Page::Formants;
+    const bool mod = advancedVisible && page == Page::Modulation;
+    const bool eng = advancedVisible && page == Page::Engine;
+    for (juce::Component* comp : std::initializer_list<juce::Component*> {
+             &transient, &consonants, &breath, &brightness, &smoothness, &intensity, &tilt, &identityHint })
+        comp->setVisible (idn);
+    for (int i = 0; i < 4; ++i)
+    {
+        formantShift[(std::size_t) i]->setVisible (frm);
+        formantGain[(std::size_t) i]->setVisible (frm);
+    }
+    formantReadout.setVisible (frm);
+    for (juce::Component* comp : std::initializer_list<juce::Component*> {
+             &lfoRate, &lfoPitch, &lfoFormant, &bendRange, &lfoSync, &lfoDivision, &midiMode, &modulationHint })
+        comp->setVisible (mod);
+    for (juce::Component* comp : std::initializer_list<juce::Component*> { &stereo, &integrity, &applyRecommended, &engineStatus })
+        comp->setVisible (eng);
+    for (auto* b : { &pageIdentity, &pageFormants, &pageModulation, &pageEngine })
+        b->setVisible (advancedVisible);
+}
+
+void ZygotePitchEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (c::background);
+    juce::ColourGradient vignette (juce::Colour (0xff1b1e23), (float) getWidth() * 0.5f, 0.0f, c::background,
+                                   (float) getWidth() * 0.5f, (float) getHeight(), false);
+    g.setGradientFill (vignette);
+    g.fillRect (getLocalBounds());
+
+    auto h = headerArea.toFloat();
+    g.setColour (c::textPrimary);
+    g.setFont (ui::displayFont (h.getHeight() * 0.46f));
+    g.drawText ("ZYGOTE PITCH", h.withTrimmedLeft (18.0f), juce::Justification::centredLeft);
+    const float titleW = juce::GlyphArrangement::getStringWidth (ui::displayFont (h.getHeight() * 0.46f), "ZYGOTE PITCH");
+    g.setColour (c::textMuted);
+    g.setFont (ui::font (h.getHeight() * 0.22f, true));
+    g.drawText (juce::String (juce::CharPointer_UTF8 ("PITCH & FORMANT PROCESSING  \xc2\xb7  ZIPTA")),
+                h.withTrimmedLeft (30.0f + titleW), juce::Justification::centredLeft);
+    g.setColour (c::panelEdge);
+    g.drawHorizontalLine (headerArea.getBottom(), 0.0f, (float) getWidth());
+}
+
+void ZygotePitchEditor::layoutIdentityPage (juce::Rectangle<int> adv)
+{
+    const int w = adv.getWidth() / 12;
+    for (juce::Component* cell : std::initializer_list<juce::Component*> {
+             &transient, &consonants, &breath, &brightness, &smoothness, &intensity, &tilt })
+        cell->setBounds (adv.removeFromLeft (w));
+    identityHint.setBounds (adv.reduced (12, 8));
+}
+
+void ZygotePitchEditor::layoutFormantsPage (juce::Rectangle<int> adv)
+{
+    const int w = adv.getWidth() / 12;
+    for (int i = 0; i < 4; ++i)
+    {
+        formantShift[(std::size_t) i]->setBounds (adv.removeFromLeft (w));
+        formantGain[(std::size_t) i]->setBounds (adv.removeFromLeft (w));
+    }
+    formantReadout.setBounds (adv.reduced (12, 8));
+}
+
+void ZygotePitchEditor::layoutModulationPage (juce::Rectangle<int> adv)
+{
+    const int w = adv.getWidth() / 12;
+    lfoRate.setBounds (adv.removeFromLeft (w));
+    {
+        auto cell = adv.removeFromLeft (w).reduced (6, 0);
+        lfoSync.setBounds (cell.withSizeKeepingCentre (cell.getWidth(), juce::jmin (30, cell.getHeight() / 3)));
+    }
+    lfoDivision.setBounds (adv.removeFromLeft (w + w / 2).reduced (4, juce::jmax (0, adv.getHeight() / 2 - 26)));
+    lfoPitch.setBounds (adv.removeFromLeft (w));
+    lfoFormant.setBounds (adv.removeFromLeft (w));
+    adv.removeFromLeft (w / 2);
+    midiMode.setBounds (adv.removeFromLeft (w + w / 2).reduced (4, juce::jmax (0, adv.getHeight() / 2 - 26)));
+    bendRange.setBounds (adv.removeFromLeft (w));
+    modulationHint.setBounds (adv.reduced (12, 8));
+}
+
+void ZygotePitchEditor::layoutEnginePage (juce::Rectangle<int> adv)
+{
+    const int w = adv.getWidth() / 12;
+    const int padY = juce::jmax (0, adv.getHeight() / 2 - 26);
+    stereo.setBounds (adv.removeFromLeft (w * 2).reduced (6, padY));
+    integrity.setBounds (adv.removeFromLeft (w * 2).reduced (6, padY));
+    {
+        auto cell = adv.removeFromLeft (w * 2 + w / 2).reduced (10, 0);
+        applyRecommended.setBounds (cell.withSizeKeepingCentre (cell.getWidth(), juce::jmin (30, cell.getHeight() / 3)));
+    }
+    engineStatus.setBounds (adv.reduced (12, 8));
+}
+
+void ZygotePitchEditor::resized()
+{
+    auto r = getLocalBounds();
+    const float sy = (float) getHeight() / 740.0f;
+    auto px = [sy] (float v) { return juce::roundToInt (v * sy); };
+
+    headerArea = r.removeFromTop (px (56.0f));
+    {
+        auto h = headerArea.reduced (px (14.0f), px (12.0f));
+        bypass.setBounds (h.removeFromRight (px (104.0f)));
+        h.removeFromRight (px (12.0f));
+        copyButton.setBounds (h.removeFromRight (px (58.0f)));
+        h.removeFromRight (px (4.0f));
+        bButton.setBounds (h.removeFromRight (px (34.0f)));
+        h.removeFromRight (px (4.0f));
+        aButton.setBounds (h.removeFromRight (px (34.0f)));
+        h.removeFromRight (px (16.0f));
+        presetBar.setBounds (h.removeFromRight (juce::jmin (px (440.0f), h.getWidth() - px (330.0f))).reduced (0, px (1.0f)));
+    }
+
+    r.reduce (px (14.0f), px (10.0f));
+    {
+        auto row = r.removeFromTop (px (38.0f));
+        engine.setBounds (row.removeFromRight (px (150.0f)));
+        row.removeFromRight (px (8.0f));
+        quality.setBounds (row.removeFromRight (px (150.0f)));
+        row.removeFromRight (px (14.0f));
+        modeSelector.setBounds (row.reduced (0, px (2.0f)));
+    }
+    r.removeFromTop (px (10.0f));
+
+    {
+        auto bar = r.removeFromBottom (px (26.0f));
+        const int tabW = px (110.0f);
+        pageIdentity.setBounds (bar.removeFromLeft (tabW));
+        bar.removeFromLeft (px (4.0f));
+        pageFormants.setBounds (bar.removeFromLeft (tabW));
+        bar.removeFromLeft (px (4.0f));
+        pageModulation.setBounds (bar.removeFromLeft (tabW));
+        bar.removeFromLeft (px (4.0f));
+        pageEngine.setBounds (bar.removeFromLeft (tabW));
+        latencyLabel.setBounds (bar.removeFromRight (px (230.0f)));
+        advancedButton.setBounds (bar.withSizeKeepingCentre (px (130.0f), bar.getHeight()));
+    }
+    if (advancedVisible)
+    {
+        r.removeFromBottom (px (4.0f));
+        auto adv = r.removeFromBottom (px (112.0f));
+        r.removeFromBottom (px (6.0f));
+        switch (page)
+        {
+            case Page::Identity:   layoutIdentityPage (adv); break;
+            case Page::Formants:   layoutFormantsPage (adv); break;
+            case Page::Modulation: layoutModulationPage (adv); break;
+            case Page::Engine:     layoutEnginePage (adv); break;
+        }
+    }
+    r.removeFromBottom (px (6.0f));
+
+    auto left = r.removeFromLeft (px (70.0f));
+    inputMeter.setBounds (left.reduced (0, px (2.0f)));
+    r.removeFromLeft (px (10.0f));
+
+    auto right = r.removeFromRight (px (110.0f));
+    output.setBounds (right.removeFromBottom (px (100.0f)));
+    outputMeter.setBounds (right.reduced (0, px (2.0f)));
+    r.removeFromRight (px (10.0f));
+
+    auto knobs = r.removeFromBottom (px (124.0f));
+    r.removeFromBottom (px (8.0f));
+    auto lower = r.removeFromBottom (juce::roundToInt ((float) r.getHeight() * 0.47f));
+    r.removeFromBottom (px (8.0f));
+    spectrumView.setBounds (r);
+    artifactMonitor.setBounds (lower.removeFromRight (juce::roundToInt ((float) lower.getWidth() * 0.46f)));
+    lower.removeFromRight (px (8.0f));
+    pitchView.setBounds (lower);
+
+    const int bigW = juce::jmin (knobs.getWidth() / 5, px (150.0f));
+    const int linkW = px (90.0f);
+    const int smallW = (knobs.getWidth() - 2 * bigW - linkW) / 3;
+    pitch.setBounds (knobs.removeFromLeft (bigW));
+    fine.setBounds (knobs.removeFromLeft (smallW).reduced (0, px (10.0f)));
+    formant.setBounds (knobs.removeFromLeft (bigW));
+    preserve.setBounds (knobs.removeFromLeft (smallW).reduced (0, px (10.0f)));
+    {
+        auto cell = knobs.removeFromLeft (linkW).reduced (px (6.0f), 0);
+        link.setBounds (cell.withSizeKeepingCentre (cell.getWidth(), px (30.0f)));
+    }
+    mix.setBounds (knobs.reduced (0, px (10.0f)));
+}
+
+void ZygotePitchEditor::updateReadouts()
+{
+    auto& vts = processor.getValueTreeState();
+    const double fs = processor.getCurrentSampleRate();
+    const int latency = processor.computeLatency();
+    latencyLabel.setText ("LATENCY " + juce::String (1000.0 * latency / fs, 1) + " ms (" + juce::String (latency) + " smp)",
+                          juce::dontSendNotification);
+
+    if (! haveSnapshot)
+    {
+        identityHint.setText ("Analysis appears here while audio plays.", juce::dontSendNotification);
+        formantReadout.setText ("Tracked formants appear here while audio plays.", juce::dontSendNotification);
+        engineStatus.setText ("Engine status appears here while audio plays.", juce::dontSendNotification);
+    }
+    else
+    {
+        const auto& s = snapshot;
+        identityHint.setText ("Now: unvoiced " + juce::String (juce::roundToInt (s.unvoiced * 100.0f)) + " %, polyphony "
+                                  + juce::String (juce::roundToInt (s.polyphony * 100.0f)) + " %, onsets "
+                                  + juce::String (s.transientRate, 1) + "/s. Consonant and breath protection act on unvoiced "
+                                  "frames; transient preservation on detected onsets.",
+                              juce::dontSendNotification);
+        juce::String fr;
+        for (int i = 0; i < 4; ++i)
+        {
+            const float fi = s.inputFormantHz[(std::size_t) i], fo = s.outputFormantHz[(std::size_t) i];
+            fr << "F" << (i + 1) << "  in " << (fi > 0.0f ? juce::String (juce::roundToInt (fi)) + " Hz" : juce::String ("--"))
+               << " (" << juce::roundToInt (s.inputFormantConf[(std::size_t) i] * 100.0f) << " %)   out "
+               << (fo > 0.0f ? juce::String (juce::roundToInt (fo)) + " Hz" : juce::String ("--")) << "\n";
+        }
+        formantReadout.setText (fr.trimEnd(), juce::dontSendNotification);
+
+        const float total = juce::jmax (1.0e-6f, s.weightPv + s.weightPsola + s.weightGranular);
+        juce::String es;
+        es << "Blend: phase vocoder " << juce::roundToInt (100.0f * s.weightPv / total) << " %, PSOLA "
+           << juce::roundToInt (100.0f * s.weightPsola / total) << " %, granular "
+           << juce::roundToInt (100.0f * s.weightGranular / total) << " %.\n"
+           << "Strategies: " << ui::strategyText (s.strategies) << ".\n"
+           << "Recommended: " << zp::algorithmName ((zp::Algorithm) juce::jlimit (0, zp::kNumAlgorithms - 1, s.recommendedAlgorithm))
+           << ".  Stereo correlation in " << juce::String (s.stereoCorrelationIn, 2) << " / out " << juce::String (s.stereoCorrelationOut, 2) << ".";
+        engineStatus.setText (es, juce::dontSendNotification);
+    }
+    const auto integrityMode = (zp::IntegrityMode) juce::roundToInt (vts.getRawParameterValue (id::integrity)->load());
+    applyRecommended.setEnabled (integrityMode == zp::IntegrityMode::Assisted && haveSnapshot);
+
+    const auto mm = (MidiMode) juce::roundToInt (vts.getRawParameterValue (id::midiMode)->load());
+    const bool synced = vts.getRawParameterValue (id::lfoSync)->load() >= 0.5f;
+    juce::String mh;
+    mh << "MIDI: " << midiModeName (mm);
+    if (mm != MidiMode::Off)
+    {
+        const float off = processor.getMeters().midiOffset.load (std::memory_order_relaxed);
+        mh << ", transposing " << (off >= 0.0f ? "+" : "") << juce::String (off, 2) << " st";
+    }
+    mh << ".  LFO: " << (synced ? "synced to the host tempo." : "free running.");
+    modulationHint.setText (mh, juce::dontSendNotification);
+}
+
+void ZygotePitchEditor::refreshFromProcessor()
+{
+    auto& m = const_cast<MeterState&> (processor.getMeters());
+    constexpr float dt = 1.0f / 50.0f;
+    const int ch = m.numChannels.load (std::memory_order_relaxed);
+    inputMeter.push (MeterState::take (m.inputPeak[0]), MeterState::take (m.inputPeak[1]), ch, dt);
+    outputMeter.push (MeterState::take (m.outputPeak[0]), MeterState::take (m.outputPeak[1]), ch, dt);
+
+    if (processor.readMonitor (snapshot))
+    {
+        haveSnapshot = true;
+        const auto integrityMode = (zp::IntegrityMode) juce::roundToInt (
+            processor.getValueTreeState().getRawParameterValue (id::integrity)->load());
+        spectrumView.setSnapshot (snapshot);
+        pitchView.push (snapshot);
+        artifactMonitor.setSnapshot (snapshot, integrityMode);
+    }
+
+    if (++refreshCounter % 10 == 0)
+    {
+        presetBar.update();
+        updateAbButtons();
+        updateReadouts();
+    }
+}
+
+} // namespace zygote

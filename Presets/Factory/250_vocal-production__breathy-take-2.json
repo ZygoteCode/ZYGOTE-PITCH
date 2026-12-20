@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Breathy Take +2",
+  "category": "Vocal Production",
+  "description": "Two semitones up with breath, consonant and attack protection at their strongest, for airy pop vocals.",
+  "intendedSource": "Vocal tracks in a production.",
+  "intendedResult": "A production-ready variation of the take.",
+  "limitations": "Settings are a starting point; adjust the amount to the take.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.7,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 2.0
+  }
+}

@@ -17,7 +17,16 @@ namespace
     constexpr double kGranularMinDelayMs = 1.5;
 
     int scaleOrder (double fs) noexcept { return std::clamp ((int) std::lround (std::log2 (fs / 48000.0)), -1, 2); }
-    int psolaLatencyFor (double fs) noexcept { return (int) std::lround (2600.0 * fs / 48000.0); }
+    /** PSOLA latency: grain construction needs 0.25 + 1 + 2 maximum periods at 60 Hz (search
+        window, mark spacing, grain half-length at a formant factor of 0.5): 2600 samples at
+        48 kHz; plus the pitch lookahead, so that each mark gets the estimate describing its own
+        position (SourceTracker::describeLookahead: YIN window ceil(fs / 50) + 1.5 hops). */
+    int psolaLatencyFor (double fs) noexcept
+    {
+        const int window = (int) std::ceil (fs / 50.0);
+        const int hop = std::max (32, (int) std::lround (256.0 * fs / 48000.0));
+        return (int) std::lround (2600.0 * fs / 48000.0) + window + hop + hop / 2;
+    }
     int granularLatencyFor (double fs) noexcept
     {
         return (int) std::lround (kGranularMinDelayMs * 1.0e-3 * fs + 0.5 * kGranularWindowMs * 1.0e-3 * fs);
@@ -201,6 +210,7 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         return PsolaShifter::PitchInfo { (e.voiced && e.f0Hz > 0.0) ? fs / e.f0Hz : 0.0, e.voiced ? e.confidence : 0.0 };
     };
     s.ps.setPitchQuery (query);
+    s.ps.setPitchLookahead (s.src.describeLookahead());
     s.gr.setPitchQuery (query);
 }
 
@@ -659,6 +669,7 @@ void ZiptaProcessor::runMonitor() noexcept
     const auto& fOut = formantTrackOut.update (monitorFormantsOut.estimate (monPowOut.data()), pout.voiced);
 
     auto& snap = monitor.writeSlot();
+    snap.gridMaxHz = (float) gridHz[(std::size_t) MonitorSnapshot::kPoints - 1];
     const double ratio = std::exp2 (pitchSemis / 12.0);
     const double alphaDisplay = std::exp2 (formantSemis / 12.0) * std::pow (ratio, 1.0 - params.preserve);
     const double binHz = fs / mn;

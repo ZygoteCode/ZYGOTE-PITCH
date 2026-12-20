@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Siren",
+  "category": "Modulation",
+  "description": "A very wide, slow pitch sweep for sound design.",
+  "intendedSource": "Voice or monophonic instruments.",
+  "intendedResult": "A moving, modulated version of the input.",
+  "limitations": "The LFO is a sine; deep pitch modulation exposes processing on sustained notes.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "lfoRate": 0.3,
+    "lfoPitch": 3.0
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Twelfth Up Organ Tone",
+  "category": "Octaver",
+  "description": "Blends a copy an octave and a fifth above at 25 % mix.",
+  "intendedSource": "Organ, synth or clean guitar.",
+  "intendedResult": "A thicker or octave-doubled sound.",
+  "limitations": "Shifts of an octave or more expose the processing on sustained notes; the dry blend masks part of it.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Polyphonic",
+    "preserve": 0.0,
+    "transient": 0.5,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.2,
+    "pitch": 19.0,
+    "mix": 0.25
+  }
+}

@@ -423,3 +423,61 @@ TEST_CASE ("Processing never allocates and stays finite on pathological input", 
         REQUIRE (std::isfinite (r[i]));
     }
 }
+
+TEST_CASE ("PSOLA follows a vibrato without a time lag beyond the reported latency", "[zipta][pitch][psola]")
+{
+    // A sung vowel with a 5 Hz, +-0.35 st vibrato, shifted +3 st by PSOLA. The output pitch contour,
+    // aligned by the reported latency, must match the input contour times the ratio. Before the
+    // pitch lookahead, each mark took the period of an estimate ~30 ms old: 22 cents RMS.
+    const double r = semitonesToRatio (3.0);
+    const int n = (int) (3.0 * kFs);
+    Signal x ((std::size_t) n, 0.0), f0 ((std::size_t) n, 0.0);
+    std::vector<double> phase (40, 0.0);
+    for (int i = 0; i < n; ++i)
+    {
+        f0[(std::size_t) i] = 196.0 * std::exp2 (0.35 / 12.0 * std::sin (kTwoPi * 5.0 * i / kFs));
+        for (int k = 1; k < 40; ++k)
+        {
+            phase[(std::size_t) k] += kTwoPi * k * f0[(std::size_t) i] / kFs;
+            x[(std::size_t) i] += envelopeAt (k * 196.0, kVowelA) * std::sin (phase[(std::size_t) k]);
+        }
+    }
+    double peak = 1.0e-9;
+    for (double v : x) peak = std::max (peak, std::abs (v));
+    for (double& v : x) v *= 0.4 / peak;
+
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.algorithm = Algorithm::Psola;
+    p.pitchSemitones = 3.0;
+    int lat = 0;
+    const auto y = toDouble (render ({ toFloat (x) }, p, 512, 0, &lat)[0]);
+
+    auto peakHz = [] (const Signal& s, std::size_t start) {
+        constexpr int order = 16, nfft = 1 << order, win = 1920;
+        RealFft fft;
+        fft.prepare (order);
+        std::vector<double> frame (nfft, 0.0);
+        std::vector<RealFft::Complex> spec (nfft / 2 + 1);
+        for (int i = 0; i < win; ++i)
+            frame[(std::size_t) i] = s[start + (std::size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / win));
+        fft.forward (frame.data(), spec.data());
+        const double bin = kFs / nfft;
+        int k = (int) (150.0 / bin);
+        for (int q = k; q < (int) (330.0 / bin); ++q)
+            if (std::abs (spec[(std::size_t) q]) > std::abs (spec[(std::size_t) k])) k = q;
+        const double a = std::log (std::abs (spec[(std::size_t) k - 1])), b = std::log (std::abs (spec[(std::size_t) k])),
+                     c = std::log (std::abs (spec[(std::size_t) k + 1]));
+        return (k + 0.5 * (a - c) / (a - 2.0 * b + c)) * bin;
+    };
+    double acc = 0.0;
+    int count = 0;
+    for (std::size_t s = 24000; s + 1920 + (std::size_t) lat < (std::size_t) n - 4800; s += 480)
+    {
+        const double in = peakHz (x, s) * r, out = peakHz (y, s + (std::size_t) lat);
+        acc += std::pow (centsBetween (out, in), 2.0);
+        ++count;
+    }
+    const double rms = std::sqrt (acc / count);
+    INFO ("contour RMS error " << rms << " cents over " << count << " frames, latency " << lat);
+    CHECK (rms < 6.0);
+}

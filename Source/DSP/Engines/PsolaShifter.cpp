@@ -82,8 +82,8 @@ void PsolaShifter::placeMarks() noexcept
         predicted = lastMarkPos + (long long) std::lround (voiced ? 0.5 * (period + (lastMarkPeriod > uvPeriod ? lastMarkPeriod : period))
                                                                   : period);
         const int search = voiced ? (int) (0.25 * period) : 0;
-        if (predicted + search > t)
-            return;
+        if (predicted + search + pitchLookahead > t)
+            return; // the pitch estimate describing this position is not available yet
         long long pos = predicted;
         if (voiced)
         {

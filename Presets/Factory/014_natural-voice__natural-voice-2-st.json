@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Natural Voice -2 st",
+  "category": "Natural Voice",
+  "description": "Transposes a solo voice down by a whole tone (-2 semitones) with the vowel envelope held in place, so the voice keeps its size and only the melody moves.",
+  "intendedSource": "Solo voice, sung or spoken, recorded dry or with little reverb.",
+  "intendedResult": "The same voice 2 semitones lower, with its formants and consonants unchanged.",
+  "limitations": "Small shifts are the least audible; consonants and breaths keep their original colour.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": -2.0
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Live Harmony Fifth",
+  "category": "Live Low Latency",
+  "description": "A parallel fifth for live use. Uses the granular engine, whose latency is about 12.5 ms at 48 kHz.",
+  "intendedSource": "Live voice or instrument where latency matters more than polish.",
+  "intendedResult": "Real-time transposition with low delay.",
+  "limitations": "The granular engine is rougher than the phase vocoder, more so for large shifts and complex sounds.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "algorithm": "Granular",
+    "mix": 0.5,
+    "pitch": 7.0
+  }
+}

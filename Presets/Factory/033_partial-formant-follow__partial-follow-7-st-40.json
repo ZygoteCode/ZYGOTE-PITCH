@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Partial Follow -7 st / 40 %",
+  "category": "Partial Formant Follow",
+  "description": "Transposes by -7 semitones and lets the formants follow 40 % of the shift instead of holding them fixed. For large shifts some vendors recommend moving the formants part of the way, because a fully held envelope can sound constrained.",
+  "intendedSource": "Solo voice.",
+  "intendedResult": "A voice 7 semitones lower whose timbre moves slightly with it (formants -2.8 st).",
+  "limitations": "The voice changes character a little compared with full preservation; that is the point of this setting.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 0.6,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": -7.0
+  }
+}

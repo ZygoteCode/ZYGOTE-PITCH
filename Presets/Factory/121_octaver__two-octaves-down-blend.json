@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Two Octaves Down Blend",
+  "category": "Octaver",
+  "description": "Blends a copy two octaves below at 35 % mix.",
+  "intendedSource": "Monophonic bass or lead lines.",
+  "intendedResult": "A thicker or octave-doubled sound.",
+  "limitations": "Shifts of an octave or more expose the processing on sustained notes; the dry blend masks part of it.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Monophonic",
+    "preserve": 1.0,
+    "transient": 0.4,
+    "consonants": 0.8,
+    "breath": 0.8,
+    "smoothness": 0.3,
+    "pitch": -24.0,
+    "mix": 0.35
+  }
+}

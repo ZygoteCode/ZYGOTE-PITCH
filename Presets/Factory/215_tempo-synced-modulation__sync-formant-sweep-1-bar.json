@@ -1,0 +1,23 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Sync Formant Sweep 1 Bar",
+  "category": "Tempo-Synced Modulation",
+  "description": "An LFO locked to the host tempo with a period of 1 bar; pitch depth 0 st, formant depth 4 st. While the transport plays, the phase follows the song position.",
+  "intendedSource": "Voice, synths or loops in a tempo-based session.",
+  "intendedResult": "Rhythmic pitch or formant movement in time with the song.",
+  "limitations": "Needs a host that reports tempo; without one the LFO runs at 120 BPM.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "lfoSync": true,
+    "lfoDivision": "1 bar",
+    "lfoFormant": 4.0
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "MIDI Notes Harmony",
+  "category": "MIDI Control",
+  "description": "MIDI notes set a harmony voice blended at 50 % with the dry input.",
+  "intendedSource": "Any monophonic source; route a MIDI track to the plugin.",
+  "intendedResult": "Pitch played or automated from MIDI.",
+  "limitations": "Changes take effect at the next 256-sample control step (about 5 ms at 48 kHz).",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "midiMode": "Notes",
+    "mix": 0.5
+  }
+}

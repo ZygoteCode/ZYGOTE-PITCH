@@ -21,6 +21,7 @@ if (ZYGOTE_BUILD_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Integration/Plug
         Integration/PluginTests.cpp
         Integration/PresetTests.cpp
     )
+    target_include_directories(zpitch_plugin_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(zpitch_plugin_tests PRIVATE zpitch_plugin_shared Catch2::Catch2WithMain)
     set_target_properties(zpitch_plugin_tests PROPERTIES FOLDER "ZYGOTE/Tests")
     catch_discover_tests(zpitch_plugin_tests DISCOVERY_MODE PRE_TEST)

@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Airy Tilt",
+  "category": "Tone Shaping",
+  "description": "A stronger upward tilt (+3 dB per octave around 1 kHz) for an airy, open top.",
+  "intendedSource": "Voice or a monophonic instrument.",
+  "intendedResult": "A colour change that stays inside the formant processing.",
+  "limitations": "These are broad spectral moves; for precise EQ use an equaliser.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "tilt": 3.0
+  }
+}

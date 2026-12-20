@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Harmony +7 st",
+  "category": "Harmony",
+  "description": "Adds a parallel voice a perfect fifth above at 50 % mix, formants held in place.",
+  "intendedSource": "Monophonic lead vocal.",
+  "intendedResult": "A fixed-interval two-part line. The interval is constant, not diatonic: it follows the input exactly.",
+  "limitations": "Fixed intervals clash with the key on some notes; automate PITCH or use MIDI notes for diatonic lines.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 7.0,
+    "mix": 0.5
+  }
+}

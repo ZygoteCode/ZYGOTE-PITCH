@@ -35,7 +35,8 @@ inline constexpr std::array<const char*, kNumIndicators> kIndicatorNames {
 /** Snapshot published to the interface by the monitor (about 23 times per second at 48 kHz). */
 struct MonitorSnapshot
 {
-    static constexpr int kPoints = 160; // log-frequency display grid, 40 Hz .. 16 kHz
+    static constexpr int kPoints = 160; // log-frequency display grid, 40 Hz .. gridMaxHz
+    float gridMaxHz = 16000.0f;         // min (16 kHz, 0.45 fs)
     std::array<float, kPoints> inputSpectrumDb {}, outputSpectrumDb {};
     std::array<float, kPoints> inputEnvelopeDb {}, outputEnvelopeDb {}, targetEnvelopeDb {};
     std::array<float, 4> inputFormantHz {}, inputFormantConf {}, outputFormantHz {}, outputFormantConf {};

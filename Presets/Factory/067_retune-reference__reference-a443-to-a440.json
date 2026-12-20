@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Reference A443 to A440",
+  "category": "Retune Reference",
+  "description": "Retunes a whole recording from A = 443 Hz to A = 440 Hz (-11.76 cents) with the phase vocoder in Transparent mode, keeping the spectral envelope in place.",
+  "intendedSource": "Complete mixes or stems recorded against a different tuning reference.",
+  "intendedResult": "The same recording tuned to A = 440 Hz.",
+  "limitations": "Very small shifts; at these amounts the processing is hardly audible, but dense transients still pass through the phase vocoder.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Transparent",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "algorithm": "Phase Vocoder",
+    "fine": -11.76
+  }
+}

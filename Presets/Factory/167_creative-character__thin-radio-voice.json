@@ -1,0 +1,23 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Thin Radio Voice",
+  "category": "Creative Character",
+  "description": "Formants up with softer contrast and a bright tilt for a thin sound.",
+  "intendedSource": "Voice for sound design, animation, games or audio drama.",
+  "intendedResult": "A deliberately transformed voice.",
+  "limitations": "Intended as an effect: artefacts are part of the character at these settings.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Creative",
+    "preserve": 1.0,
+    "transient": 0.2,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.1,
+    "formant": 2.0,
+    "intensity": 0.6,
+    "tilt": 2.5
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Natural Voice -3 st",
+  "category": "Natural Voice",
+  "description": "Transposes a solo voice down by a minor third (-3 semitones) with the vowel envelope held in place, so the voice keeps its size and only the melody moves.",
+  "intendedSource": "Solo voice, sung or spoken, recorded dry or with little reverb.",
+  "intendedResult": "The same voice 3 semitones lower, with its formants and consonants unchanged.",
+  "limitations": "Vibrato depth and rate stay as performed, which can sound slightly unusual at the new pitch.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": -3.0
+  }
+}

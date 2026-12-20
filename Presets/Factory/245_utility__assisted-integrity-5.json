@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Assisted Integrity +5",
+  "category": "Utility",
+  "description": "A shift with integrity control set to Assisted: the Engine page recommends an engine without applying it.",
+  "intendedSource": "Any.",
+  "intendedResult": "A reference setting for comparisons and checks.",
+  "limitations": "Utility presets are references, not finished sounds.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 5.0,
+    "integrity": "Assisted"
+  }
+}

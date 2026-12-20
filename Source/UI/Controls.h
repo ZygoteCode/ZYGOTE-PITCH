@@ -40,6 +40,22 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment;
 };
 
+/** Choice parameter shown as a caption and a drop-down list. */
+class ChoiceBox final : public juce::Component
+{
+public:
+    ChoiceBox (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& caption,
+               const juce::String& tooltip, bool captionOnLeft = true);
+    void resized() override;
+
+    juce::ComboBox combo;
+
+private:
+    juce::Label label;
+    bool captionLeft = true;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> attachment;
+};
+
 /** Segmented selector for the operating mode. Click: switch mode and load its recommended
     settings. Ctrl/Cmd-click: switch the DSP strategy only. */
 class ModeSelector final : public juce::Component

@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Hybrid Voice +4",
+  "category": "Utility",
+  "description": "Forces the hybrid engine: PSOLA where the voice is confidently monophonic, phase vocoder elsewhere.",
+  "intendedSource": "Any.",
+  "intendedResult": "A reference setting for comparisons and checks.",
+  "limitations": "Utility presets are references, not finished sounds.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 4.0,
+    "algorithm": "Hybrid"
+  }
+}

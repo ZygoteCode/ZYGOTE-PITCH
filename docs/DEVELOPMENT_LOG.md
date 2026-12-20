@@ -116,3 +116,49 @@ ricostruire l'inviluppo senza amplificare ciò che non è segnale.
 | −5 st, /a/ 150 Hz | 1,75 dB | 9,45 dB | 1,97 dB |
 | +5 st, /a/ 150 Hz | 2,17 dB | 8,79 dB | 1,75 dB |
 | formanti +4 st, pitch invariato, /a/ 160 Hz | 2,63 dB (contro l'inviluppo spostato) | 7,84 dB (contro l'originale) | 2,67 dB |
+
+## 2026-12-20 — Plugin, interfaccia, preset e correzione della temporizzazione PSOLA
+
+### Plugin e interfaccia
+
+- Processor JUCE: 35 parametri con ID stabili, controllo MIDI (pitch bend con range 1–24 st, note
+  relative al Do centrale, MIDI 60, ultima nota prioritaria, blocco diviso agli eventi), LFO
+  sincronizzabile al tempo dell'host (fase dalla posizione del brano durante la riproduzione),
+  Link dei formanti al pitch, latenza calcolata dai parametri e comunicata all'host, stato
+  versionato, confronto A/B.
+- Editor nello stile di ZYGOTE COMP: monitor dei formanti (spettri, inviluppi d'ingresso, target e
+  uscita, F1–F4 con confidenza), monitor del pitch (f0 d'ingresso, target e uscita su scala di
+  semitoni, notazione scientifica A4 = 440 Hz), monitor degli artefatti (7 indicatori spiegati nei
+  tooltip, rischio con 6 fattori, miscela dei motori, strategie ZAIC), quattro pagine avanzate.
+- 257 preset di fabbrica in 22 categorie, generati da tabelle d'autore
+  (`Tools/Presets/generate_factory_presets.py`), ognuno con descrizione, sorgente prevista,
+  risultato e limiti. I preset non cambiano qualità (latenza) né bypass.
+
+### Ritardo del contorno di pitch in PSOLA
+
+Il primo snapshot della UI su una vocale con vibrato (5 Hz, ±0,35 st) mostrava un errore di
++30 cents nel monitor del pitch con il motore PSOLA. Misura con
+`Analysis/Python` (contorno di f0 da picchi FFT su finestre di 40 ms, uscita allineata con la
+latenza dichiarata): PSOLA 22,3 cents RMS, ma 2,1 cents con l'uscita anticipata di 30 ms. Quindi
+l'uscita era accurata ma in ritardo. Il phase vocoder non aveva ritardo (9,6 cents RMS: il vibrato
+è smussato dalla finestra di 43 ms, come previsto dalle note di ricerca).
+
+Causa: i mark di analisi venivano piazzati appena arrivava il campione più recente. La stima di
+pitch più vicina disponibile descriveva però il centro di un frame YIN (W = 960 campioni), più un
+hop per la mediana su 3 frame, più la granularità dell'hop: circa 30 ms prima.
+
+Correzione:
+
+- `SourceTracker` data ogni stima includendo il ritardo della mediana.
+- PSOLA piazza un mark solo quando esiste una stima che descrive la sua posizione entro mezzo hop
+  (anticipo W + 1,5 hop = 1344 campioni a 48 kHz).
+- La latenza PSOLA sale da 2600 a 3944 campioni (54 → 82 ms a 48 kHz), e con essa quella del
+  motore Hybrid.
+
+| Motore | Prima | Dopo |
+|---|---|---|
+| PSOLA (+3 st, vibrato 5 Hz) | 22,3 cents RMS | 3,15 cents RMS |
+| Phase vocoder | 9,6 cents RMS | invariato |
+
+Nuovo test di regressione: "PSOLA follows a vibrato without a time lag beyond the reported
+latency" (soglia 6 cents; misurato 3,1).

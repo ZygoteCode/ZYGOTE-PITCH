@@ -1,0 +1,20 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Smooth Formants",
+  "category": "Tone Shaping",
+  "description": "Strong temporal smoothing of the envelope to calm formant flutter.",
+  "intendedSource": "Voice or a monophonic instrument.",
+  "intendedResult": "A colour change that stays inside the formant processing.",
+  "limitations": "These are broad spectral moves; for precise EQ use an equaliser.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.8
+  }
+}

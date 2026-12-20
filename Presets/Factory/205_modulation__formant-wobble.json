@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Formant Wobble",
+  "category": "Modulation",
+  "description": "Formants move two semitones up and down at 3 Hz at unchanged pitch.",
+  "intendedSource": "Voice or monophonic instruments.",
+  "intendedResult": "A moving, modulated version of the input.",
+  "limitations": "The LFO is a sine; deep pitch modulation exposes processing on sustained notes.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "lfoRate": 3.0,
+    "lfoFormant": 2.0
+  }
+}

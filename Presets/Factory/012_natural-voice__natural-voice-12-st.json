@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Natural Voice +12 st",
+  "category": "Natural Voice",
+  "description": "Transposes a solo voice up by an octave (+12 semitones) with the vowel envelope held in place, so the voice keeps its size and only the melody moves.",
+  "intendedSource": "Solo voice, sung or spoken, recorded dry or with little reverb.",
+  "intendedResult": "The same voice 12 semitones higher, with its formants and consonants unchanged.",
+  "limitations": "An octave or more is at the edge of natural transposition: expect audible processing on sustained notes; a partial formant follow often sounds less constrained.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 12.0
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Rap Octave Down Blend",
+  "category": "Vocal Production",
+  "description": "An octave-down copy at 30 % under a rap vocal for weight, a common production technique.",
+  "intendedSource": "Vocal tracks in a production.",
+  "intendedResult": "A production-ready variation of the take.",
+  "limitations": "Settings are a starting point; adjust the amount to the take.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": -12.0,
+    "mix": 0.3
+  }
+}

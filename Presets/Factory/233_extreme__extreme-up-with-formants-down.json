@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Extreme Up With Formants Down",
+  "category": "Extreme",
+  "description": "Pitch +12 st, formants -6 st in Extreme mode, which raises overlap and envelope smoothing to keep very large moves as clean as the method allows.",
+  "intendedSource": "Voice or monophonic sources for sound design.",
+  "intendedResult": "A drastic transformation.",
+  "limitations": "No method transposes this far without audible artefacts; select the Ultra or Offline Master quality for the cleanest result (presets never change the quality).",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Extreme",
+    "preserve": 1.0,
+    "transient": 0.6,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.6,
+    "pitch": 12.0,
+    "formant": -6.0
+  }
+}

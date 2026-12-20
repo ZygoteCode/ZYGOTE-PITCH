@@ -1,0 +1,23 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Choir Thickener",
+  "category": "Vocal Production",
+  "description": "A copy detuned by 8 cents at 40 % on a choir or ensemble bus for a denser texture.",
+  "intendedSource": "Vocal tracks in a production.",
+  "intendedResult": "A production-ready variation of the take.",
+  "limitations": "Settings are a starting point; adjust the amount to the take.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Polyphonic",
+    "preserve": 0.0,
+    "transient": 0.5,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.2,
+    "fine": 8.0,
+    "mix": 0.4,
+    "algorithm": "Phase Vocoder"
+  }
+}

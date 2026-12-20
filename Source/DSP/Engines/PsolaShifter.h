@@ -38,6 +38,10 @@ public:
     void prepare (double sampleRate, int numChannels, int latencySamples, double minF0Hz = 60.0);
     void reset() noexcept;
     void setPitchQuery (PitchQuery q) { pitchQuery = std::move (q); }
+    /** How far behind the newest input sample analysis marks are placed, so that the pitch query
+        for a mark finds an estimate that describes the mark's own position instead of an older
+        one (the tracker's analysis delay plus 1.5 hops). The latency must cover it. */
+    void setPitchLookahead (int samples) noexcept { pitchLookahead = samples > 0 ? samples : 0; }
 
     /** ratio / alpha per sample (sampled when a grain is created). */
     void process (const double* const* in, double* const* out, int numChannels, int numSamples,
@@ -59,7 +63,7 @@ private:
     [[nodiscard]] double readInput (int c, double pos) const noexcept;
 
     double fs = 48000.0;
-    int preparedChannels = 1, latencySamples = 0, maxPeriod = 0, uvPeriod = 0;
+    int preparedChannels = 1, latencySamples = 0, maxPeriod = 0, uvPeriod = 0, pitchLookahead = 0;
     int ringMask = 0;
     std::array<std::vector<double>, kMaxChannels> ring, ola;
     std::vector<double> wsum, energy;

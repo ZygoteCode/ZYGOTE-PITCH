@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Tape Speed -1 %",
+  "category": "Retune Reference",
+  "description": "Corrects the pitch of a recording played 1 % too fast (-17.40 cents) without changing its duration.",
+  "intendedSource": "Transfers from tape or vinyl with a small speed error.",
+  "intendedResult": "The original pitch with the transfer's timing kept.",
+  "limitations": "Corrects pitch only; the timing of the transfer is not changed.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Transparent",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "algorithm": "Phase Vocoder",
+    "fine": -17.4
+  }
+}

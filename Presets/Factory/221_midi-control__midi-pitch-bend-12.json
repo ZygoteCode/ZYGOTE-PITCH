@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "MIDI Pitch Bend 12",
+  "category": "MIDI Control",
+  "description": "The pitch wheel bends the input up to an octave either way.",
+  "intendedSource": "Any monophonic source; route a MIDI track to the plugin.",
+  "intendedResult": "Pitch played or automated from MIDI.",
+  "limitations": "Changes take effect at the next 256-sample control step (about 5 ms at 48 kHz).",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "midiMode": "Pitch Bend",
+    "bendRange": 12
+  }
+}

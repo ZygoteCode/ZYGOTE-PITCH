@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Fifth Above Solo",
+  "category": "Harmony",
+  "description": "Only the voice a fifth above (100 % wet), for printing a harmony to its own track.",
+  "intendedSource": "Monophonic lead vocal.",
+  "intendedResult": "A harmony part a perfect fifth higher.",
+  "limitations": "Fixed interval; check clashes with the key.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 7.0
+  }
+}

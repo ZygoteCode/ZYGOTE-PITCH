@@ -1,0 +1,20 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Init",
+  "category": "Init",
+  "description": "Neutral starting point: no transposition, full formant preservation, consonant and breath protection on.",
+  "intendedSource": "Any.",
+  "intendedResult": "The input delayed by the plugin latency until you move a control.",
+  "limitations": "None; it is a starting point.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3
+  }
+}

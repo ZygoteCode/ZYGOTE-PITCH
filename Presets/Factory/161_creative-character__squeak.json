@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Squeak",
+  "category": "Creative Character",
+  "description": "An octave and a fifth up with lighter formants for comedic effects.",
+  "intendedSource": "Voice for sound design, animation, games or audio drama.",
+  "intendedResult": "A deliberately transformed voice.",
+  "limitations": "Intended as an effect: artefacts are part of the character at these settings.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Creative",
+    "preserve": 1.0,
+    "transient": 0.2,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.1,
+    "pitch": 19.0,
+    "formant": 6.0
+  }
+}

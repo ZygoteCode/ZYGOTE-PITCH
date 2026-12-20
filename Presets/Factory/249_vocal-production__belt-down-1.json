@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Belt Down -1",
+  "category": "Vocal Production",
+  "description": "Lowers a belted take by a semitone with the formants held, so the power of the vowels stays.",
+  "intendedSource": "Vocal tracks in a production.",
+  "intendedResult": "A production-ready variation of the take.",
+  "limitations": "Settings are a starting point; adjust the amount to the take.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": -1.0
+  }
+}

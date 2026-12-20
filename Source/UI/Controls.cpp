@@ -47,6 +47,42 @@ Toggle::Toggle (juce::AudioProcessorValueTreeState& state, const char* parameter
 }
 
 //==================================================================================================
+ChoiceBox::ChoiceBox (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& caption,
+                      const juce::String& tooltip, bool captionOnLeft)
+    : captionLeft (captionOnLeft)
+{
+    label.setText (caption.toUpperCase(), juce::dontSendNotification);
+    label.setJustificationType (captionOnLeft ? juce::Justification::centredRight : juce::Justification::centred);
+    label.setInterceptsMouseClicks (false, false);
+    label.setMinimumHorizontalScale (0.7f);
+    addAndMakeVisible (label);
+    if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (parameterId)))
+        combo.addItemList (choice->choices, 1);
+    combo.setTooltip (tooltip);
+    combo.setTitle (caption);
+    combo.setDescription (tooltip);
+    combo.setWantsKeyboardFocus (true);
+    addAndMakeVisible (combo);
+    attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, parameterId, combo);
+}
+
+void ChoiceBox::resized()
+{
+    auto r = getLocalBounds();
+    if (captionLeft)
+    {
+        label.setBounds (r.removeFromLeft (juce::jmin (r.getWidth() / 2, juce::roundToInt (label.getFont().getHeight() * 6.0f))));
+        r.removeFromLeft (6);
+        combo.setBounds (r);
+    }
+    else
+    {
+        label.setBounds (r.removeFromTop (juce::jlimit (14, 20, r.getHeight() / 3)));
+        combo.setBounds (r.withSizeKeepingCentre (r.getWidth() - 4, juce::jmin (26, r.getHeight())));
+    }
+}
+
+//==================================================================================================
 ModeSelector::ModeSelector (juce::AudioProcessorValueTreeState& s, const char* parameterId,
                             std::function<void (int)> onLoadRecommended)
     : state (s), loadRecommended (std::move (onLoadRecommended))
@@ -58,7 +94,9 @@ ModeSelector::ModeSelector (juce::AudioProcessorValueTreeState& s, const char* p
     const auto names = dynamic_cast<juce::AudioParameterChoice*> (parameter)->choices;
     for (int i = 0; i < names.size(); ++i)
     {
-        auto* b = buttons.add (new juce::TextButton (names[i].toUpperCase()));
+        // Two-word names show their first word on the button ("Transient Preserve" -> TRANSIENT);
+        // the tooltip and the accessible title keep the full name.
+        auto* b = buttons.add (new juce::TextButton (names[i].upToFirstOccurrenceOf (" ", false, false).toUpperCase()));
         b->setClickingTogglesState (false);
         b->setTooltip ("Click: switch to " + names[i] + " and load its recommended settings.\n"
                        "Ctrl+click: switch the processing strategy only, keeping your settings.");

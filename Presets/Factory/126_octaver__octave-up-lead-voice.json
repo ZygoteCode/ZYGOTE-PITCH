@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Octave Up Lead Voice",
+  "category": "Octaver",
+  "description": "Blends a copy an octave above at 30 % mix.",
+  "intendedSource": "Monophonic lead vocal.",
+  "intendedResult": "A thicker or octave-doubled sound.",
+  "limitations": "Shifts of an octave or more expose the processing on sustained notes; the dry blend masks part of it.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 12.0,
+    "mix": 0.3
+  }
+}

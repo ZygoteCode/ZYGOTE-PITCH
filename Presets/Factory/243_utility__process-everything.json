@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Process Everything",
+  "category": "Utility",
+  "description": "A shift where consonants and breaths are formant-processed like vowels, for comparison.",
+  "intendedSource": "Any.",
+  "intendedResult": "A reference setting for comparisons and checks.",
+  "limitations": "Utility presets are references, not finished sounds.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.3,
+    "pitch": 3.0
+  }
+}

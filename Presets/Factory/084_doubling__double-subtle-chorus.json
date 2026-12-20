@@ -1,0 +1,24 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Double Subtle Chorus",
+  "category": "Doubling",
+  "description": "Blends a copy detuned by +5 cents at 30 % mix, with a slow 0.4 Hz drift of 0.04 semitones to thicken a single take.",
+  "intendedSource": "Lead or backing vocal, single take.",
+  "intendedResult": "A thicker voice, like a quick double-track.",
+  "limitations": "A processed copy is not a second performance: timing is identical, so it thickens rather than doubles.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "fine": 5.0,
+    "mix": 0.3,
+    "lfoRate": 0.4,
+    "lfoPitch": 0.04
+  }
+}

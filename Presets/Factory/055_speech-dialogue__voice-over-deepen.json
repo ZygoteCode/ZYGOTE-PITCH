@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Voice-Over Deepen",
+  "category": "Speech & Dialogue",
+  "description": "Lowers the pitch two semitones and the formants one, for a calmer, deeper read.",
+  "intendedSource": "Spoken voice, close-miked, dry.",
+  "intendedResult": "Natural-sounding speech at the new pitch; consonants and breaths unprocessed.",
+  "limitations": "Speech has fast pitch movements; very large shifts are not intended here.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.6,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": -2.0,
+    "formant": -1.0
+  }
+}

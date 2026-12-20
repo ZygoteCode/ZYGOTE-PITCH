@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "F3 Up 2 st",
+  "category": "Formant Sculpt",
+  "description": "Raises F3, which changes the voice's colour in the upper midrange. The amount is scaled by the tracker's confidence in that formant.",
+  "intendedSource": "Solo voice with clear vowels.",
+  "intendedResult": "The same performance with one formant moved or reshaped.",
+  "limitations": "Formant tracking follows the strongest resonances; on breathy, noisy or high-pitched material the confidence drops and the effect weakens on purpose.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "f3Shift": 2.0
+  }
+}

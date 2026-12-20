@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Bass Down -5",
+  "category": "Instruments",
+  "description": "Transposes polyphonic material by -5 semitones with the phase vocoder, which handles chords and several notes at once.",
+  "intendedSource": "Bass guitar or synth bass.",
+  "intendedResult": "The part in a key 5.0 semitones lower.",
+  "limitations": "The body resonances of the instrument move with the pitch (preservation off), as with a varispeed but without the tempo change. Percussive attacks soften slightly at large shifts.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Polyphonic",
+    "preserve": 0.0,
+    "transient": 0.5,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.2,
+    "algorithm": "Phase Vocoder",
+    "pitch": -5.0
+  }
+}

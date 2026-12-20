@@ -60,7 +60,8 @@ void SourceTracker::push (double x) noexcept
 
     Entry entry;
     entry.computedAt = t;
-    entry.describes = t - tracker.analysisDelay();
+    // Centre of the analysis frame, one hop earlier again for the tracker's 3-frame median.
+    entry.describes = t - tracker.analysisDelay() - hop;
     entry.f0Hz = e.f0Hz;
     entry.confidence = e.confidence;
     entry.aperiodicity = e.aperiodicity;

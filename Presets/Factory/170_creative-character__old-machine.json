@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Old Machine",
+  "category": "Creative Character",
+  "description": "Slightly lower, with formant contrast reduced to 40 % for a dull, mechanical tone.",
+  "intendedSource": "Voice for sound design, animation, games or audio drama.",
+  "intendedResult": "A deliberately transformed voice.",
+  "limitations": "Intended as an effect: artefacts are part of the character at these settings.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Creative",
+    "preserve": 1.0,
+    "transient": 0.2,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.1,
+    "pitch": -2.0,
+    "intensity": 0.4
+  }
+}

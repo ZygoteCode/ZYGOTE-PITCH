@@ -35,6 +35,9 @@ public:
     [[nodiscard]] Entry query (long long when, long long now) const noexcept;
 
     [[nodiscard]] long long time() const noexcept { return t; }
+    /** Delay (samples) between an input position and the moment an estimate describing it to
+        within half a hop is available: frame centre, median and hop granularity. */
+    [[nodiscard]] int describeLookahead() const noexcept { return tracker.analysisDelay() + hop + hop / 2; }
     [[nodiscard]] int analysisDelay() const noexcept { return tracker.analysisDelay(); }
     [[nodiscard]] const Entry& latest() const noexcept { return history[(std::size_t) ((head + kHistory - 1) % kHistory)]; }
     [[nodiscard]] double levelDb() const noexcept { return level; }

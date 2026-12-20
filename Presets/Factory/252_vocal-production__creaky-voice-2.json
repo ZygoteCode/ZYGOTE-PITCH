@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Creaky Voice -2",
+  "category": "Vocal Production",
+  "description": "Two semitones down with transient preservation raised, so the irregular pulses of creaky voice keep their edge.",
+  "intendedSource": "Vocal tracks in a production.",
+  "intendedResult": "A production-ready variation of the take.",
+  "limitations": "Settings are a starting point; adjust the amount to the take.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Monophonic",
+    "preserve": 1.0,
+    "transient": 0.8,
+    "consonants": 0.8,
+    "breath": 0.8,
+    "smoothness": 0.3,
+    "pitch": -2.0
+  }
+}

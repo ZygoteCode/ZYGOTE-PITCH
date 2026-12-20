@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Chipmunk",
+  "category": "Creative Character",
+  "description": "Pitch up an octave with the formants following fully (preservation off): the classic sped-up voice.",
+  "intendedSource": "Voice for sound design, animation, games or audio drama.",
+  "intendedResult": "A deliberately transformed voice.",
+  "limitations": "Intended as an effect: artefacts are part of the character at these settings.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Creative",
+    "preserve": 0.0,
+    "transient": 0.2,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.1,
+    "pitch": 12.0
+  }
+}

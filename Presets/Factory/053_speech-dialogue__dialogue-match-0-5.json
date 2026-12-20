@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Dialogue Match +0.5",
+  "category": "Speech & Dialogue",
+  "description": "Nudges a take up by a quarter tone so it sits with adjacent takes.",
+  "intendedSource": "Spoken voice, close-miked, dry.",
+  "intendedResult": "Natural-sounding speech at the new pitch; consonants and breaths unprocessed.",
+  "limitations": "Speech has fast pitch movements; very large shifts are not intended here.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.6,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "pitch": 0.5
+  }
+}

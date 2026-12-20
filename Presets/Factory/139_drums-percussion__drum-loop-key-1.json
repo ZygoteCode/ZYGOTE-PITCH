@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Drum Loop Key +1",
+  "category": "Drums & Percussion",
+  "description": "Retunes drum loops by +1 semitones in Transient Preserve mode: phases restart on every hit and part of the unshifted attack is kept, so the hit stays sharp.",
+  "intendedSource": "Drum loops.",
+  "intendedResult": "The same hits at a new pitch, attacks intact.",
+  "limitations": "The decay is shifted with the pitch; noisy components (snare wires, cymbals) change less than tonal ones.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Transient Preserve",
+    "preserve": 0.0,
+    "transient": 1.0,
+    "consonants": 0.0,
+    "breath": 0.0,
+    "smoothness": 0.2,
+    "algorithm": "Phase Vocoder",
+    "pitch": 1.0
+  }
+}

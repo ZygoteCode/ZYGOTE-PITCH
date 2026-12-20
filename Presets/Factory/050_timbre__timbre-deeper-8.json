@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Timbre Deeper -8",
+  "category": "Timbre",
+  "description": "Moves the formants by -8 semitones without changing the pitch: the vowel resonances move down, which usually reads as a larger or darker source.",
+  "intendedSource": "Solo voice or a monophonic instrument with clear resonances.",
+  "intendedResult": "Same melody, deeper timbre.",
+  "limitations": "Formant moves change perceived size and character; they are timbre changes, not a reliable conversion of age or gender. Beyond about 4 semitones vowels begin to sound synthetic.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "formant": -8.0
+  }
+}

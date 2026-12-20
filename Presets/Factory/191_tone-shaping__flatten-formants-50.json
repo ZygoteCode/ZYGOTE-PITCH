@@ -1,0 +1,21 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Flatten Formants 50 %",
+  "category": "Tone Shaping",
+  "description": "Halves the formant contrast for a smoother, less vowel-specific tone.",
+  "intendedSource": "Voice or a monophonic instrument.",
+  "intendedResult": "A colour change that stays inside the formant processing.",
+  "limitations": "These are broad spectral moves; for precise EQ use an equaliser.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "intensity": 0.5
+  }
+}
