@@ -200,6 +200,7 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         src.f0Hz = e.voiced ? e.f0Hz : 0.0;
         src.voicedConfidence = e.voiced ? e.confidence : 0.0;
         src.candidateF0Hz = e.candidateF0Hz;
+        src.pitchSpreadCents = pitchSpreadCents;
         src.voiceLike = ! (e.voiced && e.confidence > 0.5) && e.aperiodicity < 0.5 && e.levelDb > -70.0
                         && e.levelDb > st.src.voicedReferenceDb() - 30.0;
         src.levelDb = powerToDb (sum / (n / 2));
@@ -211,6 +212,7 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         v.f0Confidence = e.voiced ? e.confidence : 0.0;
         auto settings = formantSettingsFor (index);
         settings.formantRatio = v.formantRatio;
+        v.nonHarmonicGainLimit = dbToAmplitude (std::max (0.0, settings.maxCorrectionDb));
         st.fp.process (v.refMagnitude, v.ratio, src, settings, v.gain);
     });
     auto query = [this, index] (long long when, long long now) {
@@ -277,6 +279,9 @@ void ZiptaProcessor::reset() noexcept
 {
     applyConfig (config);
     lowVoiceRing.fill (0);
+    pitchMeanCents = pitchVarCents = 0.0;
+    pitchSpreadCents = 1.0e3;
+    pitchSpreadValid = false;
     lowVoicePos = voicedTicks = lowTicks = 0;
     suggestedQuality = QualityMode::Count;
     pitchSemis = std::clamp (params.pitchSemitones + params.pitchCents / 100.0 + params.midiPitchOffset, -36.0, 36.0);
@@ -603,6 +608,30 @@ void ZiptaProcessor::controlTick() noexcept
         voicedTicks += slot != 0 ? 1 : 0;
         lowTicks += slot == 2 ? 1 : 0;
         lowVoicePos = (lowVoicePos + 1) % kLowVoiceWindow;
+    }
+
+    // Pitch spread over ~300 ms (exponential mean and variance of the pitch in cents).
+    {
+        if (e.voiced && e.confidence > 0.7 && e.f0Hz > 0.0)
+        {
+            const double c = 1200.0 * std::log2 (e.f0Hz);
+            const double a = 1.0 - onePoleCoefficient (0.3, fs / kControlInterval);
+            if (! pitchSpreadValid)
+            {
+                pitchMeanCents = c;
+                pitchVarCents = 0.0;
+                pitchSpreadValid = true;
+            }
+            const double d = c - pitchMeanCents;
+            pitchMeanCents += a * d;
+            pitchVarCents += a * (d * d - pitchVarCents);
+            pitchSpreadCents = std::sqrt (std::max (0.0, pitchVarCents));
+        }
+        else
+        {
+            pitchSpreadValid = false;
+            pitchSpreadCents = 1.0e3;
+        }
         const bool coarseFrames = config.usePv && config.pvOrder - scaleOrder (fs) <= 11;
         const bool lowVoice = voicedTicks >= kLowVoiceWindow / 4 && lowTicks * 10 >= voicedTicks * 6;
         suggestedQuality = (lowVoice && coarseFrames) ? QualityMode::High : QualityMode::Count;

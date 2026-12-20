@@ -135,6 +135,10 @@ private:
     std::array<std::uint8_t, kLowVoiceWindow> lowVoiceRing {}; // 0 = not voiced, 1 = voiced >= 70 Hz, 2 = voiced < 70 Hz
     int lowVoicePos = 0, voicedTicks = 0, lowTicks = 0;
     QualityMode suggestedQuality = QualityMode::Count;
+    // Pitch spread (cents, standard deviation of 1200 log2 f0 over ~300 ms of confidently voiced ticks):
+    // vibrato and glides raise it; it gates the harmonic-peak envelope (FormantProcessor).
+    double pitchMeanCents = 0.0, pitchVarCents = 0.0, pitchSpreadCents = 1.0e3;
+    bool pitchSpreadValid = false;
 
     // Monitor (Reconstruction & Verification).
     int monitorOrder = 11, monitorTicks = 0, monitorEvery = 8;

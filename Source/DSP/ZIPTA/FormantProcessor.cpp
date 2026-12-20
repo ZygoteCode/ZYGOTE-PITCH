@@ -95,11 +95,15 @@ void FormantProcessor::process (const double* magnitude, double ratio, const Fra
     //      harmonic peaks, blended in from f0 = 200 to 300 Hz. On the synthetic /a/ the estimator
     //      floor of the preservation measurement fell from 2.6-13 dB (true envelope, f0 220-784 Hz)
     //      to 0.1-6 dB: the lifter 0.85 fs / f0 cannot follow the level changes from one harmonic to
-    //      the next when the harmonics are few (docs/DEVELOPMENT_LOG.md).
+    //      the next when the harmonics are few (docs/DEVELOPMENT_LOG.md). Only on steady pitch (spread
+    //      over 300 ms below 10-25 cents): under vibrato the smeared harmonic peaks made the envelope
+    //      move with the vibrato (VocalSet vibrato scales, -5 st: pitch RMS error 7.7 -> 8.8 cents).
     double f0ForLifter = src.voicedConfidence > 0.5 ? src.f0Hz : 0.0;
     if (f0ForLifter <= 0.0 && src.voiceLike && src.candidateF0Hz > 0.0)
         f0ForLifter = std::max (100.0, src.candidateF0Hz);
-    const double harmonicShare = src.voicedConfidence > 0.8 && src.f0Hz > 0.0 ? smoothstep (src.f0Hz, 200.0, 300.0) : 0.0;
+    const double harmonicShare = src.voicedConfidence > 0.8 && src.f0Hz > 0.0
+                                     ? smoothstep (src.f0Hz, 200.0, 300.0) * (1.0 - smoothstep (src.pitchSpreadCents, 10.0, 25.0))
+                                     : 0.0;
     if (harmonicShare < 1.0)
         envelope.estimate (logMag.data(), f0ForLifter, rawEnv.data(), 6);
     if (harmonicShare > 0.0)

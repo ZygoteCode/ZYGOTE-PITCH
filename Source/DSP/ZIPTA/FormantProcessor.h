@@ -30,6 +30,7 @@ struct FrameSource
     double voicedConfidence = 0.0;
     double candidateF0Hz = 0.0;        // tracker candidate, also for frames not called voiced
     bool voiceLike = false;            // not voiced but periodic at voice level (fry, lip trill)
+    double pitchSpreadCents = 0.0;     // standard deviation of the pitch over ~300 ms (vibrato, glides)
     double levelDb = -120.0;           // frame level
     double voicedReferenceDb = -120.0; // recent level of voiced frames (for breath detection)
     bool transient = false;

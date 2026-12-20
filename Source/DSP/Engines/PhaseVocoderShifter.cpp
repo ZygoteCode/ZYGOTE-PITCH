@@ -62,6 +62,9 @@ void PhaseVocoderShifter::reset() noexcept
     hasPrevious = false;
     lastTransient = false;
     fluxMean = 0.0;
+    lockPhase = 0.0;
+    prevLockW0 = 0.0;
+    wasLocked = false;
 }
 
 void PhaseVocoderShifter::process (const double* const* in, double* const* out, int numChannels, int numSamples,
@@ -175,7 +178,7 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
 
     // 2. Per-bin output gain (formant processing and analysis hooks).
     std::fill (gain.begin(), gain.begin() + bins, 1.0);
-    frameF0 = frameF0Confidence = 0.0;
+    frameF0 = frameF0Confidence = nonHarmonicLimit = 0.0;
     if (frameCallback)
     {
         FrameView view { refMag.data(), refFrameWin.data(), refFrameRaw.data(), bins, ratio, formantRatio,
@@ -183,6 +186,7 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
         frameCallback (view);
         frameF0 = view.f0Hz;
         frameF0Confidence = view.f0Confidence;
+        nonHarmonicLimit = view.nonHarmonicGainLimit;
     }
 
     // The gain is read per region of influence, at the region's target (peak) bin, and applied to
@@ -251,17 +255,22 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
         {
             auto& pk = peaks[p];
             const int k = pk.bin;
-            if (identity)
-            {
-                pk.target = k;
-                pk.psi = refPhase[(std::size_t) k];
-                pk.w = k;
-                continue;
-            }
             double w = k;
             if (hasPrevious)
                 w = k + princarg (refPhase[(std::size_t) k] - prevRefPhase[(std::size_t) k] - omegaHop * k) / omegaHop;
             pk.w = w;
+            pk.harmonic = false;
+            if (frameF0 > 0.0 && frameF0Confidence > 0.5)
+            {
+                const double w0 = frameF0 * n / fs, h = std::round (w / std::max (w0, 1.0e-9));
+                pk.harmonic = w0 >= 2.0 && h >= 1.0 && std::abs (w - h * w0) < 0.2 * w0;
+            }
+            if (identity)
+            {
+                pk.target = k;
+                pk.psi = refPhase[(std::size_t) k];
+                continue;
+            }
             const double wTarget = ratio * w;
             pk.target = (int) std::lround (wTarget);
             double psi = refPhase[(std::size_t) k];
@@ -280,40 +289,104 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
             pk.psi = psi;
         }
 
-        // 4b. Shape-invariant harmonic locking: harmonics h >= 2 (peaks within 0.2 w_1 of h w_1)
-        //     take their synthesis phase from the fundamental's, psi_h = h psi_1 + phi_h - h phi_1.
-        //     The fundamental is the peak within 25 % of the tracker's f0 and within 40 dB of the
-        //     strongest peak; without one (weak fundamental, unvoiced, uncertain) nothing changes.
+        // 4b. Shape-invariant harmonic locking (docs/MATHEMATICS.md 3.1, point 5b). A harmonic signal
+        //     sum_h A_h cos(h theta + delta_h) keeps its waveform when every harmonic gets
+        //     psi_h = phi_h + h D, with phi_h its analysis phase and D the accumulated difference between the
+        //     synthesis and the analysis fundamental phase (dD = 2 pi H (r - 1) w_0 / N per hop; wrapped, as h
+        //     is an integer). w_0 is the least-squares fundamental of the frame's harmonic peaks
+        //     (sum m h w_h / sum m h^2), not the fundamental's own peak: locked to one peak, its frequency error
+        //     came back multiplied by h in every harmonic (VocalSet lip trill at -12 st: 8 -> 48 % gross
+        //     errors). Only with resolved harmonics (spacing >= 4 bins: the main lobe of the Hann window),
+        //     at least three of them, a consistent fit (weighted residual < 0.15 bin) and a slowly moving
+        //     fundamental (|d ln f0 / dt| < 0.8 per second): under a +-1 st vibrato the locked phases cost
+        //     0.3-0.5 dB of level at +5 st, against none at +-0.35 st. The phases move a share kLockGain of the
+        //     way to the locked value per frame, so a frame that starts or loses the lock has no phase jump.
         if (harmonicLocking && ! identity && ! lastTransient && hasPrevious && frameF0 > 0.0 && frameF0Confidence > 0.7)
         {
-            const double w0 = frameF0 * n / fs;
-            double strongest = 0.0;
-            for (std::size_t p = 0; p < peakCount; ++p)
-                strongest = std::max (strongest, refMag[(std::size_t) peaks[p].bin]);
-            std::size_t h1 = peakCount;
-            double bestDist = 0.25 * w0;
-            for (std::size_t p = 0; p < peakCount; ++p)
-            {
-                const double d = std::abs (peaks[p].w - w0);
-                if (d < bestDist && refMag[(std::size_t) peaks[p].bin] > 0.01 * strongest)
-                {
-                    bestDist = d;
-                    h1 = p;
-                }
-            }
-            if (h1 < peakCount && peaks[h1].w > 0.5)
-            {
-                const double w1 = peaks[h1].w, psi1 = peaks[h1].psi, phi1 = refPhase[(std::size_t) peaks[h1].bin];
+            constexpr double kLockGain = 0.5;
+            const double w0Tracker = frameF0 * n / fs;
+            auto fit = [&] (double w0Ref, double hMax, double& w0Out, double& residual) {
+                double num = 0.0, den = 0.0, mags = 0.0;
+                int count = 0;
                 for (std::size_t p = 0; p < peakCount; ++p)
                 {
-                    if (p == h1)
+                    const double h = std::round (peaks[p].w / w0Ref);
+                    if (h < 1.0 || h > hMax || std::abs (peaks[p].w - h * w0Ref) > 0.2 * w0Ref)
                         continue;
-                    const double h = std::round (peaks[p].w / w1);
-                    if (h < 2.0 || std::abs (peaks[p].w - h * w1) > 0.2 * w1)
+                    const double m = refMag[(std::size_t) peaks[p].bin];
+                    num += m * h * peaks[p].w;
+                    den += m * h * h;
+                    mags += m;
+                    ++count;
+                }
+                if (den <= 0.0 || mags <= 0.0)
+                    return 0;
+                w0Out = num / den;
+                double e = 0.0;
+                for (std::size_t p = 0; p < peakCount; ++p)
+                {
+                    const double h = std::round (peaks[p].w / w0Ref);
+                    if (h < 1.0 || h > hMax || std::abs (peaks[p].w - h * w0Ref) > 0.2 * w0Ref)
                         continue;
-                    peaks[p].psi = princarg (h * psi1 + refPhase[(std::size_t) peaks[p].bin] - h * phi1);
+                    const double d = peaks[p].w - h * w0Out;
+                    e += refMag[(std::size_t) peaks[p].bin] * d * d;
+                }
+                residual = std::sqrt (e / mags);
+                return count;
+            };
+            double w0Low = 0.0, w0 = 0.0, resLow = 0.0, res = 1.0e9;
+            int count = 0;
+            if (w0Tracker >= 4.0 && fit (w0Tracker, 6.0, w0Low, resLow) >= 2)
+                count = fit (w0Low, 1.0e9, w0, res);
+            const bool fitted = count >= 3 && res < 0.15 && w0 >= 4.0;
+            const bool slow = fitted && prevLockW0 > 0.0
+                              && std::abs (std::log (w0 / prevLockW0)) * fs / hopSize < 0.8;
+            prevLockW0 = fitted ? w0 : 0.0;
+            if (fitted && slow && frameF0Confidence > 0.8)
+            {
+                if (wasLocked)
+                    lockPhase = princarg (lockPhase + omegaHop * (ratio - 1.0) * w0);
+                else
+                {
+                    // Engaging: D that the current phases already follow best (sum of m cos(psi - phi - h D),
+                    // 64-point search), so the lock does not move the phases at its start.
+                    double bestScore = -1.0e300;
+                    for (int j = 0; j < 64; ++j)
+                    {
+                        const double d = kTwoPi * j / 64.0;
+                        double score = 0.0;
+                        for (std::size_t p = 0; p < peakCount; ++p)
+                        {
+                            const double h = std::round (peaks[p].w / w0);
+                            if (h < 1.0 || std::abs (peaks[p].w - h * w0) > 0.2 * w0)
+                                continue;
+                            score += refMag[(std::size_t) peaks[p].bin]
+                                     * std::cos (peaks[p].psi - refPhase[(std::size_t) peaks[p].bin] - h * d);
+                        }
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            lockPhase = d;
+                        }
+                    }
+                }
+                wasLocked = true;
+                for (std::size_t p = 0; p < peakCount; ++p)
+                {
+                    const double h = std::round (peaks[p].w / w0);
+                    if (h < 1.0 || std::abs (peaks[p].w - h * w0) > 0.2 * w0)
+                        continue;
+                    const double locked = refPhase[(std::size_t) peaks[p].bin] + h * lockPhase;
+                    peaks[p].psi = princarg (peaks[p].psi + kLockGain * princarg (locked - peaks[p].psi));
                 }
             }
+            else
+                wasLocked = false;
+        }
+        else
+        {
+            prevLockW0 = 0.0;
+            wasLocked = false;
         }
 
         // 5. Translate and rotate every region, identically for all linked channels.
@@ -327,7 +400,12 @@ void PhaseVocoderShifter::processFrame (int channels, double ratio, double forma
                 const auto& pk = peaks[p];
                 const int shift = pk.target - pk.bin;
                 const double theta = pk.psi - refPhase[(std::size_t) pk.bin];
-                const double g = gain[(std::size_t) std::clamp (pk.target, 0, bins - 1)];
+                // Boosts beyond the formant correction's base limit (docs/MATHEMATICS.md 4.6) restore the
+                // envelope of moved harmonics; between harmonics they would raise noise (lip trills and breathy
+                // voice at -12 st: fewer periodic frames), so other regions keep the base limit.
+                double g = gain[(std::size_t) std::clamp (pk.target, 0, bins - 1)];
+                if (! pk.harmonic && nonHarmonicLimit > 0.0)
+                    g = std::min (g, nonHarmonicLimit);
                 const Complex rot = Complex (std::cos (theta), std::sin (theta)) * g;
                 const int kStart = std::max (pk.lo, -shift);
                 const int kEnd = std::min (pk.hi, bins - 1 - shift);
