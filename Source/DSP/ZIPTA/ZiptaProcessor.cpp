@@ -8,7 +8,7 @@ namespace zygote::pitch
 {
 namespace
 {
-    constexpr double kParamTauS = 0.020;
+    constexpr double kParamTauS = 0.020, kParamTauLowLatencyS = 0.012;
     constexpr double kGainTauS = 0.010;
     constexpr double kBypassFadeS = 0.020;
     constexpr double kConfigFadeS = 0.030;
@@ -136,11 +136,14 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
     const int maxPvOrder = kMaxLayoutOrder + scale;
     const int maxLatency = std::max ({ resize (kMaxLayoutLatency), psolaLatencyFor (fs), granularLatencyFor (fs) }) + 16;
 
+    std::vector<SpectralShifter::Layout> layouts;
+    for (int q = 0; q < kNumQualities; ++q)
+        layouts.push_back (layoutFor ((QualityMode) q, 1, fs));
     for (int s = 0; s < 2; ++s)
     {
         auto& st = streams[(std::size_t) s];
         const int ch = s == 0 ? preparedChannels : 1;
-        st.pv.prepare (fs, maxPvOrder, resize (kMaxLayoutSpan), ch);
+        st.pv.prepare (fs, maxPvOrder, resize (kMaxLayoutSpan), ch, layouts);
         st.ps.prepare (fs, ch, psolaLatencyFor (fs), 60.0);
         st.gr.prepare (fs, ch, kGranularWindowMs, kGranularMinDelayMs);
         st.fp.prepare (13 + scale, fs);
@@ -200,7 +203,6 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
         gridHz[(std::size_t) i] = 40.0 * std::pow (fMax / 40.0, (double) i / (MonitorSnapshot::kPoints - 1));
 
     loudness.prepare (fs);
-    aParam = onePoleCoefficient (kParamTauS, fs);
     aGain = onePoleCoefficient (kGainTauS, fs);
     aWeight = onePoleCoefficient (kWeightTauS, fs);
     aVoicedShare = onePoleCoefficient (0.004, fs);
@@ -279,6 +281,8 @@ FormantSettings ZiptaProcessor::formantSettingsFor (int) const noexcept
 void ZiptaProcessor::applyConfig (const Config& c) noexcept
 {
     config = c;
+    // Low Latency has no look-ahead to make up for the smoothing of the controls: it is shorter there.
+    aParam = onePoleCoefficient (c.latency < fs * 0.015 ? kParamTauLowLatencyS : kParamTauS, fs);
     for (auto& st : streams)
     {
         st.pv.configure (c.pv);

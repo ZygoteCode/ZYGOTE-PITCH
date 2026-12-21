@@ -79,8 +79,10 @@ public:
     };
     using FrameCallback = std::function<void (FrameView&)>;
 
-    void prepare (double sampleRate, int maxOrder, int maxSpan, int numChannels);
-    /** Selects the frame layout (within the prepared maxima) and resets the state. No allocation. */
+    /** layouts: the ones that will be used; their windows are computed here. */
+    void prepare (double sampleRate, int maxOrder, int maxSpan, int numChannels, const std::vector<Layout>& layouts = {});
+    /** Selects the frame layout (within the prepared maxima) and resets the state. No allocation; the windows
+        of a layout that prepare() did not get are computed here (a few milliseconds). */
     void configure (const Layout& layout) noexcept;
     void reset() noexcept;
 
@@ -116,6 +118,7 @@ private:
     static constexpr int kHalfLobe = 16;     // window transforms are used within +- 16 bins
     static constexpr int kTableStep = 64;    // samples per bin of the window transform table
     static constexpr int kLobe = 2 * kHalfLobe + 1;
+    static constexpr int kTableSize = 2 * (kHalfLobe + 1) * kTableStep + 1;
     static constexpr int kMaxPartials = 192;
     static constexpr int kMaxTracks = 1024;
 
@@ -127,6 +130,13 @@ private:
         std::vector<double> analysis;        // wa, index 0 = reference - A
         std::vector<double> synthesis;       // p / wa over the span
         std::vector<double> re, im;          // W on the 1 / kTableStep grid
+    };
+
+    struct Bank                              // everything that depends on span and reach only
+    {
+        int span = 0, reach = 0, loOrder = 0, hiOrder = -1;
+        std::vector<double> product;         // p = Hann^2
+        std::array<WindowSet, kMaxOrders> windows;
     };
 
     struct Peak
@@ -168,7 +178,10 @@ private:
     void processFrame (int channels, double ratio, double formantRatio) noexcept;
     void detectOnset (double reference) noexcept;
     void detectTrill() noexcept;
-    void buildWindow (int order) noexcept;
+    [[nodiscard]] Layout checked (const Layout& layout) const noexcept;
+    [[nodiscard]] const Bank* findBank (const Layout& layout) const noexcept;
+    void buildBank (Bank& b, const Layout& layout) const;
+    void buildWindow (Bank& b, int order) const;
     void loadSpectra (int order, int channels, long long c, const double* gate) noexcept;
     [[nodiscard]] Complex windowTransform (const WindowSet& w, double offset) const noexcept;
     void lobeOf (const WindowSet& w, double freq, double* re, double* im, int& first) const noexcept;
@@ -188,18 +201,21 @@ private:
 
     double fs = 48000.0;
     int preparedChannels = 1, preparedOrder = 13, preparedSpan = 4096;
-    Layout lay, built { 0, 0, 0, 0, 0, 0 }; // active; the one the windows were built for
+    Layout lay;
     int hopSize = 512;
     double transientSensitivity = 0.5, transientBlend = 0.0;
     FrameCallback frameCallback;
 
     std::array<RealFft, kMaxOrders> ffts;
-    std::array<WindowSet, kMaxOrders> windows;
-    std::vector<double> product;             // p, normalised to overlap-add to one
+    std::vector<Bank> banks;                 // the last one is for layouts not announced in prepare()
+    const Bank* bank = nullptr;
+    double weightFloor = 0.05;
     std::vector<double> spanGate, analysisGate;
 
     std::array<std::vector<double>, kMaxChannels> ring, acc;
     std::vector<double> weight;
+    std::vector<std::pair<double, double>> controls; // ratio and formant ratio of the last samples
+    int controlLead = 0;
     int ringMask = 0, accMask = 0;
     long long t = -1;                        // newest input time
 

@@ -23,6 +23,9 @@ namespace
     constexpr double kPeakFloor = 1.0e-4;      // peaks above -80 dB define regions
     constexpr double kModelLimitHz = 9000.0;   // harmonics above are left to the residual
     constexpr double kGainSeconds = 512.0 / 48000.0; // the formant gain is renewed at least this often
+    // The ratio of a frame is read this long after its reference (or at the newest sample): it makes up for the
+    // smoothing of the controls (20 ms), so that automation meets the content within 7 ms whatever the reach.
+    constexpr double kControlLeadSeconds = 1023.0 / 48000.0;
 
     // Generic mode.
     constexpr double kTrackGain = 0.08;        // smallest correction gain of a tracked frequency
@@ -48,24 +51,37 @@ namespace
 } // namespace
 
 //==================================================================================================
-void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int numChannels)
+void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int numChannels, const std::vector<Layout>& layouts)
 {
     fs = sampleRate;
     preparedOrder = std::clamp (maxOrder, kMinOrder, kMaxOrders - 1);
     preparedSpan = maxSpan;
     preparedChannels = std::clamp (numChannels, 1, kMaxChannels);
-    built = { 0, 0, 0, 0, 0, 0 };
     const int maxN = 1 << preparedOrder, maxBins = maxN / 2 + 1;
     for (int o = kMinOrder; o <= preparedOrder; ++o)
     {
         ffts[(std::size_t) o].prepare (o);
-        auto& w = windows[(std::size_t) o];
+    }
+    // Windows of every layout in use, so that changing it costs nothing in the audio callback; the last bank
+    // is for any other layout and is filled by configure().
+    banks.clear();
+    for (const auto& l : layouts)
+        if (findBank (checked (l)) == nullptr)
+        {
+            banks.emplace_back();
+            buildBank (banks.back(), checked (l));
+        }
+    banks.emplace_back();
+    for (int o = kMinOrder; o <= preparedOrder; ++o)
+    {
+        auto& w = banks.back().windows[(std::size_t) o];
         w.analysis.reserve ((std::size_t) 1 << o);
         w.synthesis.reserve ((std::size_t) maxSpan);
-        const std::size_t table = (std::size_t) (2 * (kHalfLobe + 1) * kTableStep + 1);
-        w.re.assign (table, 0.0);
-        w.im.assign (table, 0.0);
+        w.re.reserve ((std::size_t) kTableSize);
+        w.im.reserve ((std::size_t) kTableSize);
     }
+    banks.back().product.reserve ((std::size_t) maxSpan);
+    bank = nullptr;
     const int ringSize = nextPowerOfTwo (2 * maxN), accSize = nextPowerOfTwo (4 * maxSpan);
     ringMask = ringSize - 1;
     accMask = accSize - 1;
@@ -79,6 +95,7 @@ void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int
         amplitude[(std::size_t) c].assign (kMaxPartials, {});
     }
     weight.assign ((std::size_t) accSize, 0.0);
+    controls.assign ((std::size_t) ringSize, { 1.0, 1.0 });
     refSpectrum.assign ((std::size_t) maxBins, {});
     refResidual.assign ((std::size_t) maxBins, {});
     refAmplitude.assign (kMaxPartials, {});
@@ -87,7 +104,6 @@ void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int
     timeBuffer.assign ((std::size_t) maxN, 0.0);
     analysisGate.assign ((std::size_t) maxN, 1.0);
     spanGate.assign ((std::size_t) maxSpan, 1.0);
-    product.reserve ((std::size_t) maxSpan);
     lobeRe.assign ((std::size_t) (kMaxPartials * kLobe), 0.0);
     lobeIm.assign ((std::size_t) (kMaxPartials * kLobe), 0.0);
     lobeFirst.assign (kMaxPartials, 0);
@@ -104,48 +120,70 @@ void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int
     configure (l);
 }
 
-void SpectralShifter::configure (const Layout& layout) noexcept
+SpectralShifter::Layout SpectralShifter::checked (const Layout& layout) const noexcept
 {
-    lay = layout;
-    lay.span = std::clamp (lay.span, 64, preparedSpan);
-    lay.reach = std::max (lay.reach, lay.span / 2);
-    lay.maxOrder = std::clamp (lay.maxOrder, kMinOrder, preparedOrder);
-    lay.mainOrder = std::clamp (lay.mainOrder, kMinOrder, preparedOrder);
-    lay.minOrder = std::clamp (lay.minOrder, kMinOrder, lay.maxOrder);
-    while ((1 << lay.minOrder) < lay.span && lay.minOrder < lay.maxOrder)
-        ++lay.minOrder;
-    lay.overlap = std::clamp (lay.overlap, 3, 16);
-    hopSize = std::max (1, lay.span / lay.overlap);
-    if (built == lay)
-    {
-        reset();
-        return;
-    }
-    built = lay;
+    Layout l = layout;
+    l.span = std::clamp (l.span, 64, preparedSpan);
+    l.reach = std::max (l.reach, l.span / 2);
+    l.maxOrder = std::clamp (l.maxOrder, kMinOrder, preparedOrder);
+    l.mainOrder = std::clamp (l.mainOrder, kMinOrder, preparedOrder);
+    l.minOrder = std::clamp (l.minOrder, kMinOrder, l.maxOrder);
+    while ((1 << l.minOrder) < l.span && l.minOrder < l.maxOrder)
+        ++l.minOrder;
+    l.overlap = std::clamp (l.overlap, 3, 16);
+    return l;
+}
 
-    const int half = lay.span / 2;
-    product.resize ((std::size_t) lay.span); // within the reserved capacity
-    for (int i = 0; i < lay.span; ++i)
+const SpectralShifter::Bank* SpectralShifter::findBank (const Layout& l) const noexcept
+{
+    const int lo = std::min (l.minOrder, l.mainOrder), hi = std::max (l.maxOrder, std::min (l.mainOrder + 1, preparedOrder));
+    for (const auto& b : banks)
+        if (b.span == l.span && b.reach == l.reach && b.loOrder <= lo && b.hiOrder >= hi)
+            return &b;
+    return nullptr;
+}
+
+void SpectralShifter::buildBank (Bank& b, const Layout& l) const
+{
+    b.span = l.span;
+    b.reach = l.reach;
+    b.loOrder = std::min (l.minOrder, l.mainOrder);
+    b.hiOrder = std::max (l.maxOrder, std::min (l.mainOrder + 1, preparedOrder));
+    const int half = l.span / 2;
+    b.product.resize ((std::size_t) l.span);
+    for (int i = 0; i < l.span; ++i)
     {
         const double h = 0.5 + 0.5 * std::cos (kPi * (i - half) / half);
-        product[(std::size_t) i] = h * h;
+        b.product[(std::size_t) i] = h * h;
+    }
+    for (int o = b.loOrder; o <= b.hiOrder; ++o)
+        buildWindow (b, o);
+}
+
+void SpectralShifter::configure (const Layout& layout) noexcept
+{
+    lay = checked (layout);
+    hopSize = std::max (1, lay.span / lay.overlap);
+    bank = findBank (lay);
+    if (bank == nullptr)
+    {
+        buildBank (banks.back(), lay); // within the reserved capacity
+        bank = &banks.back();
     }
     double sum = 0.0;
     for (int i = 0; i < lay.span; i += hopSize)
-        sum += product[(std::size_t) i];
-    for (double& v : product)
-        v /= sum;
-    for (int o = std::min (lay.minOrder, lay.mainOrder); o <= std::max (lay.maxOrder, std::min (lay.mainOrder + 1, preparedOrder)); ++o)
-        buildWindow (o);
+        sum += bank->product[(std::size_t) i];
+    weightFloor = 0.05 * sum;
+    controlLead = std::min (lay.reach - 1, (int) std::lround (kControlLeadSeconds * fs));
     reset();
 }
 
-void SpectralShifter::buildWindow (int order) noexcept
+void SpectralShifter::buildWindow (Bank& bk, int order) const
 {
-    auto& w = windows[(std::size_t) order];
+    auto& w = bk.windows[(std::size_t) order];
     const int n = 1 << order;
     // The span must fit: a short analysis keeps at least half a span on each side.
-    const int b = std::max (std::min (lay.reach, n / 2), std::min (lay.span / 2, n / 2)), a = n - b;
+    const int b = std::max (std::min (bk.reach, n / 2), std::min (bk.span / 2, n / 2)), a = n - b;
     w.n = n;
     w.past = a;
     w.ahead = b;
@@ -165,14 +203,16 @@ void SpectralShifter::buildWindow (int order) noexcept
     }
     w.sum = sum;
     w.centre = moment / power;
-    const int half = lay.span / 2;
-    w.synthesis.resize ((std::size_t) lay.span);
-    for (int i = 0; i < lay.span; ++i)
+    const int half = bk.span / 2;
+    w.synthesis.resize ((std::size_t) bk.span);
+    for (int i = 0; i < bk.span; ++i)
     {
         const int k = i - half + a;
         const double v = k >= 0 && k < n ? w.analysis[(std::size_t) k] : 0.0;
-        w.synthesis[(std::size_t) i] = v > 1.0e-9 ? product[(std::size_t) i] / v : 0.0;
+        w.synthesis[(std::size_t) i] = v > 1.0e-9 ? bk.product[(std::size_t) i] / v : 0.0;
     }
+    w.re.resize ((std::size_t) kTableSize);
+    w.im.resize ((std::size_t) kTableSize);
     // Transform of the window at fractional offsets, in closed form: each side is a raised cosine,
     // i.e. three geometric sums.
     const double pr = kPi / rise, pf = kPi / fall;
@@ -243,12 +283,16 @@ void SpectralShifter::process (const double* const* in, double* const* out, int 
             ref += in[c][i];
         }
         detectOnset (ref * inv);
+        controls[(std::size_t) (t & ringMask)] = { ratioPerSample != nullptr ? ratioPerSample[i] : 1.0,
+                                                   formantRatioPerSample != nullptr ? formantRatioPerSample[i] : 1.0 };
         if ((t + 1) % hopSize == 0)
-            processFrame (channels, ratioPerSample != nullptr ? ratioPerSample[i] : 1.0,
-                          formantRatioPerSample != nullptr ? formantRatioPerSample[i] : 1.0);
+        {
+            const auto& control = controls[(std::size_t) (std::max (0LL, t - lay.reach + 1 + controlLead) & ringMask)];
+            processFrame (channels, control.first, control.second);
+        }
         const std::size_t o = (std::size_t) ((t - lat) & accMask);
         const double w = weight[o];
-        const double norm = w > 0.05 ? 1.0 / w : (t >= lat ? 20.0 : 0.0);
+        const double norm = w > weightFloor ? 1.0 / w : (t >= lat ? 1.0 / weightFloor : 0.0);
         const double keep = transientBlend > 0.0 ? transientBlend * attackShare (t - lat) : 0.0;
         for (int c = 0; c < channels; ++c)
         {
@@ -369,7 +413,7 @@ void SpectralShifter::detectOnset (double x) noexcept
 //==================================================================================================
 void SpectralShifter::loadSpectra (int order, int channels, long long c, const double* gate) noexcept
 {
-    const auto& w = windows[(std::size_t) order];
+    const auto& w = bank->windows[(std::size_t) order];
     auto& fft = ffts[(std::size_t) order];
     const int n = w.n, mask = n - 1, bins = n / 2 + 1;
     const long long first = c - w.past;
@@ -602,7 +646,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
         if (gainAge == 0 || fresh)
         {
             gainAge = 0;
-            gate = gateFor (windows[(std::size_t) lay.mainOrder], gated);
+            gate = gateFor (bank->windows[(std::size_t) lay.mainOrder], gated);
             loadSpectra (lay.mainOrder, channels, c, gate);
             std::copy (refMagnitude.begin(), refMagnitude.begin() + mainBins, mainMagnitude.begin());
             std::fill (gain.begin(), gain.begin() + mainBins, 1.0);
@@ -648,8 +692,8 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
         {
             const std::size_t o = (std::size_t) ((c - half + i) & accMask), k = (std::size_t) ((c - half + i) & ringMask);
             for (int ch = 0; ch < channels; ++ch)
-                acc[(std::size_t) ch][o] += ring[(std::size_t) ch][k] * product[(std::size_t) i];
-            weight[o] += product[(std::size_t) i];
+                acc[(std::size_t) ch][o] += ring[(std::size_t) ch][k] * bank->product[(std::size_t) i];
+            weight[o] += bank->product[(std::size_t) i];
         }
         trackCount = 0;
         voice.valid = false;
@@ -677,7 +721,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
             ++order;
         if (order != specOrder)
         {
-            gate = gateFor (windows[(std::size_t) order], gated);
+            gate = gateFor (bank->windows[(std::size_t) order], gated);
             loadSpectra (order, channels, c, gate);
         }
         done = harmonicFrame (channels, ratio, f0, f0Time, gated, fresh);
@@ -688,7 +732,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
         const int order = chooseOrder (channels, c, c - before);
         if (order != specOrder)
         {
-            gate = gateFor (windows[(std::size_t) order], gated);
+            gate = gateFor (bank->windows[(std::size_t) order], gated);
             loadSpectra (order, channels, c, gate);
         }
         genericFrame (channels, ratio, gated, fresh);
@@ -699,7 +743,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     lastOrder = specOrder;
 
     // Inverse transforms, synthesis window, overlap-add.
-    const auto& w = windows[(std::size_t) specOrder];
+    const auto& w = bank->windows[(std::size_t) specOrder];
     const int mask = w.n - 1, bins = w.n / 2 + 1;
     for (int ch = 0; ch < channels; ++ch)
     {
@@ -715,7 +759,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
             a[(std::size_t) ((c - half + i) & accMask)] += timeBuffer[(std::size_t) ((i - half) & mask)] * w.synthesis[(std::size_t) i] * spanGate[(std::size_t) i];
     }
     for (int i = 0; i < lay.span; ++i)
-        weight[(std::size_t) ((c - half + i) & accMask)] += product[(std::size_t) i] * spanGate[(std::size_t) i] * spanGate[(std::size_t) i];
+        weight[(std::size_t) ((c - half + i) & accMask)] += bank->product[(std::size_t) i] * spanGate[(std::size_t) i] * spanGate[(std::size_t) i];
 }
 
 //==================================================================================================
@@ -801,7 +845,7 @@ bool SpectralShifter::tracksHarmonic (double hz) const noexcept
 
 bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept
 {
-    const auto& w = windows[(std::size_t) specOrder];
+    const auto& w = bank->windows[(std::size_t) specOrder];
     const int bins = w.n / 2 + 1;
     const double hop = hopSize, binsPerHz = w.n / fs;
     const double ahead = 0.5 * hop - w.centre; // from the measured frequency to the reference
@@ -1104,7 +1148,7 @@ int SpectralShifter::chooseOrder (int channels, long long c, long long room) noe
     // lengths that fit behind the last onset, and smoothed over about 0.15 s (beating partials move a
     // single reading by +-0.25).
     int fits = lay.minOrder;
-    while (fits < lay.maxOrder && windows[(std::size_t) fits + 1].past <= room)
+    while (fits < lay.maxOrder && bank->windows[(std::size_t) fits + 1].past <= room)
         ++fits;
     if (concentrationRoom > room)
         measuredOrder = lay.minOrder; // a new onset since the last reading
@@ -1117,7 +1161,7 @@ int SpectralShifter::chooseOrder (int channels, long long c, long long room) noe
         bool audible = true;
         for (int o = lay.minOrder; o <= fits && audible; ++o)
         {
-            const auto& w = windows[(std::size_t) o];
+            const auto& w = bank->windows[(std::size_t) o];
             const int n = w.n, mask = n - 1;
             for (int i = 0; i < n; ++i)
             {
@@ -1170,7 +1214,7 @@ int SpectralShifter::chooseOrder (int channels, long long c, long long room) noe
 
 void SpectralShifter::genericFrame (int channels, double ratio, bool gated, bool fresh) noexcept
 {
-    const auto& w = windows[(std::size_t) specOrder];
+    const auto& w = bank->windows[(std::size_t) specOrder];
     const int bins = w.n / 2 + 1;
     const double hop = hopSize, binHz = fs / w.n, omega = kTwoPi * hop / w.n;
     const double* m = refMagnitude.data();
