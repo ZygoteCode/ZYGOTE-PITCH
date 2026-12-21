@@ -76,9 +76,9 @@ def main() -> None:
          "  - con preservazione deve essere minore che senza.",
          "- **Click e buchi:** bande di 1 ms di energia sopra 4 kHz oltre 25 dB sopra la mediana locale (50 ms), assenti "
          "nell'ingresso.",
-         "- **Livello:** differenza di potenza media uscita/ingresso. Con preservazione un salto verso l'alto riduce "
-         "il livello anche idealmente, perché le parziali campionano l'inviluppo dove è più basso: su una vocale "
-         "sintetica a +5 st il valore teorico è −3,3 dB.", ""]
+         "- **Livello:** differenza di potenza media uscita/ingresso. Dalla 0.3.0 le istanze nuove hanno AUTO LEVEL acceso, "
+         "che porta la loudness a quella dell'ingresso; senza, con le formanti ferme una trasposizione verso l'alto perde "
+         "livello, perché le parziali campionano l'inviluppo dove è più basso.", ""]
 
     by = defaultdict(list)
     for x in rows:
@@ -152,16 +152,22 @@ def main() -> None:
           "alla trasposizione senza preservazione. Sui toni lunghi (messa di voce) la distanza è più alta per tutti: con "
           "poche altezze le bande di terzo d'ottava basse contengono una o due armoniche, e spostarle cambia l'energia di "
           "banda anche se l'inviluppo è conservato. A ±12 semitoni alcune bande restano senza parziali d'uscita: lì "
-          "un'uscita più pulita (meno energia tra le armoniche) aumenta la distanza. Esempio m3, Auto +12: 5,2 dB in "
-          "v0.1.1, 10,0 dB ora, con energia tra le armoniche scesa da −14,3 a −24,0 dB; il ricampionamento esatto ha "
-          "−41 e −33 dB nelle bande di 400 e 630 Hz, prive di parziali.",
-          "- **Click.** Nessuno nel phase vocoder; pochi in PSOLA, nel granulare e in Auto (al massimo circa uno ogni 70 s di "
-          "audio). Gli eventi ispezionati sono attacchi dopo il silenzio (pre-eco di metà grano o di metà frame, tipico "
-          "dell'overlap-add) e impulsi irregolari di lip trill e vocal fry nel granulare.",
-          "- **Livello.** Con la preservazione una trasposizione verso l'alto abbassa il livello: le parziali spostate in "
-          "alto campionano l'inviluppo dove è più basso. L'entità dipende dall'inviluppo della voce.", "",
+          "un'uscita più pulita (meno energia tra le armoniche) aumenta la distanza.",
+          f"- **Click.** Nel phase vocoder {sum(x['clicks'] for x in rows if x['config'] == ORDER[2])} in {len([x for x in rows if x['config'] == ORDER[2]]) * 6 / 60:.0f} minuti "
+          "di audio reso: impulsi naturali della voce (attacchi glottali, l'ultimo impulso di una nota) che l'uscita non "
+          "spalma più e che cadono qualche millisecondo più in là. Negli altri motori sono attacchi dopo il silenzio e "
+          "impulsi irregolari di lip trill e vocal fry.",
+          "- **Livello.** AUTO LEVEL tiene la mediana entro pochi decimi di dB in tutti i motori.", "",
           "## Correzioni nate da queste prove", "",
           "Dettagli e misure prima/dopo in `docs/DEVELOPMENT_LOG.md`.", "",
+          "**0.3.0**", "",
+          "1. **Phase vocoder riscritto** (sinusoidi e residuo, lunghezza d'analisi libera, una voce o più note): vibrato, "
+          "fry e trilli guidano le regole che distinguono una voce da un accordo.",
+          "2. **Rumore tra le armoniche.** Scendendo di pitch, spostato con l'armonica più vicina finiva sulla successiva: "
+          "un'ottava sotto i frame con il pitch giusto passano dal 72 al 77 % dell'ingresso periodico.",
+          "3. **Guadagno dei formanti sotto vibrato.** Ciò che il vibrato sparge attorno a un'armonica riceve il guadagno "
+          "dell'armonica, non il limite pensato per il rumore.",
+          "4. **Ibrido.** PSOLA cede al phase vocoder solo dopo 0,15 s di prove che le note sono più d'una.", "",
           "**0.2.0**", "",
           "1. **Phase vocoder, rilevatore di transienti.** La soglia di 60 dB si riferisce ora al massimo dell'intero "
           "spettro. Riferita al massimo sopra 1 kHz contava come transienti le oscillazioni della dispersione della "

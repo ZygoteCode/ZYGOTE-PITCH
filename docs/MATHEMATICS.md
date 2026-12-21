@@ -154,8 +154,9 @@ più vicina, di cui era parte.
 #### 3.1.4 Modo armonico: una voce
 
 Un segnale `Σ A_h cos(hΦ + δ_h)` conserva la forma d'onda se l'armonica `h` ruota di `h D`, con `ΔD = (r − 1) ΔΦ`
-(invarianza di forma, Quatieri & McAulay 1992). I parziali sono fissati a `h f0`; regioni e residuo seguono l'armonica
-più vicina. La `f0` viene dal tracker solo all'aggancio; poi il vocoder la segue da sé: l'avanzamento di fase di tutte le
+(invarianza di forma, Quatieri & McAulay 1992). I parziali sono fissati a `h f0`; il residuo segue l'armonica più vicina e,
+scendendo di pitch, la fascia a metà tra due armoniche si muove come `(h + ½) f0`: spostata con la più vicina finirebbe
+sull'armonica successiva dell'uscita. La `f0` viene dal tracker solo all'aggancio; poi il vocoder la segue da sé: l'avanzamento di fase di tutte le
 armoniche, prima le basse (4, 12, 40: l'ambiguità cresce con `h`), pesato con `|A_h||A'_h| h`, dà la frequenza media tra due
 frame; la pendenza (levigata su 12 ms) la porta all'istante di riferimento. Il tracker la sostituisce se i due differiscono
 di oltre un semitono per 30 ms, confrontati nell'istante che la stima del tracker descrive.

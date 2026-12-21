@@ -505,3 +505,107 @@ processo, robusta al carico: tracker 79.7 µs per chiamata nel modo classico, 10
 1.90 % di un core a 48 kHz (+0.4 punti per flusso); phase vocoder con e senza phase locking 1.99 / 1.97 % (N = 2048) e
 1.95 / 1.94 % (N = 4096). Il benchmark completo va ripetuto su macchina scarica.
 
+
+## 2026-12-21 — Release 0.3.0: vocoder riscritto, accordi, bassa latenza con formanti, volume, ottave
+
+Sei difetti misurati sulla 0.2.0, tutti già presenti prima di questo giro: accordi sporchi in Balanced, errori d'ottava,
+niente formanti a bassa latenza, perdita di volume verso l'alto, attacchi allungati in High Quality, phasiness con vibrato.
+Metriche, segnali e tolleranze sono stati fissati sulla 0.2.0 prima di toccare il motore
+(`Analysis/Reports/baseline_v0.2.0/material.json` e `tracker.json`) e non sono più cambiati.
+
+### 0. Correzione su quanto scritto per la 0.2.0
+
+Le note della 0.2.0 dicevano "meno errori d'ottava" con il tracciamento probabilistico. Una verifica su 200 registrazioni di
+VocalSet contro un NCCF indipendente non lo conferma: 0.594 % dei frame chiaramente periodici contro 0.641 % di YIN
+classico; nei 341 frame in cui i due differivano di un'ottava aveva ragione il primo 154 volte e il secondo 159. README,
+CHANGELOG e note della release sono stati corretti.
+
+### 1. Il motore: durata fissa, risoluzione libera
+
+Causa comune a tre dei sei difetti: in un phase vocoder la finestra decide insieme risoluzione, dispersione nel tempo e
+latenza. Prototipi in Python su accordi a +5 st (energia fuori dai parziali, 10 cents):
+
+| Struttura | Accordo minore | Note |
+|---|---|---|
+| Regioni, 2048 punti (0.2.0) | −11.8 dB | parziali non risolti |
+| Regioni, 4096 punti | −33.5 dB | doppia latenza, attacchi più lunghi |
+| Regioni, durata 2048 e analisi 8192 nel passato | −26 dB | il limite diventa lo spostamento per bin interi |
+| Sinusoidi ai minimi quadrati, frequenza da un frame all'altro | nessun guadagno | la sovrapposizione amplifica il rumore di fase |
+| Sinusoidi, frequenza seguita sulla traccia | −36…−40 dB | adottata |
+
+- L'aggiornamento simultaneo delle ampiezze divergeva (+50 dB); la discesa per coordinate sul residuo no.
+- La frequenza va misurata nel baricentro di `w_a²`: con finestre asimmetriche, misurata al riferimento, la f0 seguita dal
+  vocoder era instabile (100–390 riagganci per file).
+- **Ipotesi scartata:** finestre lunghe sui bassi e corte sugli acuti nello stesso frame. Accordi uguali, arpeggio
+  peggiore (3.2 contro 2.3 dB di distanza log-spettrale): una sola lunghezza adattiva basta.
+- **Ipotesi scartata:** deformare il tempo del frame per annullare il vibrato. Con i parziali modellati non aggiunge nulla.
+- **Scelta di N:** la concentrazione `C_N` di un solo frame oscilla di ±0.25 per i battimenti e faceva cambiare finestra a
+  metà accordo (−18 invece di −38 dB); letta ogni quattro frame, levigata e con isteresi no.
+- La componente continua dei parziali risintetizzati era dimezzata (l'immagine a frequenza negativa cade sullo stesso
+  bin): a −12 st, con durata 512 e f0 110 Hz, 54° di errore di forma; corretta, 0.2°.
+
+### 2. Una voce o un accordo?
+
+Le armoniche di una voce devono ruotare insieme, i parziali di un accordo no. La confidenza del tracker non distingue: una
+triade maggiore temperata ha un periodo comune a 66 Hz e confidenza 0.94. Regole, con le misure che le hanno decise:
+
+- **Scarto dalla serie armonica** (energia, 0.15 s): decima temperata 7.5 cents, voce 0.1–2 (95 % sotto 5). Con altezza ferma e
+  per almeno 0.15 s: senza la prima condizione il vibrato ampio faceva uscire la voce dal modo armonico.
+- **Parziali tra le armoniche** sopra −14 dB: fry −19 dB in mediana, altre voci −27…−38.
+- **Lip trill:** la f0 oscilla con le labbra, il vocoder la inseguiva e l'errore di pitch era 17 cents contro 8.5 del modo
+  generico. Prima prova, l'imprevedibilità della f0: separava bene i trilli ma scacciava anche vibrati ampi e parlato.
+  Seconda, la modulazione del livello a 15–40 Hz: 82 % dei trilli, 0.2–0.6 % del canto normale.
+- **Ibrido:** lo stesso verdetto toglie PSOLA dagli accordi. La prima versione lo toglieva anche a trilli (quota PSOLA
+  0.88 → 0.67) e parlato (0.95 → 0.88) per parziali spuri di pochi frame; con 0.15 s di conferma la quota torna quella
+  della 0.2.0 (0.88 e 0.94).
+
+### 3. Un'ottava sotto: due errori trovati dal confronto
+
+Il primo candidato completo aveva 18 misure oltre la tolleranza su VocalSet, quasi tutte del phase vocoder a −12 st.
+
+- **Inviluppo sotto vibrato:** 4.0 → 5.1 dB. A −12 st le correzioni dei formanti superano 24 dB, il limite del rumore. Il
+  vibrato sparge una parte di ogni armonica nel residuo, che riceveva quel limite. Ora la parte vicina all'armonica
+  (lobo e corsa della frequenza nel frame) riceve il guadagno pieno: 4.1 dB.
+- **Rumore sulle armoniche:** il residuo tra due armoniche si spostava con la più vicina; scendendo di un'ottava finiva
+  esattamente sull'armonica successiva dell'uscita. Ora, scendendo, la fascia a metà strada si muove come `(h + ½) f0`. Salendo
+  no: a +12 st raccoglieva il rumore a metà tra le armoniche, dove suona come un tono un'ottava sotto (errori grossolani 1.4 →
+  2.3 %; con l'armonica più vicina 1.0 %). Frame con il
+  pitch giusto, in quota dell'ingresso periodico (belt, soffiata, fry, parlato): 72.0 % nella 0.2.0, 77.2 %. Errori
+  grossolani sui frame periodici in entrambe le versioni: soffiata 0.42 = 0.42 %, fry 1.36 = 1.36 %.
+
+### 4. Bassa latenza, volume, attacchi, automazione
+
+- **Low Latency:** durata 512, 256 campioni in avanti: 511 campioni. Errore dei formanti 11.9 → 2.5 dB.
+- **Attacchi:** nessun frame vede o scrive da entrambe le parti di un attacco. La quota non trasposta di Transient Preserve è
+  ora una dissolvenza nel tempo invece di una miscela del primo frame: attacco 2 ms in tutte le qualità.
+- **AUTO LEVEL:** integratori uguali per ingresso e uscita, fermi nelle pause. Loudness media 0.0 LU in Auto e −0.1 nel phase
+  vocoder, dove la 0.2.0 perdeva fino a 3.3 e 6.3 LU a +12 st.
+- **Automazione:** il rapporto di trasposizione letto a fine frame arrivava sul contenuto 28 ms prima in High Quality e 71 in
+  Offline Master (LFO su un tono fermo); letto 21 ms dopo il riferimento compensa la levigatura e resta entro 7 ms.
+- **Impostazioni neutre:** in Vocal, a 0 st, la 0.2.0 restituiva una forma d'onda spostata di una frazione di periodo (differenza
+  +5 dB rispetto all'ingresso, inudibile da sola ma non in miscela). Ora passa l'ingresso ritardato, in ogni modalità.
+- **Voci basse:** con le armoniche separate dai minimi quadrati bastano 2.2 bin di spaziatura. Errore dei formanti a
+  55–82 Hz in Balanced: 13.7–23.3 → 0.7–1.4 dB. Il suggerimento High Quality per le voci basse non serve più.
+
+### 5. Tracciamento: ottave
+
+Strumento nuovo (`zpitch_trackbench`, 9.6 ore di audio in due minuti) e PTDB-TUG, con dieci parlanti per lo sviluppo e dieci
+mai guardati prima della fine. Allineamento del riferimento cercato (+28 ms, errore mediano 8.0 cents).
+
+- Sullo sviluppo la 0.2.0 sbaglia ottava nell'1.41 % dei frame, due volte su tre verso il basso: la valle a due periodi è un
+  po' più profonda perché i periodi si alternano leggermente.
+- Decisione su un frame, regressione logistica: solo le valli 1.7–1.9 % di errore, con armoniche dispari/pari 1.3 %, con il
+  registro della voce 0.9 %.
+- La **differenza** tra le valli funzionava sul parlato e peggiorava il canto (0.62 → 0.64 %): su una voce acuta pulita, con la
+  seconda armonica dominante, preferiva l'ottava sopra. Con il **rapporto** 0.50 %.
+- Un registro che pesa troppo blocca la voce un'ottava lontano: oltre un certo peso gli errori risalgono.
+
+Esito: sviluppo 1.41 → 0.80 %, parlanti mai usati 3.16 → 2.63 % (uomini 1.05 → 0.42, donne 4.98 → 4.54). Sui mai usati il
+guadagno è minore: tre voci roche hanno il 4–7 % di errori verso l'alto, dove il laringografo legge metà frequenza.
+Non ho ritoccato i pesi dopo aver visto quei numeri.
+
+### 6. CPU
+
+FFT radix-4 con SSE2 (coppia diretta e inversa di 16384 punti in 173 µs), un solo sistema per canale invece di tre, formanti
+rinnovati ogni 10.7 ms invece che a ogni frame. Le finestre di tutte le qualità sono calcolate in `prepare()`.
+

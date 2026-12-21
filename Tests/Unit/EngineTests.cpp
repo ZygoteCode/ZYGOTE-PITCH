@@ -263,6 +263,25 @@ TEST_CASE ("Phase vocoder keeps attacks: no pre-echo, untransposed attack on req
     CHECK (worst < 1.0e-9);
 }
 
+TEST_CASE ("What lies between two harmonics stays between them", "[engine][pv][shape]")
+{
+    // A 200 Hz voice with a weak subharmonic at 300 Hz (alternating periods). An octave down it belongs at 150 Hz; moved
+    // with the nearest harmonic it would land on 200 Hz, the second harmonic of the output.
+    auto x = harmonic (kFs, 2.0, 200.0, 0.5);
+    const double level = 0.01;
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] += level * std::sin (kTwoPi * 300.0 * (double) i / kFs);
+    const auto run = runPv (x, -12.0, kBalanced, 200.0);
+    REQUIRE (run.harmonic);
+    const std::size_t n = 1 << 15, start = run.y.size() - n - 1000;
+    std::complex<double> at150;
+    for (std::size_t i = 0; i < n; ++i)
+        at150 += run.y[start + i] * (1.0 - std::cos (kTwoPi * (double) i / (double) n)) * std::polar (1.0, -kTwoPi * 150.0 * (double) (start + i) / kFs);
+    const double db = 20.0 * std::log10 (2.0 * std::abs (at150) / (double) n / level);
+    INFO ("level at 150 Hz relative to the input's subharmonic " << db << " dB");
+    CHECK (std::abs (db) < 1.5);
+}
+
 TEST_CASE ("Lip trills leave the one-voice mode, steady voices do not", "[engine][pv][trill]")
 {
     const bool trill = GENERATE (true, false);

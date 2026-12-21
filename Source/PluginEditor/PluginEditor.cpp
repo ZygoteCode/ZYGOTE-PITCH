@@ -65,8 +65,8 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
       quality (p.getValueTreeState(), id::quality, "Quality",
                "Look-ahead of the phase vocoder, CPU and latency (48 kHz): Low Latency 10.6 ms, Eco and Balanced 42.6 ms, "
                "High and Ultra 85.3 ms, Offline Master 170.6 ms; engines with PSOLA need at least 82.2 ms. More look-ahead "
-               "separates close partials better (chords, strings); a voice is the same from Low Latency up. Ultra doubles "
-               "the overlap. The latency is reported to the host. Presets never change this setting.", false),
+               "separates close partials better (chords, strings); a single voice gains little from it. Ultra doubles the "
+               "overlap. The latency is reported to the host. Presets never change this setting.", false),
       engine (p.getValueTreeState(), id::algorithm, "Engine",
               "Auto: the mode's preferred engine. Phase Vocoder: any material, polyphonic included. PSOLA: "
               "monophonic voice, consonants pass untouched. Granular: 12.5 ms and little CPU, formants follow the pitch, "

@@ -7,7 +7,7 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 ## [Unreleased] — 0.3.0
 
 A new phase vocoder, chords that stay clean in every mode, formants at 10.6 ms of latency, automatic level
-compensation and a pitch tracker with far fewer octave errors. Metrics and tolerances were fixed on 0.2.0 before the
+compensation and a pitch tracker with fewer octave errors. Metrics and tolerances were fixed on 0.2.0 before the
 work started; the final validation is not complete yet.
 
 ### Added

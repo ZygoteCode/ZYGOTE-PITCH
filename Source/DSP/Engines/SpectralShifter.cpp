@@ -1093,17 +1093,18 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
             source = channelsEqual ? refResidual.data() : residual[(std::size_t) ch].data();
             a = channelsEqual ? refAmplitude.data() : amplitude[(std::size_t) ch].data();
         }
-        // The residual moves in two bands per harmonic: around the harmonic with it, half-way to the next one as
-        // the subharmonic (h + 1/2) f0. Moved as a whole with the nearest harmonic, the noise between two harmonics
-        // would land on the neighbour of a downward shift; and a voice whose periods alternate keeps its waveform.
+        // The residual moves with the nearest harmonic. Downwards the noise between two harmonics would land on the
+        // neighbour that way: there the middle band moves as the subharmonic (h + 1/2) f0. (Upwards that would gather
+        // the noise half-way between the harmonics, where it sounds like a tone an octave lower.)
         const double* limited = unityGain ? nullptr : limitedGain.data();
+        auto sweepOf = [&] (int h) { return 1.0 + 0.25 * w.n * std::abs (voice.slope) * h * w0; };
+        auto halfWidth = [&] (int h) { return ratio < 1.0 ? std::min (0.5 * w0, std::max (0.25 * w0, sweepOf (h))) : 0.5 * w0; };
         for (int h = 0, next = 0; h <= regions && next < bins; ++h)
         {
             // What vibrato spreads around the harmonic is part of it and gets the full gain; the noise, and all of a
             // gated frame (the noise of an attack), stays below the residual limit.
-            const double sweep = 1.0 + 0.25 * w.n * std::abs (voice.slope) * h * w0;
-            const double half = std::min (0.5 * w0, std::max (0.25 * w0, sweep));
-            const int end = std::min (bins - 1, (int) (h * w0 + half)), shift = (int) std::lround ((ratio - 1.0) * h * w0);
+            const double sweep = sweepOf (h);
+            const int end = std::min (bins - 1, (int) (h * w0 + halfWidth (h))), shift = (int) std::lround ((ratio - 1.0) * h * w0);
             const double angle = h * voice.rotation;
             if (limited == nullptr || h == 0 || gated)
                 translate (source, o.data(), next, end, shift, angle, limited, bins);
@@ -1114,8 +1115,7 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
                 translate (source, o.data(), from, to, shift, angle, binGain.data(), bins);
                 translate (source, o.data(), to + 1, end, shift, angle, limited, bins);
             }
-            const double nextSweep = 1.0 + 0.25 * w.n * std::abs (voice.slope) * (h + 1) * w0;
-            const int between = std::min (bins - 1, (int) std::ceil ((h + 1) * w0 - std::min (0.5 * w0, std::max (0.25 * w0, nextSweep))) - 1);
+            const int between = std::min (bins - 1, (int) std::ceil ((h + 1) * w0 - halfWidth (h + 1)) - 1);
             translate (source, o.data(), end + 1, between, (int) std::lround ((ratio - 1.0) * (h + 0.5) * w0), (h + 0.5) * voice.rotation, limited, bins);
             next = std::max (end, between) + 1;
         }
