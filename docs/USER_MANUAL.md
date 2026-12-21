@@ -26,10 +26,14 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
     Quality. I frame di quei due profili sono troppo corti per separare parziali vicini. In Balanced gli accordi sono
     puliti e il suggerimento non serve. Il pulsante sparisce quando l'accordo finisce o cambi qualità.
 - **ENGINE:**
-  - Auto: il motore preferito della modalità.
+  - Auto: il motore preferito della modalità. Dalla 0.4.0 in VOCAL e MONOPHONIC è il phase vocoder (42.6 ms in Balanced);
+    fino alla 0.3.0 era Hybrid (82.2 ms). Chi vuole il suono della 0.3.0 sceglie Hybrid.
   - Phase Vocoder: qualsiasi materiale, polifonico incluso. Su una voce tutte le armoniche seguono la fondamentale,
     vibrato compreso, così la forma d'onda di ogni periodo resta quella originale (niente "phasiness"); negli accordi
-    ogni parziale si sposta per conto suo. Il motore capisce da solo quale dei due casi ha davanti.
+    ogni parziale si sposta per conto suo. Il motore capisce da solo quale dei due casi ha davanti. Quando le formanti
+    restano ferme (PRESERVE sopra 0, FORMANT, F1–F4, tilt, intensità) le armoniche di una voce vengono ricostruite
+    dall'inviluppo alla loro nuova frequenza: le vocali restano al loro posto come con PSOLA, il respiro tra le armoniche
+    tiene il suo livello e una voce roca tiene l'alternanza dei suoi periodi, qualunque ottava legga il tracciamento.
   - PSOLA: voce monofonica, attacchi e consonanti integri. Fry, lip trill e attacchi ruvidi, che il tracciamento non
     riesce a dichiarare vocalizzati, mantengono l'ultimo periodo valido e vengono trasposti invece di passare al pitch
     originale.
@@ -47,7 +51,7 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 | LINK | Le formanti seguono la trasposizione, MIDI inclusa; FORMANT diventa uno scostamento rispetto a essa. |
 | MIX | Bilanciamento dry/wet; il segnale dry è ritardato della stessa latenza, quindi il mix è allineato. |
 | OUTPUT | Guadagno finale. |
-| AUTO LEVEL | Tiene il volume del suono trasposto uguale a quello d'ingresso (misura K come nello standard BS.1770, mezzo secondo di media, al massimo 12 dB). Salendo di pitch con le formanti ferme il suono perde volume: a +12 semitoni in media 3 dB in Auto e 6 con il phase vocoder, fino a 9. L'interruttore mostra il guadagno applicato, che resta fermo nelle pause. Acceso nelle istanze nuove, spento nei progetti salvati con versioni precedenti; i preset non lo toccano. |
+| AUTO LEVEL | Tiene il volume del suono trasposto uguale a quello d'ingresso (misura K come nello standard BS.1770, mezzo secondo di media, al massimo 12 dB). Salendo di pitch con le formanti ferme il suono perde volume: a +12 semitoni in media 3.5 dB, fino a 9; un'ottava sotto ne guadagna circa 2. L'interruttore mostra il guadagno applicato, che resta fermo nelle pause. Acceso nelle istanze nuove, spento nei progetti salvati con versioni precedenti; i preset non lo toccano. |
 
 ## Monitor
 
@@ -108,8 +112,9 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 | Offline Master | 170.6 ms | Mixdown |
 
 Sulle vocali sintetiche una voce sola misura allo stesso modo da Low Latency in su: la qualità conta quando i parziali sono fitti. PSOLA e Hybrid
-(il motore Auto di VOCAL e MONOPHONIC) hanno 82.2 ms di latenza, il granulare 12.5 ms. La latenza effettiva è il massimo
-dei motori attivi.
+hanno 82.2 ms di latenza, il granulare 12.5 ms. La latenza effettiva è il massimo dei motori attivi. Fino alla 0.3.0 Hybrid
+era il motore Auto di VOCAL e MONOPHONIC: un progetto salvato così si riapre con 42.6 ms invece di 82.2 (in Balanced), e
+l'host compensa da solo la nuova latenza.
 
 ## Consigli
 
@@ -130,10 +135,16 @@ dei motori attivi.
 
 - Nessun algoritmo traspone senza artefatti: oltre ±7 semitoni l'elaborazione diventa udibile su note lunghe e
   attacchi.
-- PSOLA lavora sopra 60 Hz; in Auto/Hybrid sotto 70 Hz lavora il phase vocoder.
+- PSOLA lavora sopra 60 Hz; in Hybrid sotto 70 Hz lavora il phase vocoder.
 - Low Latency ed Eco non separano i parziali vicini di un accordo; due parziali a meno di 5–6 Hz l'uno dall'altro restano
   uniti in ogni qualità.
-- Voce molto roca (fry): l'altezza che il tracciamento legge può essere un'ottava sopra quella delle corde vocali.
+- Voce molto roca (fry): l'altezza che il tracciamento legge può essere un'ottava sopra quella delle corde vocali. Il phase
+  vocoder ricostruisce la voce nell'ottava in cui i periodi alternano, qualunque ottava legga il tracciamento; sul fry di
+  VocalSet però una parte dei frame esce ancora letta all'ottava sbagliata (a +12 semitoni il 4.4 % dei frame vocalizzati,
+  con la 0.3.0 il 2.6 %).
+- Un'ottava sopra PSOLA (o Hybrid) tiene ancora un po' meglio l'inviluppo del canto registrato (1.5 contro 2.3 dB), e tra le
+  armoniche resta meno respiro (−8.5 contro −6.0 dB rispetto all'ingresso).
+- Lip trill: più frame con il pitch giusto della 0.3.0, ma anche più frame sbagliati (a +5 semitoni 2.4 contro 0.6 %).
 - Le etichette di genere o età nei nomi dei timbri descrivono un carattere, non una conversione affidabile.
 - Le misure pubblicate usano segnali sintetici (`docs/VALIDATION.md`) e registrazioni di canto VocalSet
   (`docs/VALIDATION_VOCALSET.md`); non ci sono ancora test d'ascolto.

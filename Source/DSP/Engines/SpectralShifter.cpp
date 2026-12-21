@@ -40,6 +40,8 @@ namespace
     constexpr double kBetween = 0.04;          // -14 dB: strongest partial allowed between the lowest harmonics
     constexpr double kBetweenSeconds = 0.03, kBetweenBlock = 0.05;
     constexpr int kBetweenTop = 2;             // searched up to this harmonic
+    constexpr double kWeakerOdd = -6.0;        // dB: odd harmonics this much below the even ones may be breath, not a voice's
+    constexpr double kSameAgain = 0.005;       // share of the energy: repeats after half the grid's period, not alternating
     constexpr double kChordSeconds = 0.15;     // partials that fit no single note for this long are a chord
 
     // Octaves of a voice whose harmonics are rebuilt (dB): below the first level the odd harmonics are not there and
@@ -52,6 +54,7 @@ namespace
     constexpr double kAlternation = 0.003, kAlternationAlone = 0.015; // shares of the energy that alternates (see alternationAt)
     // Noise between the harmonics of a rebuilt voice.
     constexpr double kOwnModulation = 0.25; // of the spacing: closer to its harmonic the residual is that harmonic's modulation
+    constexpr double kTrillModulation = 0.5; // the same in a lip trill, whose sidebands lie up to half-way to the neighbours
     constexpr double kNoiseCeiling = 2.0;   // farther away it is noise, at most this many times the floor (power)
     constexpr double kStillSweep = 0.1;     // of the spacing: vibrato sweeping farther hides the floor
     constexpr double kFillLevel = 0.7;      // gaps left by upward shifts: share of the breath (amplitude) read back there
@@ -949,7 +952,7 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         voice.oddFrames = voice.betweenFrames = 0;
         voice.oddLevel.fill (0.0);
         voice.oddPhase.fill (0.0);
-        voice.weakOdd = voice.strongMiddle = 0;
+        voice.weakOdd = voice.strongMiddle = voice.sameAgain = 0;
         voice.lowered = false;
     }
     const double predictedHz = voice.hz * (1.0 + voice.slope * hop);
@@ -997,6 +1000,12 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
                                                            : share > kAlternationAlone;
         }
         voice.strongMiddle = middle ? voice.strongMiddle + 1 : 0;
+        // Back up when the periods do not alternate: the signal repeats after half the grid's period better than after
+        // the whole one, and the odd harmonics of the grid lie lower. Whoever lowered the grid, the engine or the tracker
+        // reading the double period of a fry: its odd harmonics are then the breath between the true ones, never 30 dB
+        // below them, and rebuilt as harmonics they would sound an octave too low.
+        voice.sameAgain = odd.mean < kWeakerOdd && reference < 1.5 * trackerHz && alternationAt (lastCentre, 0.5 * fs / reference, channels) < -kSameAgain
+                              ? voice.sameAgain + 1 : 0;
     }
 
     // One voice or a chord on a common fundamental? A voice has no missing harmonics below its strongest
@@ -1215,7 +1224,7 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
             k.level = std::abs (refAmplitude[(std::size_t) h - 1]);
             k.age = 64;
         }
-        if (voice.weakOdd * hop > 0.02 * fs)
+        if (voice.weakOdd * hop > 0.02 * fs || voice.sameAgain * hop > 0.02 * fs)
             changeOctave (2.0);
         else if (voice.strongMiddle * hop > 0.02 * fs)
             changeOctave (0.5);
@@ -1299,7 +1308,11 @@ double SpectralShifter::tractLevel (double u, int count) const noexcept
     // Cubic (Catmull-Rom) through the harmonics in the log domain: exact at every harmonic, and a formant between
     // two of them bulges the curve.
     const auto y = [&] (int h) { return harmonicLog[(std::size_t) (h - 1)]; };
-    if (u <= 1.0 || count < 2)
+    // Below the first harmonic a voice falls with frequency (the radiation from the lips, +6 dB per octave): an octave
+    // down the new fundamental gets 6 dB less than the old one had, not as much.
+    if (u < 1.0)
+        return y (1) + std::log (std::max (u, 0.05));
+    if (count < 2)
         return y (1);
     if (u >= count)
         return y (count);
@@ -1589,7 +1602,7 @@ void SpectralShifter::changeOctave (double factor) noexcept
     voice.alternates = false;
     voice.lowered = factor < 1.0;
     voice.count = 0; // no phase advance to measure in the next frame
-    voice.weakOdd = voice.strongMiddle = voice.betweenFrames = 0;
+    voice.weakOdd = voice.strongMiddle = voice.sameAgain = voice.betweenFrames = 0;
     voice.deviation.fill (0.0);
     voice.deviationWeight = voice.inharmonicity = 0.0;
     voice.meanCents = voice.spreadCents2 = 0.0;
@@ -1679,12 +1692,12 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
             const int shift = (int) std::lround (target - h * w0);
             for (int k = lo; k <= hi; ++k)
             {
-                // Up to a quarter of the spacing from harmonic h: its own modulation. Farther away: noise only. Beyond
-                // half-way (upward shifts leave gaps) the middle of the gap is read back and forth, which keeps away
-                // from the neighbour, whose modulation would sound at the old pitch.
+                // Up to a quarter of the spacing from harmonic h (half of it in a lip trill): its own modulation. Farther
+                // away: noise only. Beyond half-way (upward shifts leave gaps) the middle of the gap is read back and forth,
+                // which keeps away from the neighbour, whose modulation would sound at the old pitch.
                 double d = k - shift - h * w0;
                 const double side = d < 0.0 ? -1.0 : 1.0;
-                bool noise = std::abs (d) > kOwnModulation * w0, fill = false;
+                bool noise = std::abs (d) > (trillWaves >= kTrillWaves ? kTrillModulation : kOwnModulation) * w0, fill = false;
                 int from = k - shift;
                 if (std::abs (d) > 0.5 * w0)
                 {

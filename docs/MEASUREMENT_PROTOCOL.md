@@ -85,7 +85,28 @@ nota su segnali sintetici e lascia la qualità percepita ai test d'ascolto, che 
 al giudizio finale. Misure: errori oltre 600 cents, oltre il 20 %, entro 50 cents, vocalizzato riconosciuto, falsi
 allarmi, calibrazione. Tolleranze fissate prima: ottave +0.05 punti, riconoscimento −0.3, falsi allarmi +0.5.
 
-## 7. Test d'ascolto (non ancora svolti)
+## 7. Voce: inviluppo, fase, respiro, voci roche (dalla 0.4.0)
+
+`Analysis/Python/voice_eval.py`, con criteri e tolleranze fissati e misurati sulla 0.3.0 prima di cambiare il motore
+(`Analysis/Reports/baseline_v0.3.0/voice.json`). Ogni segnale è letto lungo la propria traccia di pitch (NCCF, indipendente
+dal plugin): le finestre seguono i periodi, così il vibrato non sfuma lo spettro.
+
+- **Voci sintetiche** (sorgente e filtro, 100–600 Hz, vocali che cambiano, vibrato, glissando, respiro), con l'ideale
+  noto: la stessa voce sintetizzata alla nuova altezza. Livello di ogni armonica contro il tratto vero, frame per frame
+  (`env_dynamic`) e mediato nel tempo (`env_static`); ciò che sta a metà tra le armoniche contro l'ideale (`noise`); fase
+  delle armoniche contro l'ideale dopo il miglior spostamento nel tempo (`phase`).
+- **Voci roche sintetiche:** ogni secondo impulso più debole e spostato; `octave` è l'errore del livello della seconda
+  serie (le armoniche dispari dell'ottava bassa) rispetto alla prima, uscita contro ideale.
+- **Canto registrato** (VocalSet, 200 file, primi 5 s): l'inviluppo di riferimento è la linea per le armoniche
+  d'ingresso, letta alla frequenza d'uscita; respiro contro l'ingresso alla stessa frequenza.
+- **Parlato roco** (PTDB-TUG, parlanti di sviluppo): frame in cui almeno cinque armoniche dispari dell'ottava bassa
+  stanno tutte sotto le pari (t di Student oltre 4); `octave` come sopra, uscita contro ingresso. Pavimento della
+  misura: 2.0 dB tra due istanti a 10 ms, 3.7 a 20 ms.
+- **Tolleranze:** inviluppo 0.3 dB, respiro 1 dB, fase 3°, ottava 0.7 dB; per tecnica di canto il doppio.
+
+`--compare vecchio.json nuovo.json` confronta le mediane per configurazione, shift e tecnica.
+
+## 8. Test d'ascolto (non ancora svolti)
 
 Proposta per le prossime versioni, dalle note di ricerca:
 

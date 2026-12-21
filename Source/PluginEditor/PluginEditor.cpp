@@ -68,10 +68,11 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
                "separates close partials better (chords, strings); a single voice gains little from it. Ultra doubles the "
                "overlap. The latency is reported to the host. Presets never change this setting.", false),
       engine (p.getValueTreeState(), id::algorithm, "Engine",
-              "Auto: the mode's preferred engine. Phase Vocoder: any material, polyphonic included. PSOLA: "
-              "monophonic voice, consonants pass untouched. Granular: 12.5 ms and little CPU, formants follow the pitch, "
-              "rougher on large shifts. Hybrid: PSOLA on confident monophonic voice, phase vocoder elsewhere, blended "
-              "continuously.", false),
+              "Auto: the mode's preferred engine, the phase vocoder in every mode but Creative. Phase Vocoder: any "
+              "material, polyphonic included; with the formants held it rebuilds the harmonics of a voice from its "
+              "envelope. PSOLA: monophonic voice, consonants pass untouched. Granular: 12.5 ms and little CPU, formants "
+              "follow the pitch, rougher on large shifts. Hybrid: PSOLA on confident monophonic voice, phase vocoder "
+              "elsewhere, blended continuously (Auto's choice for Vocal and Monophonic until 0.3.0).", false),
       transient (p.getValueTreeState(), id::transient, "Transients", c::transient,
                  "Sensitivity of the attack detection. Frames never mix the sound before and after an attack; in modes that "
                  "keep a share of the untransposed attack (Transient Preserve) this also sets how much of its first "

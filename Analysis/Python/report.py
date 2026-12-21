@@ -14,6 +14,7 @@ SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "Analysis" / "Reports" 
 OUT = ROOT / "docs" / "VALIDATION.md"
 
 PSOLA_MIN_F0 = 60.0
+PREVIOUS, CURRENT = "0.3.0", "0.4.0"   # the frozen baseline the sections 5 and 6 compare with, and this release
 
 
 def fmt(v: float, d: int = 2) -> str:
@@ -25,7 +26,7 @@ def fmt(v: float, d: int = 2) -> str:
 
 def material_section() -> list[str]:
     """Chords, instruments, attacks, phase relations, Low Latency and loudness against the previous release."""
-    new, old = SRC.parent / "material.json", ROOT / "Analysis" / "Reports" / "baseline_v0.2.0" / "material.json"
+    new, old = SRC.parent / "material.json", ROOT / "Analysis" / "Reports" / f"baseline_v{PREVIOUS}" / "material.json"
     if not new.exists():
         return []
     N, O = (json.loads(p.read_text())["rows"] for p in (new, old))
@@ -43,7 +44,7 @@ def material_section() -> list[str]:
     def row(label, suite, config, key, d=1, unit="", **k):
         return f"| {label} | {cell(val(O, suite, config, key, **k), d, unit)} | {cell(val(N, suite, config, key, **k), d, unit)} |"
 
-    head = ["| Misura | 0.2.0 | 0.3.0 |", "|---|---|---|"]
+    head = [f"| Misura | {PREVIOUS} | {CURRENT} |", "|---|---|---|"]
     B, H, V = "Polyphonic / Balanced", "Polyphonic / High", "Vocal / Balanced (default)"
     L = ["## 5. Accordi, strumenti, attacchi, fase, volume", "",
          "`Analysis/Python/material_eval.py`: stessi segnali, criteri e tolleranze per le due versioni, fissati prima di "
@@ -66,10 +67,59 @@ def material_section() -> list[str]:
     L += ["", "**Low Latency con motore Auto** (vocale /a/ a 110, 150 e 220 Hz).", ""] + head
     L += [row("Latenza", "lowlatency", c, "latency", 0, " campioni"), row("Errore dei formanti", "lowlatency", c, "formant_error", 1, " dB"),
           row("Errore di forma", "lowlatency", c, "shape_error", 1, "°")]
-    L += ["", "**Volume** su canto registrato: differenza di loudness integrata (ITU-R BS.1770) tra uscita e ingresso. Nella 0.3.0 "
-          "con AUTO LEVEL acceso, come nelle istanze nuove.", ""] + head
+    L += ["", "**Volume** su canto registrato: differenza di loudness integrata (ITU-R BS.1770) tra uscita e ingresso, con AUTO "
+          "LEVEL acceso, come nelle istanze nuove.", ""] + head
     for n, c in (("Auto (predefinita)", "Vocal / Balanced / Auto"), ("Phase vocoder, High Quality", "Transparent / High / PV")):
         L += [row(f"{n}, {s:+d} st", "level", c, "loudness_change", 1, " LU", shifts=(s,)) for s in (-12, -5, 5, 12)]
+    return L + [""]
+
+
+def voice_section() -> list[str]:
+    """Envelope, phase, breath and creaky voices (Analysis/Python/voice_eval.py) against the previous release."""
+    new, old = SRC.parent / "voice.json", ROOT / "Analysis" / "Reports" / f"baseline_v{PREVIOUS}" / "voice.json"
+    if not new.exists() or not old.exists():
+        return []
+    N, O = (json.loads(p.read_text())["rows"] for p in (new, old))
+
+    def med(rows, suite, config, shift, key):
+        v = sorted(x[key] for x in rows if x["suite"] == suite and x["config"] == config and x["shift"] == shift and key in x and x[key] == x[key])
+        if not v:
+            return float("nan")
+        n = len(v)
+        return v[n // 2] if n % 2 else 0.5 * (v[n // 2 - 1] + v[n // 2])
+
+    def table(suite, keys, configs):
+        L = ["| Configurazione | Shift | " + " | ".join(f"{k} {PREVIOUS} → {CURRENT}" for k, _ in keys) + " |", "|---|---|" + "---|" * len(keys)]
+        for name, c in configs:
+            for st in (-12, -5, 5, 12):
+                cells = []
+                for k, d in keys:
+                    a, b = med(O, suite, c, st, k), med(N, suite, c, st, k)
+                    cells.append("–" if a != a or b != b else f"{a:.{d}f} → {b:.{d}f}")
+                L.append(f"| {name} | {st:+d} st | " + " | ".join(cells) + " |")
+        return L
+
+    A, P, H = "Vocal / Balanced / Auto", "Vocal / Balanced / PSOLA", "Transparent / High / PV"
+    cfg = [("Auto (predefinita)", A), ("Phase vocoder, High Quality", H), ("PSOLA", P)]
+    L = ["## 6. Voce: inviluppo, fase, respiro, voci roche", "",
+         "`Analysis/Python/voice_eval.py`, criteri e tolleranze fissati sulla " + PREVIOUS + ". Ogni segnale è letto lungo la "
+         "propria traccia di pitch (NCCF, indipendente dal plugin), così il vibrato non sfuma lo spettro. Mediane.", "",
+         "- **env_dynamic / env_static:** livello di ogni armonica d'uscita contro l'inviluppo di riferimento (dB): frame per frame "
+         "e mediato nel tempo. Riferimento: il tratto vero (sintetiche) o la linea per le armoniche d'ingresso (registrazioni).",
+         "- **noise:** ciò che sta a metà tra le armoniche contro il riferimento alla stessa frequenza (dB, 0 = respiro "
+         "conservato).",
+         "- **phase:** fase delle armoniche contro la voce ideale, dopo il miglior spostamento nel tempo (gradi).",
+         "- **octave:** livello della seconda serie (periodi alternati) contro la prima, uscita contro ingresso o ideale (dB).", "",
+         "**Voci sintetiche** (7 voci 100–600 Hz, vocali che cambiano, vibrato, glissando, respiro): l'ideale è la stessa voce "
+         "alla nuova altezza.", ""]
+    L += table("synthetic", (("env_dynamic", 2), ("noise", 1), ("phase", 1)), cfg)
+    L += ["", "**Voci roche sintetiche** (ogni secondo impulso più debole e spostato, da una traccia a mezza ottava sotto).", ""]
+    L += table("creaky", (("octave", 1), ("env_dynamic", 2)), cfg)
+    L += ["", "**Canto registrato** (VocalSet, 200 file).", ""]
+    L += table("recorded", (("env_dynamic", 2), ("env_static", 2), ("noise", 1)), cfg)
+    L += ["", "**Parlato roco** (PTDB-TUG, parlanti di sviluppo; frame in cui tutte le armoniche dispari dell'ottava bassa stanno "
+          "sotto le pari). Pavimento della misura: 2.0 dB tra due istanti a 10 ms, 3.7 a 20 ms.", ""]
+    L += table("speech", (("octave", 2),), cfg)
     return L + [""]
 
 
@@ -81,7 +131,7 @@ def tracker_section() -> list[str]:
     L = ["## 7. Tracciamento del pitch sul parlato", "",
          "PTDB-TUG (Pirker, Wohlmayr, Petrik, Pernkopf, Interspeech 2011; ODbL 1.0, non incluso): 4718 frasi di 20 parlanti con "
          "la f0 di un laringografo. Il tracker è stato messo a punto su F01–F05 e M01–M05; gli altri dieci parlanti servono solo "
-         "al giudizio. Ottave: frame vocalizzati in entrambi con errore oltre 600 cents.", "",
+         "al giudizio. Ottave: frame vocalizzati in entrambi con errore oltre 600 cents. Il tracker non cambia nella 0.4.0.", "",
          "| Gruppo | Ottave 0.2.0 → 0.3.0 | di cui verso il basso | verso l'alto | Riconosciuto | Falsi allarmi |", "|---|---|---|---|---|---|"]
     names = {"development": "Sviluppo", "development, women": "– donne", "development, men": "– uomini",
              "held out": "Mai usati", "held out, women": "– donne", "held out, men": "– uomini"}
@@ -159,7 +209,8 @@ def main() -> None:
              "non risolveva le armoniche di 55 Hz: errori fino a 6.3 cents e tre casi senza periodicità."),
           f"- **PSOLA.** Lavora sopra {PSOLA_MIN_F0:g} Hz: più in basso il periodo supera quello massimo dei grani, i "
           "frame vengono trattati come non vocalizzati e passano senza trasposizione (righe \"fuori gamma\"). In "
-          "Auto e Hybrid il peso PSOLA è zero sotto 70 Hz, quindi lì lavora il phase vocoder.",
+          "Hybrid il peso PSOLA è zero sotto 70 Hz, quindi lì lavora il phase vocoder; dalla 0.4.0 Auto usa il phase vocoder "
+          "in ogni modalità tranne Creative.",
           "- **Granulare.** Dopo la correzione della fase delle testine (docs/DEVELOPMENT_LOG.md) la periodicità è "
           "corretta. A trasposizioni grandi e fondamentali alte il periodo d'uscita è di pochi campioni e l'errore "
           "cresce.", ""]
@@ -221,10 +272,11 @@ def main() -> None:
         L.append("")
 
     L += material_section()
+    L += voice_section()
     L += tracker_section()
     L += ["## 8. Limiti di questa validazione", "",
-          "- Le sezioni 1–3 usano segnali sintetici; quelle su registrazioni (fase e volume in 5, tracciamento in 7) dataset "
-          "non inclusi nel repository. Nessun test d'ascolto è stato svolto.",
+          "- Le sezioni 1–3 usano segnali sintetici; quelle su registrazioni (fase e volume in 5, voce in 6, tracciamento in 7) "
+          "dataset non inclusi nel repository. Nessun test d'ascolto è stato svolto.",
           "- Le misure non sostituiscono un giudizio percettivo: un errore basso di pitch o di inviluppo non esclude "
           "artefatti udibili (phasiness, attacchi ammorbiditi).",
           "- Il costo CPU è misurato su una sola macchina.", ""]

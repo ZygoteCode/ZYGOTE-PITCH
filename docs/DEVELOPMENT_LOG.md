@@ -658,3 +658,124 @@ un confronto appaiato su 100 file dà frame giusti dal 75.5 al 76.1 % e frame ri
 regge anche con altri programmi aperti. In quota di un core a 48 kHz: vocoder in Balanced 10.2 → 5.3 %, High Quality
 10.3 → 7.4, Ultra 17.7 → 8.3, Offline Master 18.6 → 14.6; ibrido in Balanced 10.9 → 6.1. Low Latency costa 7.3 % invece del 3.2
 del granulare che sostituisce. PSOLA e granulare: 3.1 e 2.9 % (prima 3.3 e 3.1).
+
+## 2026-12-21 — Release 0.4.0: formanti del vocoder sulla voce vera, Auto a 42.6 ms, voci roche
+
+Due richieste. **Formanti del phase vocoder sulle voci vere:** se arrivano al livello di PSOLA, Auto può usare il vocoder e la
+latenza predefinita scende da 82.2 a 42.6 ms. **Voci roche e vocal fry:** lì restavano quasi tutti gli errori d'ottava.
+Prima di toccare il motore è stata fissata una misura nuova, `Analysis/Python/voice_eval.py`, con criteri e tolleranze
+misurati sulla 0.3.0 (`Analysis/Reports/baseline_v0.3.0/voice.json`); i comparatori esistenti (`compare_runs.py`,
+`material_eval.py`) e le loro tolleranze non sono cambiati.
+
+### 1. Perché il vocoder sbagliava i formanti
+
+Nel modo armonico l'armonica m dell'uscita veniva dall'armonica m dell'ingresso, corretta con il guadagno
+`G = E_t − E(f/r)`. Un'ottava sotto, 3 kHz venivano dai 6 kHz dell'ingresso, 40–60 dB più deboli: la correzione arrivava al
+suo limite e sulle voci sintetiche (tratto noto) l'errore dei livelli era 29.8 dB, la fase 44°. Sul canto registrato
+7.3 / 6.5 / 5.3 / 5.9 dB a −12 / −5 / +5 / +12 contro 4.2 / 3.8 / 3.0 / 1.7 di PSOLA (prima misura, un file ogni sette).
+
+### 2. Ricostruzione dall'inviluppo
+
+L'armonica m nasce da ciò che l'ingresso ha **alla stessa frequenza** (`docs/MATHEMATICS.md`, 3.1.5).
+
+- **Interpolazione.** Studio sulle armoniche di un tratto esatto: cubica nel dominio logaritmico più fase minima 0.7–0.8 dB e
+  4–6° sulle voci gravi, 2.2–3 dB su quelle acute; PSOLA in teoria 1.2–1.6 dB e 10–12°; il metodo di fase della 0.3.0 28–45°.
+- **Fase e impulsi.** Con `u λ` gli errori della f0 si elidono e gli impulsi d'uscita restano dove sono quelli d'ingresso.
+  **Ipotesi scartata:** trattare λ come un ritardo nel tempo. L'errore fine di pitch saliva da 4.7 a 7.0 cents a +12 e da 3.1 a
+  8.0 a −12.
+- **Rumore e lacune.** Il primo riempimento delle lacune era coerente e a +12 rifaceva le vecchie armoniche dispari: ora ha fase
+  nuova a ogni frame e il guadagno esatto di frame non coerenti (circa 2 con sovrapposizione 4, al posto di un √2 stimato). Il
+  fondo si misura nel terzo centrale delle lacune; dove il vibrato spazza un'armonica, più in basso.
+- **Riempimento sulle ottave esatte al 45 %.** Pieno, a +12 il respiro torna al livello giusto (spettro a lungo termine contro
+  l'ideale delle voci sintetiche 4.69 → 2.25 dB), ma su 50 file di VocalSet i frame rimasti alla nota d'ingresso salgono dal 6.0
+  al 6.7 % (0.3.0: 5.2) e quelli giusti scendono dal 93.4 al 91.1 %. Resta al 45 %.
+- **Sotto la prima armonica** l'inviluppo scende di 6 dB per ottava (radiazione dalle labbra): spettro a lungo termine a −12 st
+  3.87 → 3.57 dB.
+- **Ipotesi scartate, senza guadagno:** densità di potenza costante (armoniche ×√r: a −12 st 3.87 → 4.02 dB); spostamento
+  frazionario delle modulazioni (sinc a 8 punti); aggiornamento di λ pesato dalla coerenza; sovrapposizione 8 sui trilli; minimi
+  quadrati con chirp (residuo nelle lacune −36.9 → −37.2 dB).
+
+### 3. Voci roche: l'ottava
+
+- La griglia sale quando mancano le armoniche dispari e scende quando a metà strada ci sono parziali e il segnale si ripete
+  meglio dopo due periodi. Prime versioni: discesa a cascata (181 → 90 → 45 → 22 Hz), da cui i limiti (un'ottava dal tracker,
+  risoluzione sufficiente, confronto con la vicina più forte); λ che saltava di π con l'alternanza, da cui i passi di due.
+- Falsa alternanza su voci normali: t di Student su almeno cinque dispari, uniformità, stato "abbassata". Il testimone nel
+  tempo prima stava nel tracker (tolto, tracker invariato), poi nel motore (`alternationAt`).
+- **Regressione trovata dal confronto sugli accordi:** una triade maggiore nella modalità predefinita passava da −41…−52 a
+  −23…−25 dB, presa per una voce roca sul periodo comune. Ora un accordo ha alcune dispari piene e altre assenti e resta al
+  modo generico: accordi identici alla 0.3.0.
+
+### 4. Fry reali: due difetti trovati dopo il primo giro
+
+Il primo binario completo dava su VocalSet più frame giusti sul fry ma anche più frame all'ottava sbagliata (a +12 st 2.61 →
+4.82 % dei frame vocalizzati d'ingresso).
+
+- **Griglia rimasta un'ottava sotto.** Su un file il tracker leggeva il doppio periodo del fry; quando l'alternanza finiva
+  risaliva, ma la griglia no: il confronto con il tracker ignora le ottave e la regola di salita vuole le dispari 30 dB sotto,
+  mentre il respiro le tiene a −15…−27. Ricostruito come armoniche, il respiro diventava una sottoarmonica. Regola nuova:
+  risalire quando per 20 ms il segnale si ripete dopo mezzo periodo della griglia meglio che dopo uno intero (quota alternante
+  sotto −0.005) e le dispari stanno almeno 6 dB sotto. Frame all'ottava sbagliata sul fry: 1.99 / 2.12 / 3.14 / 4.82 →
+  1.87 / 1.82 / 2.35 / 4.40 %.
+  - **Soglia scartata:** +0.0015 (una voce sintetica perfettamente periodica dà +0.002). Sui fry veri peggio in discesa (1.98 e
+    1.93 %).
+  - Il test unitario nuovo copre la via della griglia abbassata dal motore; quella del tracker non si riproduce con segnali
+    sintetici e la prova resta la misura su VocalSet.
+- **Respiro forte tra le armoniche.** La regola della 0.3.0 (parziali tra le armoniche sopra −14 dB) manda la voce al modo
+  generico, dove i picchi del rumore diventano parziali stabili a metà tra le nuove armoniche: a +12 st un file passa da 0 a 23
+  frame letti un'ottava sotto. **Ipotesi scartata:** far uscire dal modo armonico solo un parziale fermo (un'altra nota). Il file
+  scende a 6, ma in discesa il totale peggiora (2.07 / 1.96 contro 1.87 / 1.82 %): altrove il modo generico conservava
+  sottoarmoniche irregolari vere. La regola resta quella della 0.3.0.
+- **Che cosa resta.** Margine della lettura d'ingresso (`r(T)/r(2T)` contro la soglia dell'NCCF): sul 7 % di tutti i frame è al
+  limite, sui frame all'ottava sbagliata il 30–45 % (0.3.0: 33–38 %). A +12 st i nuovi errori cadono per lo più dove la lettura
+  d'ingresso è chiara: un eccesso reale, sparso su molti file e con cause diverse, documentato tra i limiti.
+
+### 5. Trilli labiali
+
+Nella 0.3.0 il vocoder lasciava il modo armonico durante i trilli. Nel modo generico però l'inviluppo dei trilli misura
+6.5 / 5.9 / 5.6 / 6.5 dB contro 5.2 / 4.3 / 4.3 / 4.5 nel modo armonico (PSOLA 4.8 / 4.4 / 3.9 / 3.6): restano armonici.
+Le bande laterali della modulazione oltre un quarto di spaziatura erano trattate come rumore e tagliate; durante un trillo
+ora appartengono all'armonica fino a metà spaziatura. Correlazione della modulazione a 15–45 Hz 0.78 → 0.83 (PSOLA 0.84),
+frame sbagliati 12.96 / 1.11 / 4.30 / 4.88 → 12.89 / 0.88 / 2.45 / 4.44 %, inviluppo invariato o migliore.
+
+### 6. Click, spettro a lungo termine, volume: che cosa misurano
+
+- **Click un'ottava sotto** (default 10 → 210, vocoder High 5 → 446): su sette voci sintetiche la trasposizione ideale conta 6
+  eventi, spostata di 0.4 / 0.8 / 1.2 ms 52 / 242 / 264, il motore 317, PSOLA 0. Il rilevatore conta impulsi glottici nitidi che
+  non cadono nello stesso millisecondo di quelli d'ingresso.
+- **Spettro a terzi d'ottava contro l'ingresso.** Sulle voci sintetiche la trasposizione ideale dista 6–11 dB dal proprio
+  ingresso. Contro l'ideale (bande entro 60 dB): vocoder 0.83 / 1.32 / 2.17 / 4.69 dB, PSOLA 1.29 / 1.18 / 1.62 / 3.91, vocoder
+  0.3.0 25.7 / 9.0 / 3.3 / 8.2. In salita pesa il respiro tra le armoniche (punto 2).
+- **Pavimento a −90 dB.** Per tenere stabile la cubica nessuna armonica scende oltre 90 dB sotto la più forte: su vocali sintetiche
+  con inviluppi a −150 dB nascono armoniche a −94 dBFS dove l'ideale non ha nulla. Inudibile e assente nelle voci vere: non
+  cambiato.
+- **Volume senza AUTO LEVEL.** Default −2.4 / −0.8 / −2.7 / −3.3 → +2.2 / −0.1 / −2.7 / −3.5 LU: un'ottava sotto le armoniche
+  sono il doppio, ciascuna al livello dell'inviluppo. Con AUTO LEVEL lo scarto medio resta 0.06–0.32 LU; 3 render su 192
+  superano 0.5 LU (al massimo 0.91).
+- **Sovrapposizione.** Con otto frame invece di quattro (come in Transparent) l'inviluppo a +12 st sul canto registrato scende da
+  2.53 a 1.93 dB (50 file), ma il respiro cala di 1.5 dB e la CPU in Balanced sale da 6.0 a 7.6 %: non adottato.
+
+### 7. CPU
+
+Le due versioni a turni, il valore più basso di sei, 48 kHz, quota di un core: PSOLA e granulare non cambiano (3.1 e 2.8 %),
+quindi la misura regge. Vocoder in Balanced 5.2 → 5.9 %, High Quality 7.4 → 8.0, Ultra 8.4 → 9.7, Offline Master 15.1 → 16.5,
+Low Latency 7.0 → 9.2; ibrido in Balanced 6.0 → 6.7. Il predefinito passa dall'ibrido (6.0 %) al vocoder (5.9 %).
+
+### 8. Risultati finali
+
+Criteri e tolleranze fissati prima, mai cambiati. Tutto misurato sul binario pubblicato.
+
+**Voce** (`voice_eval.py`, 820 confronti): 539 migliorano, 255 restano nella tolleranza, 26 ne escono. Sono il respiro tra le
+armoniche in salita (−0.4 → −3.1 dB a +5 st sulle voci sintetiche, −6.1 → −8.5 a +12 sul canto), l'inviluppo del canto a +12 st
+(1.64 → 2.30 dB; PSOLA 1.52) e, in Low Latency, il rumore a −12 st sulle voci sintetiche (0.4 → 3.6 dB) e l'ottava roca a −5 st
+(1.3 → 2.2 dB); il parlato roco a +12 st (5.1 → 6.0 dB, PSOLA 4.5).
+
+**Voce registrata** (`compare_runs.py`, 200 file, 3200 render): 128 misure migliorano, 46 escono dalla tolleranza. Di queste 34
+sono lo spettro a lungo termine e i click (punto 6); le altre sono gli errori grossolani a +12 st (0.97 → 1.45 % dei frame
+validi, frame giusti 91.7 → 96.3 % dell'ingresso), sul fry a +12 e sui trilli (punti 4 e 5), il vocoder High a −12 st
+(1.13 → 1.56 %) e l'errore fine del parlato a +5 st con il vocoder High (4.6 → 5.8 cents).
+
+**Materiali non vocali, fase, volume** (`material_eval.py`, 783 confronti): 13 migliorano, 767 restano, 3 escono: il volume con
+AUTO LEVEL di tre file (punto 6). Accordi, strumenti, attacchi e relazioni di fase hanno gli stessi valori della 0.3.0.
+
+**Segnali sintetici** (`validate.py`): solo miglioramenti; preservazione dei formanti sulla vocale /a/ 0.0–1.9 dB fino a ±12 st.

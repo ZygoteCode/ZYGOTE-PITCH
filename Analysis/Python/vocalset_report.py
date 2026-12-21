@@ -52,7 +52,8 @@ def main() -> None:
          f"**Selezione.** {len(singers)} cantanti (9 voci femminili, 11 maschili) × {len(techniques)} tecniche, un file "
          f"per cantante e tecnica (vocale /a/ quando disponibile), primi 6 s: {files} file, 44,1 kHz.",
          "Tecniche: " + ", ".join(techniques) + ".", "",
-         "**Configurazioni.** Vocal / Balanced / Auto (default del plugin), Transparent / High / Phase Vocoder, "
+         "**Configurazioni.** Vocal / Balanced / Auto (default del plugin: dalla 0.4.0 il phase vocoder, fino alla 0.3.0 "
+         "l'ibrido con PSOLA), Transparent / High / Phase Vocoder, "
          "Vocal / Balanced / PSOLA, Creative / Balanced / Granular. Trasposizioni ±5 semitoni per tutte, ±12 per il "
          "default e per il phase vocoder; preservazione dei formanti al 100 % (il granulare non preserva i formanti).", "",
          "## Metodo", "",
@@ -154,12 +155,20 @@ def main() -> None:
           "banda anche se l'inviluppo è conservato. A ±12 semitoni alcune bande restano senza parziali d'uscita: lì "
           "un'uscita più pulita (meno energia tra le armoniche) aumenta la distanza.",
           f"- **Click.** Nel phase vocoder {sum(x['clicks'] for x in rows if x['config'] == ORDER[2])} in {len([x for x in rows if x['config'] == ORDER[2]]) * 6 / 60:.0f} minuti "
-          "di audio reso: impulsi naturali della voce (attacchi glottali, l'ultimo impulso di una nota) che l'uscita non "
-          "spalma più e che cadono qualche millisecondo più in là. Negli altri motori sono attacchi dopo il silenzio e "
-          "impulsi irregolari di lip trill e vocal fry.",
+          "di audio reso, quasi tutti un'ottava sotto: dalla 0.4.0 il vocoder ricostruisce gli impulsi glottici nitidi, e il "
+          "rilevatore conta quelli che non cadono nello stesso millisecondo di quelli d'ingresso. Su sette voci sintetiche "
+          "un'ottava sotto la trasposizione ideale ne conta 6, la stessa spostata di 0,4 / 0,8 / 1,2 ms 52 / 242 / 264, il "
+          "motore 317 (`docs/DEVELOPMENT_LOG.md`, 0.4.0). Negli altri motori sono attacchi dopo il silenzio e impulsi "
+          "irregolari di lip trill e vocal fry.",
           "- **Livello.** AUTO LEVEL tiene la mediana entro pochi decimi di dB in tutti i motori.", "",
           "## Correzioni nate da queste prove", "",
           "Dettagli e misure prima/dopo in `docs/DEVELOPMENT_LOG.md`.", "",
+          "**0.4.0**", "",
+          "1. **Armoniche di una voce ricostruite dall'inviluppo** alla loro nuova frequenza (prima: l'armonica m dalla m, "
+          "corretta con un guadagno). Auto usa il phase vocoder anche in Vocal e Monophonic.",
+          "2. **Ottava delle voci roche.** La griglia scende dove i periodi alternano e risale quando smettono: su un fry di "
+          "VocalSet il tracker leggeva il doppio periodo e la griglia restava un'ottava sotto per tutta la nota.",
+          "3. **Lip trill.** Ogni armonica porta con sé tutta la propria modulazione, fino a metà spaziatura.", "",
           "**0.3.0**", "",
           "1. **Phase vocoder riscritto** (sinusoidi e residuo, lunghezza d'analisi libera, una voce o più note): vibrato, "
           "fry e trilli guidano le regole che distinguono una voce da un accordo.",

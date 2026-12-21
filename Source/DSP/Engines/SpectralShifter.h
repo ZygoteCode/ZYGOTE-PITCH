@@ -180,6 +180,7 @@ private:
         bool alternates = false, lowered = false; // the grid lies an octave below the tracker's pitch
         double evidence = 0.0;               // 0..1: the odd harmonics lie lower throughout, not here and there
         int weakOdd = 0, strongMiddle = 0;   // consecutive frames that ask for the higher / the lower octave
+        int sameAgain = 0;                   // lowered grid: consecutive frames whose periods do not alternate
         int order = 0, count = 0, mismatch = 0, doubt = 0;
         std::array<double, kMaxPartials> phase {}, level {};
         std::array<std::pair<long long, double>, kVoiceHistory> history {}; // (reference, f0) of the last frames

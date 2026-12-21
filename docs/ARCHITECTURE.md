@@ -26,7 +26,7 @@ Plugin, test d'integrazione e strumento di snapshot compilano lo stesso codice a
 |---|---|
 | SCE — Source Characterization | `PitchTracker` (candidati YIN, decisione d'ottava, modello di Markov), `SourceTracker` (livello, rumore di fondo, polifonia, onset, interrogazioni causali), piattezza spettrale in `FormantProcessor` |
 | PTE — Pitch Transformation | `SpectralShifter`, `PsolaShifter`, `GranularShifter`, miscela ibrida in `ZiptaProcessor` |
-| FPE — Formant Preservation | `SpectralEnvelope` (true envelope), correzione `G = E_t − E(f/r)` in `FormantProcessor` |
+| FPE — Formant Preservation | `SpectralEnvelope` (true envelope), correzione `G = E_t − E(f/r)` in `FormantProcessor`; dalla 0.4.0 il `FormantProcessor` passa anche la mappa uscita → sorgente e il tono, e `SpectralShifter` ricostruisce da essi le armoniche di una voce (`docs/MATHEMATICS.md`, 3.1.5) |
 | FTE — Formant Transformation | mappa di warping, spostamenti e guadagni F1–F4, intensità, tilt, brillantezza in `FormantProcessor`; stima `FormantEstimator`/`FormantTracker` |
 | IPE — Identity Preservation | protezione di consonanti e respiri, preservazione dei transienti, stereo Linked |
 | APE — Artifact Prediction | stima del rischio a sei fattori in `ZiptaProcessor::controlTick` |
@@ -41,7 +41,7 @@ Le formule sono in `docs/MATHEMATICS.md`.
 ```
 ingresso ─► SourceTracker (f0, confidenza, livelli, onset)  ──┐ interrogazioni causali
    │                                                         │
-   ├─► Phase vocoder (analisi ─► FormantProcessor ─► una voce o più note? ─► parziali e residuo ─► sintesi)
+   ├─► Phase vocoder (analisi ─► FormantProcessor ─► una voce o più note? ─► armoniche ricostruite o parziali, e residuo ─► sintesi)
    ├─► PSOLA (mark ─► grani, fattore di formante α)          │
    └─► Granulare (due testine)                               │
          │ allineamento alla latenza comune (linee di ritardo)

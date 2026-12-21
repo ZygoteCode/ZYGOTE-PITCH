@@ -166,12 +166,59 @@ di oltre un semitono per 30 ms, confrontati nell'istante che la stima del tracke
 - **Una voce o più note?** Si lascia il modo armonico quando i parziali si scostano in media (energia, 0.15 s) di oltre
   5 cents da `h f0` per 0.15 s con l'altezza ferma (la terza temperata di un accordo dista 14 cents); quando tra le prime
   armoniche c'è un parziale sopra −14 dB per 30 ms (sottoarmoniche del fry, un'altra nota); quando mancano armoniche sotto
-  quelle forti; durante i trilli labiali. Non vi si entra se i parziali stabili da 0.1 s non stanno su una serie armonica.
+  quelle forti; durante i trilli labiali, salvo quando le armoniche vengono ricostruite (3.1.5). Non vi si entra se i
+  parziali stabili da 0.1 s non stanno su una serie armonica.
 - **Trilli:** livello in dB (finestre di Hann di 21 ms, ogni 5.3 ms) filtrato a 15–40 Hz; sei semionde consecutive di 10–45 ms
   oltre 1.2 dB. Su VocalSet: 82 % dei lip trill, 0.2–0.6 % del canto normale, 3.5 % del parlato. La f0 oscilla con le
   labbra dentro il frame e il modo generico la segue meglio (errore di pitch 17 → 9.5 cents).
 
-#### 3.1.5 Attacchi
+#### 3.1.5 Ricostruzione delle armoniche di una voce (dalla 0.4.0)
+
+Con le formanti ferme (preservazione sopra zero, uno spostamento delle formanti, un inviluppo modellato) l'armonica `m`
+dell'uscita non viene più presa dall'armonica `m` dell'ingresso e corretta con un guadagno: viene costruita da ciò che
+l'ingresso ha **alla stessa frequenza**. Un'ottava sotto, 3 kHz venivano dai 6 kHz dell'ingresso, 40–60 dB più deboli in
+una voce: il guadagno arrivava al suo limite e l'errore sulle voci sintetiche era di 24–30 dB (3.1.8).
+
+- **Dove:** `u = M(r m f0) / f0`, con `M` la mappa uscita → sorgente del processore delle formanti (spostamento,
+  preservazione parziale, F1–F4). Il "tono" `T(f)` (intensità, guadagni F1–F4, tilt, brillantezza) si somma.
+- **Livello:** `L_h = ln |A_h|` dalle ampiezze dei minimi quadrati, cubica di Catmull-Rom in `h`: `E(u)`, esatta a ogni
+  armonica. Un'armonica in una valle conta al massimo 30 dB sotto le vicine e 90 dB sotto la più forte (la cubica non deve
+  rimbalzare). Sotto la prima armonica `E(u) = L_1 + ln u`: la voce scende di 6 dB per ottava (radiazione dalle labbra), e
+  un'ottava sotto la nuova fondamentale ha 6 dB meno della vecchia.
+- **Fase:** `φ_h = h Θ + h λ + ψ_min(h f0) + ε_h`. `Θ` è la fase della fondamentale avanzata con `f0`; `λ` il ritardo
+  (passo medio di fase da un'armonica alla successiva, seguito con continuità tra i frame); `ψ_min` la fase minima
+  dell'inviluppo (cepstrum piegato su 2^11 punti a 48 kHz); `ε_h` il resto, interpolato per la via più corta. In
+  uscita `Φ_m = m (Θ + D) + u λ + ψ_min(u f0) + ε(u)`, con `D` come in 3.1.4. Gli errori di `f0` spostano `Θ` e `λ`
+  in senso opposto e si elidono, e gli impulsi dell'uscita restano dove sono quelli dell'ingresso.
+- **Dintorni:** l'armonica `m` porta con sé la modulazione dell'armonica d'ingresso più vicina a `u` (il residuo entro
+  un quarto di spaziatura, metà durante un lip trill, le cui bande laterali arrivano a metà strada), spostata di un numero intero di bin e moltiplicata per `c_m = A_obiettivo / A_h`. La
+  modulazione di quell'armonica ha la pendenza giusta: una frequenza vicina a quella d'uscita.
+- **Rumore:** ogni bin d'uscita viene dal bin d'ingresso che gli corrisponde intorno alla stessa armonica; oltre un
+  quarto di spaziatura solo rumore, al massimo due volte il fondo. Il fondo è la potenza media del terzo centrale di
+  ogni lacuna, con un'apertura su tre lacune (un'armonica forte con vibrato invade le lacune ai suoi lati) e, dove il
+  vibrato spazza un'armonica per più di un decimo della spaziatura, la quota del livello delle armoniche misurata più
+  in basso. Salendo di pitch restano lacune: ricevono rumore riletto dal centro delle lacune d'ingresso, con fase nuova a
+  ogni frame (uguale per tutti i canali) e il guadagno che rende la potenza di frame non coerenti, al 70 % in ampiezza;
+  al 45 % quando la nuova altezza è un multiplo della vecchia, perché le lacune cadono allora sulle vecchie armoniche
+  dispari e il respiro lì farebbe risentire il vecchio pitch.
+- **Ottava:** la griglia sale di un'ottava quando le armoniche dispari mancano (media sotto −30 dB rispetto alle vicine,
+  meno del 15 % presenti); scende quando a metà strada ci sono parziali (sopra −24 dB rispetto alla vicina più forte,
+  in sette posti su dieci) e il segnale si ripete meglio dopo due periodi che dopo uno: metà della differenza tra le
+  due distanze normalizzate, `(d(T) − d(2T)) / 2`, è la quota d'energia che cambia segno da un periodo all'altro (sopra
+  0.3 %; dove l'analisi non separa le due serie, sopra 1.5 % da sola). Risale quando i periodi smettono di alternare: per
+  20 ms la quota calcolata su mezzo periodo della griglia resta sotto −0.5 % e le dispari stanno almeno 6 dB sotto le pari.
+  Vale anche quando la griglia è bassa perché il tracker ha letto il doppio periodo di un fry. Mai oltre un'ottava dal
+  tracker, e l'ottava scelta non conta più nel confronto con lui.
+- **Periodi alternati (voce roca):** le dispari stanno tutte sotto le pari di un tanto simile (t di Student oltre
+  2.5–4.5 su almeno cinque dispari, dispersione sotto 8 dB; sempre, se la griglia è scesa da sé). Livello e fase
+  dell'alternanza, per armonica (media su sette dispari), escono dall'interpolazione e tornano in uscita per indice:
+  l'alternanza appartiene alla sorgente e si sposta con l'altezza. Un accordo su un periodo comune (do-mi-sol, 4:5:6) ha
+  alcune dispari piene e le altre assenti: non passa, e resta al modo generico.
+
+Così il risultato non dipende più dall'ottava in cui il tracker legge l'altezza: una voce roca resta roca, con lo
+stesso rapporto tra le due serie.
+
+#### 3.1.6 Attacchi
 
 Attacco: energia del segnale preenfatizzato in blocchi di 1.3 ms oltre `10^{0.1(9 − 6s)}` volte il massimo dei 24 blocchi
 precedenti (`s` sensibilità), istante `t0` rifinito al campione. I frame con `c < t0` vedono e scrivono solo prima, quelli
@@ -179,7 +226,7 @@ con `c ≥ t0` solo dopo (dissolvenza di 1 ms), e l'uscita è divisa per la somm
 all'attacco partono con `θ = (r − 1) 2πf (c − t0)`: in `t0` le fasi coincidono con quelle dell'ingresso, quindi l'attacco
 resta un attacco. Nelle modalità che ne conservano una quota, i primi 6 ms non trasposti si dissolvono in 8 ms.
 
-#### 3.1.6 Misure
+#### 3.1.7 Misure (0.3.0)
 
 Vecchio vocoder (0.2.0) contro nuovo, stessi segnali e stessi criteri (`Analysis/Python/material_eval.py`):
 
@@ -196,7 +243,21 @@ La proposta iniziale, finestre lunghe sui bassi e corte sugli acuti, è stata pr
 adattiva per tutto lo spettro dà lo stesso risultato sugli accordi e uno migliore sugli arpeggi (distanza
 log-spettrale 2.3 contro 3.2 dB).
 
-#### 3.1.7 Phasiness e valutazione di PGHI (0.2.0)
+#### 3.1.8 Misure (0.4.0)
+
+`Analysis/Python/voice_eval.py` (`docs/MEASUREMENT_PROTOCOL.md`, 7), mediane a −12 / −5 / +5 / +12 st.
+
+| Misura | Vocoder 0.3.0, High | Vocoder 0.4.0, High | Predefinita 0.4.0 | PSOLA |
+|---|---|---|---|---|
+| Voci sintetiche, livelli delle armoniche contro il tratto vero | 29.8 / 6.9 / 2.3 / 3.2 dB | 1.9 / 1.6 / 2.0 / 0.3 dB | 1.9 / 1.6 / 2.1 / 0.4 dB | 4.0 / 3.1 / 2.7 / 0.3 dB |
+| Voci sintetiche, fase contro l'ideale | 44 / 40 / 28 / 25° | 8 / 9 / 4 / 1° | 8 / 9 / 4 / 1° | 20 / 14 / 6 / 1° |
+| Canto registrato, livelli frame per frame | 8.1 / 6.8 / 5.5 / 6.0 dB | 2.6 / 2.5 / 2.1 / 1.8 dB | 3.2 / 2.9 / 2.6 / 2.3 dB | 4.4 / 3.9 / 3.2 / 1.5 dB |
+| Voci roche sintetiche, errore della seconda serie | 0.8 / 0.9 / 2.0 / 1.5 dB | 0.6 / 0.9 / 1.0 / 1.1 dB | 0.6 / 0.9 / 1.1 / 1.1 dB | 7.1 / 7.1 / 6.2 / 9.1 dB |
+
+"High" è Transparent / High Quality (otto frame sovrapposti); la predefinita è Vocal / Balanced con Auto (quattro). Con
+otto frame il canto registrato a +12 st misura 1.9 dB anche in Vocal, ma tra le armoniche resta 1.5 dB di respiro in meno.
+
+#### 3.1.9 Phasiness e valutazione di PGHI (0.2.0)
 
 La "phasiness" è la perdita delle relazioni di fase tra i parziali (coerenza verticale): la forma del periodo cambia e
 gli impulsi si spalmano. Misura (`Analysis/Python/pghi_eval.py`, vocale sorgente-filtro a fase naturale, f0 110 e
@@ -263,7 +324,9 @@ confidenza alta, e PSOLA lo trasporrebbe come una voce.
   passare grani non vocalizzati al pitch originale subentra subito il phase vocoder. Misura: componente non trasposta
   −15 dB prima, −28 dB dopo (docs/DEVELOPMENT_LOG.md).
 - Le uscite dei motori sono allineate con linee di ritardo alla latenza comune, il massimo tra quelle attive.
-- Solo l'integrità Adaptive usa l'ibrido quando il motore è Auto; Manual e Assisted risolvono Auto in modo statico.
+- Dalla 0.4.0 nessuna modalità risolve Auto nell'ibrido: lo si sceglie esplicitamente. Prima, con l'integrità Adaptive,
+  era il motore Auto di Vocal e Monophonic; PSOLA però riceveva solo lo spostamento globale delle formanti, quindi F1–F4,
+  tilt e intensità non agivano sulla voce nella modalità predefinita.
 
 ## 4. Inviluppo spettrale e formanti (FPE, FTE)
 
@@ -409,9 +472,9 @@ correzione, sovrapposizione extra) e un insieme di valori suggeriti (`Source/DSP
 | Modalità | Motore preferito | PSOLA | Sens. transienti | Quota transienti | G_max | Overlap extra |
 |---|---|---|---|---|---|---|
 | Transparent | Phase Vocoder | no | 0.5 | 0 | 24 dB | ×2 |
-| Vocal | Hybrid | sì | 0.6 | 0 | 24 dB | ×1 |
+| Vocal | Phase Vocoder (Hybrid fino alla 0.3.0) | no | 0.6 | 0 | 24 dB | ×1 |
 | Polyphonic | Phase Vocoder | no | 0.5 | 0 | 18 dB | ×1 |
-| Monophonic | Hybrid | sì | 0.5 | 0 | 24 dB | ×1 |
+| Monophonic | Phase Vocoder (Hybrid fino alla 0.3.0) | no | 0.5 | 0 | 24 dB | ×1 |
 | Transient Preserve | Phase Vocoder | no | 0.9 | 0.6 | 18 dB | ×1 |
 | Creative | Granular | no | 0.3 | 0 | 30 dB | ×1 |
 | Extreme | Phase Vocoder | no | 0.7 | 0 | 30 dB | ×2 |

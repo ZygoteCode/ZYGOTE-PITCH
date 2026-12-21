@@ -539,6 +539,68 @@ TEST_CASE ("A voice whose periods alternate keeps the alternation, whatever octa
     CHECK (std::abs (mean + 14.0) < 3.0);
 }
 
+TEST_CASE ("A voice that stops alternating goes back to its own octave", "[zipta][formant]")
+{
+    // A creaky start (every second period weaker: the grid of the lower octave, 110 Hz) turns into a plain 220 Hz voice
+    // with breath between its harmonics (white noise rising 6 dB per octave). The breath is never 30 dB below the
+    // harmonics, so the odd harmonics of the low grid do not vanish; rebuilt on that grid they would become a steady
+    // subharmonic, and an octave up the output would repeat better after two of its periods than after one. The input
+    // repeats after one.
+    const double low = 110.0, st = 12.0, r = semitonesToRatio (st);
+    const int n = (int) (2.5 * kFs);
+    Signal v ((std::size_t) n, 0.0);
+    std::mt19937 rng (7);
+    std::uniform_real_distribution<double> ph (0.0, kTwoPi);
+    for (int k = 1; k * low < 9000.0; ++k)
+    {
+        const double a = envelopeAt (k * low, kVowelA), p0 = ph (rng), w = kTwoPi * k * low / kFs;
+        for (int i = 0; i < n; ++i)
+        {
+            const double t = i / kFs, fade = std::clamp ((t - 0.8) / 0.03, 0.0, 1.0);
+            const double g = (k & 1) != 0 ? 0.2 * (0.5 + 0.5 * std::cos (kPi * fade)) : 1.0;
+            v[(std::size_t) i] += a * g * std::sin (w * i + p0);
+        }
+    }
+    double peak = 1.0e-12;
+    for (double s0 : v)
+        peak = std::max (peak, std::abs (s0));
+    const auto breath = noise (kFs, 2.5, 0.03, 5);
+    for (std::size_t i = 0; i < v.size(); ++i)
+        v[i] = 0.4 * v[i] / peak + (breath[i] - (i > 0 ? breath[i - 1] : 0.0));
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = st;
+    p.autoLevel = false;
+    const auto y = toDouble (render ({ toFloat (v) }, p)[0]);
+    auto alternation = [&] (const Signal& s, double period) {
+        // Normalised correlation two periods later minus one period later, 40 ms windows over the plain voice.
+        const int win = (int) (0.04 * kFs);
+        auto best = [&] (std::size_t c, double lag) {
+            double m = -1.0;
+            for (int l = (int) (0.98 * lag); l <= (int) std::ceil (1.02 * lag); ++l)
+            {
+                double ab = 0.0, aa = 1.0e-20, bb = 1.0e-20;
+                for (int i = 0; i < win; ++i)
+                {
+                    const double a = s[c + (std::size_t) i], b = s[c + (std::size_t) (i + l)];
+                    ab += a * b;
+                    aa += a * a;
+                    bb += b * b;
+                }
+                m = std::max (m, ab / std::sqrt (aa * bb));
+            }
+            return m;
+        };
+        double sum = 0.0;
+        int count = 0;
+        for (std::size_t c = (std::size_t) (1.3 * kFs); c + (std::size_t) (win + 3 * period) < (std::size_t) (2.3 * kFs); c += (std::size_t) (0.02 * kFs), ++count)
+            sum += best (c, 2.0 * period) - best (c, period);
+        return sum / count;
+    };
+    const double in = alternation (v, kFs / (2.0 * low)), out = alternation (y, kFs / (2.0 * low * r));
+    INFO ("two periods against one: input " << in << ", output " << out);
+    CHECK (out < in + 0.02);
+}
+
 TEST_CASE ("Breath between the harmonics keeps its level", "[zipta][formant]")
 {
     // Harmonics with a flat envelope and white noise 35 dB below them. Until 0.3.0 the noise moved with the nearest

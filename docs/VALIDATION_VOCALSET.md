@@ -1,13 +1,13 @@
 # ZYGOTE PITCH — Validazione su voce reale (VocalSet)
 
-Generato il 2026-12-21 19:12 da `Analysis/Python/vocalset_eval.py` e `vocalset_report.py`; durata del run 708 s.
+Generato il 2026-12-21 23:18 da `Analysis/Python/vocalset_eval.py` e `vocalset_report.py`; durata del run 537 s.
 
 **Dataset.** VocalSet 1.1 (J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo, "VocalSet: A Singing Voice Dataset", ISMIR 2018), licenza CC BY 4.0. Il dataset non è incluso nel repository: i file sono stati solo letti da una copia locale.
 
 **Selezione.** 20 cantanti (9 voci femminili, 11 maschili) × 10 tecniche, un file per cantante e tecnica (vocale /a/ quando disponibile), primi 6 s: 200 file, 44,1 kHz.
 Tecniche: Arpeggio belt, Arpeggio breathy, Arpeggio lip trill, Arpeggio vocal fry, Excerpt spoken, Excerpt vibrato, Long tone messa di voce, Scale fast forte, Scale straight, Scale vibrato.
 
-**Configurazioni.** Vocal / Balanced / Auto (default del plugin), Transparent / High / Phase Vocoder, Vocal / Balanced / PSOLA, Creative / Balanced / Granular. Trasposizioni ±5 semitoni per tutte, ±12 per il default e per il phase vocoder; preservazione dei formanti al 100 % (il granulare non preserva i formanti).
+**Configurazioni.** Vocal / Balanced / Auto (default del plugin: dalla 0.4.0 il phase vocoder, fino alla 0.3.0 l'ibrido con PSOLA), Transparent / High / Phase Vocoder, Vocal / Balanced / PSOLA, Creative / Balanced / Granular. Trasposizioni ±5 semitoni per tutte, ±12 per il default e per il phase vocoder; preservazione dei formanti al 100 % (il granulare non preserva i formanti).
 
 ## Metodo
 
@@ -36,14 +36,14 @@ La voce reale non ha una verità esatta, quindi si misurano proprietà verificab
 | Reference: resampling | -5 st | 200 | 6.9 ct | 0.9 % | – | – | – |
 | Reference: resampling | +5 st | 200 | 7.2 ct | 0.7 % | – | – | – |
 | Reference: resampling | +12 st | 200 | 13.9 ct | 4.5 % | – | – | – |
-| Vocal / Balanced / Auto | -12 st | 200 | 5.0 ct | 1.3 % | 3.5 dB | 10 | 0.0 dB |
-| Vocal / Balanced / Auto | -5 st | 200 | 5.8 ct | 0.7 % | 5.2 dB (senza preservazione 10.7 dB) | 4 | 0.0 dB |
-| Vocal / Balanced / Auto | +5 st | 200 | 6.7 ct | 0.8 % | 6.6 dB (senza preservazione 11.2 dB) | 4 | -0.0 dB |
-| Vocal / Balanced / Auto | +12 st | 200 | 7.4 ct | 1.0 % | 7.2 dB | 2 | 0.0 dB |
-| Transparent / High / PV | -12 st | 200 | 5.0 ct | 1.1 % | 5.5 dB | 5 | 0.1 dB |
-| Transparent / High / PV | -5 st | 200 | 3.3 ct | 0.5 % | 6.2 dB | 1 | 0.2 dB |
-| Transparent / High / PV | +5 st | 200 | 3.1 ct | 0.5 % | 8.6 dB | 0 | 0.0 dB |
-| Transparent / High / PV | +12 st | 200 | 4.1 ct | 1.2 % | 10.6 dB | 2 | -0.0 dB |
+| Vocal / Balanced / Auto | -12 st | 200 | 3.2 ct | 1.4 % | 4.0 dB | 210 | 0.1 dB |
+| Vocal / Balanced / Auto | -5 st | 200 | 3.0 ct | 0.5 % | 5.1 dB (senza preservazione 10.8 dB) | 1 | 0.1 dB |
+| Vocal / Balanced / Auto | +5 st | 200 | 3.7 ct | 0.7 % | 8.0 dB (senza preservazione 12.0 dB) | 0 | -0.0 dB |
+| Vocal / Balanced / Auto | +12 st | 200 | 4.8 ct | 1.5 % | 9.2 dB | 0 | 0.0 dB |
+| Transparent / High / PV | -12 st | 200 | 2.9 ct | 1.6 % | 3.8 dB | 446 | 0.1 dB |
+| Transparent / High / PV | -5 st | 200 | 2.4 ct | 0.5 % | 4.9 dB | 2 | 0.0 dB |
+| Transparent / High / PV | +5 st | 200 | 2.9 ct | 0.7 % | 7.9 dB | 0 | -0.0 dB |
+| Transparent / High / PV | +12 st | 200 | 4.3 ct | 1.1 % | 9.3 dB | 2 | 0.0 dB |
 | Vocal / Balanced / PSOLA | -5 st | 200 | 5.8 ct | 0.9 % | 5.2 dB | 15 | 0.0 dB |
 | Vocal / Balanced / PSOLA | +5 st | 200 | 6.8 ct | 0.9 % | 6.2 dB | 7 | -0.1 dB |
 | Creative / Balanced / Granular | -5 st | 200 | 7.7 ct | 0.9 % | 10.8 dB | 14 | 0.4 dB |
@@ -57,16 +57,16 @@ Quota di frame con |errore| > 50 cents, pesata con il numero di frame validi di 
 
 | Tecnica | resampling | Vocal / Balanced / Auto | Transparent / High / PV | Vocal / Balanced / PSOLA | Creative / Balanced / Granular |
 |---|---|---|---|---|---|
-| Arpeggio belt | 0.2 % | 0.3 % | 0.2 % | 0.3 % | 0.1 % |
-| Arpeggio breathy | 0.5 % | 0.3 % | 0.4 % | 0.6 % | 0.4 % |
-| Arpeggio lip trill | 2.6 % | 0.8 % | 0.8 % | 1.1 % | 2.7 % |
-| Arpeggio vocal fry | 2.9 % | 2.1 % | 2.4 % | 2.2 % | 1.5 % |
-| Excerpt spoken | 1.8 % | 1.0 % | 0.8 % | 1.5 % | 1.6 % |
-| Excerpt vibrato | 0.5 % | 1.0 % | 0.2 % | 1.1 % | 0.3 % |
-| Long tone messa di voce | 0.6 % | 0.5 % | 0.5 % | 0.7 % | 0.5 % |
-| Scale fast forte | 0.7 % | 0.7 % | 0.3 % | 0.7 % | 0.2 % |
-| Scale straight | 0.2 % | 0.8 % | 0.3 % | 0.8 % | 0.1 % |
-| Scale vibrato | 0.5 % | 0.8 % | 0.1 % | 0.9 % | 0.2 % |
+| Arpeggio belt | 0.2 % | 0.3 % | 0.1 % | 0.3 % | 0.1 % |
+| Arpeggio breathy | 0.5 % | 0.2 % | 0.2 % | 0.6 % | 0.4 % |
+| Arpeggio lip trill | 2.6 % | 2.3 % | 2.3 % | 1.1 % | 2.7 % |
+| Arpeggio vocal fry | 2.9 % | 2.3 % | 2.7 % | 2.2 % | 1.5 % |
+| Excerpt spoken | 1.8 % | 1.1 % | 0.7 % | 1.5 % | 1.6 % |
+| Excerpt vibrato | 0.5 % | 0.3 % | 0.2 % | 1.1 % | 0.3 % |
+| Long tone messa di voce | 0.6 % | 0.4 % | 0.5 % | 0.7 % | 0.5 % |
+| Scale fast forte | 0.7 % | 0.5 % | 0.3 % | 0.7 % | 0.2 % |
+| Scale straight | 0.2 % | 0.1 % | 0.1 % | 0.8 % | 0.1 % |
+| Scale vibrato | 0.5 % | 0.3 % | 0.2 % | 0.9 % | 0.2 % |
 
 ## Frame non trasposti per tecnica (±5 semitoni)
 
@@ -74,42 +74,48 @@ Frame energici con un minimo di periodicità in entrambi i segnali (NCCF > 0,5) 
 
 | Tecnica | Vocal / Balanced / Auto | Transparent / High / PV | Vocal / Balanced / PSOLA | Creative / Balanced / Granular |
 |---|---|---|---|---|
-| Arpeggio belt | 2.7 % | 1.2 % | 3.9 % | 0.8 % |
-| Arpeggio breathy | 0.6 % | 0.5 % | 1.6 % | 0.4 % |
-| Arpeggio lip trill | 0.8 % | 0.7 % | 2.7 % | 0.6 % |
-| Arpeggio vocal fry | 8.1 % | 5.9 % | 16.7 % | 4.8 % |
-| Excerpt spoken | 1.7 % | 0.9 % | 4.2 % | 1.3 % |
-| Excerpt vibrato | 1.4 % | 0.3 % | 1.9 % | 0.4 % |
-| Long tone messa di voce | 0.7 % | 0.5 % | 1.2 % | 0.5 % |
-| Scale fast forte | 4.3 % | 1.6 % | 5.7 % | 1.2 % |
-| Scale straight | 0.5 % | 0.1 % | 0.6 % | 0.1 % |
-| Scale vibrato | 3.3 % | 1.2 % | 3.8 % | 0.9 % |
+| Arpeggio belt | 2.1 % | 2.1 % | 3.9 % | 0.8 % |
+| Arpeggio breathy | 0.5 % | 0.5 % | 1.6 % | 0.4 % |
+| Arpeggio lip trill | 0.9 % | 0.8 % | 2.7 % | 0.6 % |
+| Arpeggio vocal fry | 7.5 % | 7.8 % | 16.7 % | 4.8 % |
+| Excerpt spoken | 1.3 % | 1.2 % | 4.2 % | 1.3 % |
+| Excerpt vibrato | 0.4 % | 0.4 % | 1.9 % | 0.4 % |
+| Long tone messa di voce | 0.7 % | 0.8 % | 1.2 % | 0.5 % |
+| Scale fast forte | 2.7 % | 2.6 % | 5.7 % | 1.2 % |
+| Scale straight | 0.2 % | 0.2 % | 0.6 % | 0.1 % |
+| Scale vibrato | 2.0 % | 1.9 % | 3.8 % | 0.9 % |
 
 ## Inviluppo per tecnica (default, ±5 semitoni)
 
 | Tecnica | Distanza con preservazione | Senza preservazione | Click | Livello |
 |---|---|---|---|---|
-| Arpeggio belt | 4.8 dB | 10.6 dB | 0 | 0.0 dB |
-| Arpeggio breathy | 5.6 dB | 10.1 dB | 0 | 0.0 dB |
-| Arpeggio lip trill | 5.4 dB | 9.0 dB | 8 | 0.1 dB |
-| Arpeggio vocal fry | 3.4 dB | 9.7 dB | 0 | 0.1 dB |
-| Excerpt spoken | 5.2 dB | 8.1 dB | 0 | 0.0 dB |
-| Excerpt vibrato | 8.7 dB | 11.9 dB | 0 | 0.0 dB |
-| Long tone messa di voce | 12.4 dB | 17.0 dB | 0 | -0.0 dB |
-| Scale fast forte | 4.9 dB | 11.3 dB | 0 | -0.0 dB |
-| Scale straight | 6.8 dB | 11.7 dB | 0 | -0.0 dB |
-| Scale vibrato | 5.5 dB | 12.1 dB | 0 | -0.0 dB |
+| Arpeggio belt | 4.0 dB | 11.0 dB | 0 | 0.0 dB |
+| Arpeggio breathy | 5.4 dB | 10.2 dB | 0 | 0.0 dB |
+| Arpeggio lip trill | 5.9 dB | 9.7 dB | 0 | 0.1 dB |
+| Arpeggio vocal fry | 3.6 dB | 9.7 dB | 0 | 0.1 dB |
+| Excerpt spoken | 5.9 dB | 8.3 dB | 0 | 0.0 dB |
+| Excerpt vibrato | 10.2 dB | 13.4 dB | 0 | 0.0 dB |
+| Long tone messa di voce | 13.0 dB | 17.5 dB | 0 | -0.0 dB |
+| Scale fast forte | 4.4 dB | 11.5 dB | 1 | 0.1 dB |
+| Scale straight | 6.4 dB | 12.1 dB | 0 | 0.0 dB |
+| Scale vibrato | 4.9 dB | 12.6 dB | 0 | 0.1 dB |
 
 ## Lettura
 
 - **Pitch.** A ±5 semitoni gli errori grossolani di tutti i motori (0.3–0.9 %) sono allo stesso livello del pavimento della misura (0.7–0.9 %): ciò che resta viene dallo stimatore e dal materiale (lip trill, vocal fry, parlato), non dalla trasposizione. A ±12 semitoni il pavimento sale a 2.6–4.5 % e i motori restano sotto o vicino a esso.
 - **Inviluppo.** Con la preservazione la distanza dello spettro medio a lungo termine si dimezza circa rispetto alla trasposizione senza preservazione. Sui toni lunghi (messa di voce) la distanza è più alta per tutti: con poche altezze le bande di terzo d'ottava basse contengono una o due armoniche, e spostarle cambia l'energia di banda anche se l'inviluppo è conservato. A ±12 semitoni alcune bande restano senza parziali d'uscita: lì un'uscita più pulita (meno energia tra le armoniche) aumenta la distanza.
-- **Click.** Nel phase vocoder 8 in 80 minuti di audio reso: impulsi naturali della voce (attacchi glottali, l'ultimo impulso di una nota) che l'uscita non spalma più e che cadono qualche millisecondo più in là. Negli altri motori sono attacchi dopo il silenzio e impulsi irregolari di lip trill e vocal fry.
+- **Click.** Nel phase vocoder 450 in 80 minuti di audio reso, quasi tutti un'ottava sotto: dalla 0.4.0 il vocoder ricostruisce gli impulsi glottici nitidi, e il rilevatore conta quelli che non cadono nello stesso millisecondo di quelli d'ingresso. Su sette voci sintetiche un'ottava sotto la trasposizione ideale ne conta 6, la stessa spostata di 0,4 / 0,8 / 1,2 ms 52 / 242 / 264, il motore 317 (`docs/DEVELOPMENT_LOG.md`, 0.4.0). Negli altri motori sono attacchi dopo il silenzio e impulsi irregolari di lip trill e vocal fry.
 - **Livello.** AUTO LEVEL tiene la mediana entro pochi decimi di dB in tutti i motori.
 
 ## Correzioni nate da queste prove
 
 Dettagli e misure prima/dopo in `docs/DEVELOPMENT_LOG.md`.
+
+**0.4.0**
+
+1. **Armoniche di una voce ricostruite dall'inviluppo** alla loro nuova frequenza (prima: l'armonica m dalla m, corretta con un guadagno). Auto usa il phase vocoder anche in Vocal e Monophonic.
+2. **Ottava delle voci roche.** La griglia scende dove i periodi alternano e risale quando smettono: su un fry di VocalSet il tracker leggeva il doppio periodo e la griglia restava un'ottava sotto per tutta la nota.
+3. **Lip trill.** Ogni armonica porta con sé tutta la propria modulazione, fino a metà spaziatura.
 
 **0.3.0**
 

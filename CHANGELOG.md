@@ -4,6 +4,75 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-12-22
+
+The phase vocoder keeps the formants of a real voice as well as PSOLA does, or better, at half its latency: Auto now uses it
+in the Vocal and Monophonic modes, and the default latency falls from 82.2 to 42.6 ms. Creaky voices keep their alternating
+periods whatever octave the pitch is read in. The new voice measurements were fixed on 0.3.0 before the engine changed;
+the older comparisons, their criteria and tolerances did not change.
+
+### Measured against 0.3.0
+
+Medians at −12 / −5 / +5 / +12 semitones. "Default" is the Vocal mode at Balanced quality with the engine on Auto.
+
+| Measure | 0.3.0 | 0.4.0 |
+|---|---|---|
+| Default latency (48 kHz) | 82.2 ms | 42.6 ms |
+| Recorded singing (VocalSet, 200 files), default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 3.2 / 2.9 / 2.6 / 2.3 dB |
+| The same, time-averaged | 1.3 / 1.3 / 1.1 / 0.2 dB | 1.3 / 1.0 / 0.8 / 0.6 dB |
+| The same with the phase vocoder, High Quality | 8.1 / 6.8 / 5.5 / 6.0 dB | 2.6 / 2.5 / 2.1 / 1.8 dB |
+| Synthetic voices with a known tract, phase vocoder: harmonic levels | 29.8 / 6.9 / 2.3 / 3.2 dB | 1.9 / 1.6 / 2.0 / 0.3 dB |
+| The same: phases against the ideal | 44 / 40 / 28 / 25° | 8 / 9 / 4 / 1° |
+| Creaky synthetic voices, default: error of the alternating series | 5.5 / 5.2 / 5.1 / 6.9 dB | 0.6 / 0.9 / 1.1 / 1.1 dB |
+| Creaky speech (PTDB-TUG), default: the same | 7.8 / 5.0 / 3.9 / 5.1 dB | 5.5 / 3.8 / 3.1 / 6.0 dB |
+| Recorded singing, default: frames within 50 cents of the target | 70 / 82 / 92 / 92 % | 76 / 91 / 98 / 96 % |
+| Recorded singing, default: fine pitch error | 5.0 / 5.8 / 6.7 / 7.4 cents | 3.2 / 3.0 / 3.7 / 4.8 cents |
+| Low Latency: formant error on a synthetic vowel | 2.5 dB | 0.6 dB |
+| Chords, instruments, attacks, phase relations | | identical |
+| CPU, default (share of one core, 48 kHz) | 6.0 % (hybrid) | 5.9 % (phase vocoder) |
+
+### Changed
+
+- **Auto uses the phase vocoder in the Vocal and Monophonic modes** (was the hybrid with PSOLA). Hybrid and PSOLA stay
+  available. Sessions saved with Auto there reopen with the lower latency; the host compensates it.
+- **The formant controls reach a voice in the default mode.** PSOLA, and with it the default up to 0.3.0, received only the
+  global formant shift: F1–F4 shift and gain, tilt and intensity had no effect on a voice.
+- **Lip trills stay in the one-voice mode**, and each harmonic carries its whole modulation, up to half-way to its
+  neighbours: the 15–45 Hz pitch modulation of the output follows the input with a correlation of 0.83 (PSOLA 0.84). In 0.3.0
+  the phase vocoder left the one-voice mode on trills and followed it more closely (0.92), with the old, much larger formant
+  errors.
+
+### Added
+
+- **The harmonics of a voice are rebuilt from its envelope** when the formants stay in place (preservation above 0, a
+  formant shift, F1–F4, tilt, intensity). Output harmonic m takes the level of the envelope at its own frequency (a cubic
+  through the input harmonics) and the phase of the vocal tract there (minimum phase plus what the harmonics add), so its
+  pulses stay where the input's are. Breath between the harmonics keeps its level, and the gaps left by a shift upwards are
+  filled with breath read from between the input harmonics. Before, harmonic m came from input harmonic m with a gain: an
+  octave down, 3 kHz came from the input's 6 kHz, 40–60 dB weaker, and the correction hit its limit (29.8 dB of error on
+  synthetic voices).
+- **The octave of a creaky voice.** The grid of harmonics goes an octave down where the signal repeats better after two
+  periods than after one and partials sit half-way, an octave up where the odd harmonics are missing, and back up when
+  the periods stop alternating. The alternation itself (level and phase of the odd harmonics) belongs to the source and
+  moves with the pitch. A chord on a common period does not pass for a creaky voice.
+- `voice_eval.py`: envelope, phase, breath and octave of synthetic voices with a known ideal, of creaky voices, of
+  recorded singing and of creaky speech, with `--compare`; baseline of 0.3.0 in `Analysis/Reports/baseline_v0.3.0/voice.json`.
+- Tests: formant controls in the default mode, harmonic levels of a vowel shifted ±12 st, alternation kept on either
+  octave, breath between the harmonics, a voice that stops alternating.
+
+### Known limits (measured)
+
+- An octave up PSOLA keeps the harmonic levels of recorded singing closer (1.5 against 2.3 dB).
+- Shifted up, less breath stays between the harmonics (−3.2 / −8.5 dB against the input at +5 / +12; PSOLA −1.7 / −6.0).
+- Vocal fry and lip trills: more frames come out right, but more are read wrong too (fry at +12: 2.6 → 4.4 % of the voiced
+  input frames; lip trills at +5: 0.6 → 2.4 %).
+- An octave down the click detector of the recorded-voice suite counts 210 events in the default (was 10): sharp glottal
+  pulses a fraction of a millisecond away from the input's. The ideal transposition of synthetic voices, moved by 0.8 ms,
+  scores 242.
+- Without AUTO LEVEL the default is 2.2 LU louder an octave down (was 2.4 LU quieter): twice as many harmonics at the level
+  of the envelope. With AUTO LEVEL the integrated loudness stays within 0.06–0.32 LU on average; 3 of 192 renders go beyond
+  0.5 LU (at most 0.91).
+
 ## [0.3.0] — 2026-12-21
 
 A new phase vocoder, clean chords from Balanced quality up, formants at 10.6 ms of latency, automatic level
