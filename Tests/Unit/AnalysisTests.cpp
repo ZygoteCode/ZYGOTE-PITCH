@@ -233,23 +233,26 @@ TEST_CASE ("Probabilistic tracker makes no more octave errors than classic YIN o
     CHECK (prob <= classic);
 }
 
-TEST_CASE ("The octave decision keeps a voice with alternating periods and a low voice with strong even harmonics", "[analysis][pitch][octave]")
+TEST_CASE ("The octave decision keeps a voice whose periods start to alternate, and a low voice with strong even harmonics", "[analysis][pitch][octave]")
 {
-    // Two signals with the period of 95 Hz whose correct reading differs. (1) A 190 Hz voice whose every second
-    // period is a little weaker: the harmonics of 190 Hz carry the sound, the odd ones of 95 Hz are 24 dB down. The
-    // dip at twice the period is deeper, which made the 0.2.0 tracker read 95 Hz. (2) A 95 Hz voice with odd
-    // harmonics 5 dB below the even ones.
+    // Both signals have the period of 95 Hz at the end; their correct reading differs. (1) A 190 Hz voice; after 0.6 s
+    // every second period becomes a little weaker (the odd harmonics of 95 Hz appear 16.5 dB below the others). The
+    // dip at twice the period gets deeper, and the 0.2.0 tracker jumped to 95 Hz. (2) A 95 Hz voice whose odd
+    // harmonics are 5 dB below the even ones.
     const bool alternating = GENERATE (true, false);
     const double low = 95.0, fs = kFs;
-    const int n = (int) (1.2 * fs);
+    const int n = (int) (1.6 * fs);
     std::vector<double> x ((std::size_t) n);
     std::mt19937 rng (11);
     std::normal_distribution<double> g (0.0, 1.0);
     for (int k = 1; k * low < 4000.0; ++k)
     {
-        const double odd = alternating ? 0.063 : 0.56, a = 0.2 / std::sqrt ((double) k) * ((k & 1) != 0 ? odd : 1.0);
+        const double a = 0.2 / std::sqrt ((double) k);
         for (int i = 0; i < n; ++i)
-            x[(std::size_t) i] += a * std::cos (kTwoPi * k * low * i / fs + 0.4 * k * k);
+        {
+            const double odd = alternating ? 0.15 * std::clamp (((double) i / fs - 0.6) / 0.1, 0.0, 1.0) : 0.56;
+            x[(std::size_t) i] += a * ((k & 1) != 0 ? odd : 1.0) * std::cos (kTwoPi * k * low * i / fs + 0.4 * k * k);
+        }
     }
     for (double& v : x)
         v += 0.004 * g (rng);
@@ -259,7 +262,7 @@ TEST_CASE ("The octave decision keeps a voice with alternating periods and a low
     for (int start = 0; start + t.frameLength() <= n; start += 256)
     {
         const auto e = t.analyse (x.data() + start);
-        if (start < 9600 || ! e.voiced)
+        if (start < 38400 || ! e.voiced)
             continue;
         ++voiced;
         right += std::abs (1200.0 * std::log2 (e.f0Hz / (alternating ? 190.0 : 95.0))) < 50.0 ? 1 : 0;
