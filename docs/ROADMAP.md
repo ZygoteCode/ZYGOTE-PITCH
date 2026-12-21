@@ -2,12 +2,14 @@
 
 Stato per area di lavoro della specifica. "Fatto" significa implementato e coperto da test o misure nel repository.
 
-| Area | Contenuto | Stato v0.2.0 |
+| Area | Contenuto | Stato v0.3.0 |
 |---|---|---|
 | Ricerca | Prodotti, letteratura, matrice delle lamentele | Fatto (`docs/RESEARCH.md`, rapporto completo e note) |
 | Infrastruttura | CMake, JUCE, test, build | Fatto |
-| Analisi della sorgente (SCE) | YIN, livelli, onset, polifonia | Fatto; tracciamento probabilistico in stile pYIN, causale (v0.2.0) |
-| Phase vocoder con frequenza istantanea e phase locking (PTE) | | Fatto; phase locking armonico a forma invariata, PGHI valutato e non adottato (v0.2.0) |
+| Analisi della sorgente (SCE) | YIN, livelli, onset, polifonia | Fatto; tracciamento probabilistico in stile pYIN, causale (v0.2.0); decisione d'ottava da armoniche e registro, misurata contro un laringografo (v0.3.0) |
+| Phase vocoder (PTE) | | Fatto; riscritto nella v0.3.0: sinusoidi e residuo, lunghezza d'analisi libera a durata fissa, una voce o più note, attacchi separati. Vibrato, accordi e attacchi risolti; PGHI valutato e non adottato (v0.2.0) |
+| Latenza bassa con formanti | | Fatto: 10.6 ms (v0.3.0) |
+| Compensazione del volume | | Fatto: AUTO LEVEL (v0.3.0) |
 | Inviluppo spettrale e preservazione dei formanti (FPE) | | Fatto (true envelope; inviluppo sui picchi armonici per voci acute; limite di correzione proporzionale allo spostamento, v0.2.0) |
 | Trasformazione dei formanti, F1–F4 con confidenza (FTE) | | Fatto |
 | PSOLA, granulare, ibrido | | Fatto (correzioni di temporizzazione PSOLA e fase del granulare) |
@@ -18,7 +20,7 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
 | Interfaccia nello stile di ZYGOTE COMP | | Fatto |
 | Preset (250+) con descrizioni | | Fatto (257) |
 | Validazione | matrice di accuratezza, benchmark, voce reale | Fatto su segnali sintetici (`docs/VALIDATION.md`) e su VocalSet (`docs/VALIDATION_VOCALSET.md`), con confronto automatico contro la versione precedente (`Analysis/Python/compare_runs.py`); test d'ascolto da fare |
-| Documentazione e rilascio | | Fatto per v0.2.0 |
+| Documentazione e rilascio | | Fatto per v0.3.0 |
 
 ## Prossimi passi
 
@@ -26,8 +28,8 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
    confrontando i motori e baseline esterne usate solo per A/B.
 2. **Misura del fry:** l'NCCF di riferimento salta tra impulsi, anelli dei formanti e sottoarmoniche; serve uno
    stimatore del ritmo degli impulsi per giudicare la trasposizione dei tratti creaky.
-3. **Phase locking armonico sotto vibrato ampio:** con ±50 cents di vibrato l'errore di forma resta 14–39° (0° sui
-   suoni stazionari): l'errore di frequenza dentro il frame dovuto allo spostamento per bin interi varia da frame a
-   frame.
+3. **Phase vocoder al posto di PSOLA nella modalità Vocal:** dalla v0.3.0 il vocoder da solo misura come l'ibrido o
+   meglio, con metà latenza (42.6 ms contro 82.2). Prima di cambiare il motore predefinito serve un confronto
+   d'ascolto.
 4. **Formati:** AU e CLAP, build macOS.
 5. **Test nei DAW** e con pluginval (da scaricare con approvazione esplicita).

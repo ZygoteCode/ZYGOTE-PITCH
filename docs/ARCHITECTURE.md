@@ -5,14 +5,14 @@
 ```
 Source/DSP        zpitch_dsp: tutta l'elaborazione, C++20, nessuna dipendenza da JUCE
   Core/           FFT reale, finestre, utilità matematiche, buffer (linee di ritardo, triplo buffer)
-  Analysis/       YIN (PitchTracker), descrittori della sorgente (SourceTracker),
+  Analysis/       pitch probabilistico (PitchTracker), descrittori della sorgente (SourceTracker),
                   true envelope e formanti LPC (SpectralEnvelope)
-  Engines/        PhaseVocoderShifter, PsolaShifter, GranularShifter
-  ZIPTA/          ZiptaProcessor (coordinamento), FormantProcessor, parametri, telemetria
+  Engines/        SpectralShifter (vocoder a sinusoidi e residuo), PsolaShifter, GranularShifter
+  ZIPTA/          ZiptaProcessor (coordinamento), FormantProcessor, LoudnessMatcher (AUTO LEVEL), parametri, telemetria
 Source/           plugin JUCE (processor, editor, parametri, preset, UI): adatta host, parametri,
                   MIDI, trasporto, stato e misuratori alla libreria DSP
-Tools/            zpitch_render (render offline per la validazione), zpitch_perf (CPU),
-                  zpitch_ui_snapshot (render dell'editor in PNG), Presets/ (generatore dei preset)
+Tools/            zpitch_render (render offline per la validazione), zpitch_perf (CPU), zpitch_analyze e
+                  zpitch_trackbench (stime del tracker su uno o molti file), zpitch_ui_snapshot (render dell'editor in PNG), Presets/ (generatore dei preset)
 Tests/            zpitch_tests (DSP), zpitch_plugin_tests (plugin, stato, preset)
 Analysis/Python   suite di validazione (numpy/scipy) che usa zpitch_render
 ```
@@ -24,8 +24,8 @@ Plugin, test d'integrazione e strumento di snapshot compilano lo stesso codice a
 
 | Motore (specifica) | Implementazione |
 |---|---|
-| SCE — Source Characterization | `PitchTracker` (YIN), `SourceTracker` (livello, rumore di fondo, polifonia, onset, interrogazioni causali), piattezza spettrale in `FormantProcessor` |
-| PTE — Pitch Transformation | `PhaseVocoderShifter`, `PsolaShifter`, `GranularShifter`, miscela ibrida in `ZiptaProcessor` |
+| SCE — Source Characterization | `PitchTracker` (candidati YIN, decisione d'ottava, modello di Markov), `SourceTracker` (livello, rumore di fondo, polifonia, onset, interrogazioni causali), piattezza spettrale in `FormantProcessor` |
+| PTE — Pitch Transformation | `SpectralShifter`, `PsolaShifter`, `GranularShifter`, miscela ibrida in `ZiptaProcessor` |
 | FPE — Formant Preservation | `SpectralEnvelope` (true envelope), correzione `G = E_t − E(f/r)` in `FormantProcessor` |
 | FTE — Formant Transformation | mappa di warping, spostamenti e guadagni F1–F4, intensità, tilt, brillantezza in `FormantProcessor`; stima `FormantEstimator`/`FormantTracker` |
 | IPE — Identity Preservation | protezione di consonanti e respiri, preservazione dei transienti, stereo Linked |
@@ -41,12 +41,12 @@ Le formule sono in `docs/MATHEMATICS.md`.
 ```
 ingresso ─► SourceTracker (f0, confidenza, livelli, onset)  ──┐ interrogazioni causali
    │                                                         │
-   ├─► Phase vocoder (analisi ─► FormantProcessor ─► guadagni per regione ─► sintesi)
+   ├─► Phase vocoder (analisi ─► FormantProcessor ─► una voce o più note? ─► parziali e residuo ─► sintesi)
    ├─► PSOLA (mark ─► grani, fattore di formante α)          │
    └─► Granulare (due testine)                               │
          │ allineamento alla latenza comune (linee di ritardo)
          ▼
-   miscela dei motori (pesi ibridi) ─► mix dry/wet (dry ritardato) ─► guadagno ─► bypass ─► uscita
+   miscela dei motori (pesi ibridi) ─► AUTO LEVEL ─► mix dry/wet (dry ritardato) ─► guadagno ─► bypass ─► uscita
          │
          └─► monitor (ingresso allineato e uscita) ─► triplo buffer ─► interfaccia
 ```
@@ -62,13 +62,14 @@ e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensi
   un solo scrittore (audio) e un solo lettore (interfaccia), senza attese.
 - Denormali disattivati (FTZ/DAZ) nel callback; ingressi non finiti sanificati (test con NaN, infiniti e valori
   estremi).
+- Le finestre di ogni qualità sono calcolate in `prepare()`: cambiare qualità azzera lo stato e non costa altro.
 - La latenza dipende da qualità, modalità, motore e integrità, ed è calcolata con la stessa funzione che il motore usa
   (`ZiptaProcessor::latencyFor`). Il plugin la comunica all'host dal thread dei messaggi (timer a 10 Hz) prima che il
   cambiamento raggiunga il thread audio.
 
 ## 5. Plugin
 
-- **Parametri:** 35, con ID stabili (`Source/Parameters/ParameterLayout.h`); le scelte (modalità, motore…) sono salvate
+- **Parametri:** 36, con ID stabili (`Source/Parameters/ParameterLayout.h`); le scelte (modalità, motore…) sono salvate
   per nome nei preset.
 - **MIDI:**
   - pitch bend (±1–24 st);
@@ -78,7 +79,7 @@ e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensi
   del brano.
 - **Link:** la formante segue la trasposizione (e quella MIDI); il controllo FORMANT diventa un offset.
 - **Stato:** XML dell'APVTS con `stateVersion`. I parametri assenti in una sessione vecchia prendono il valore di
-  default.
+  default, tranne AUTO LEVEL che resta spento: quella sessione era stata bilanciata senza.
 - **A/B:** due copie complete dello stato (thread dei messaggi); il primo passaggio a B parte da A.
 
 ## 6. Interfaccia
@@ -111,7 +112,7 @@ File JSON versionati (`schema: zygote-pitch-preset`, `schemaVersion: 1`), leggib
   - i parametri mancanti tornano al default, così un preset suona sempre uguale;
   - le chiavi sconosciute vengono ignorate;
   - i valori vengono limitati all'intervallo del parametro;
-  - qualità (latenza) e bypass non vengono mai salvati né applicati.
+  - qualità (latenza), AUTO LEVEL e bypass non vengono mai salvati né applicati.
 
 ## 8. Build e rilascio
 

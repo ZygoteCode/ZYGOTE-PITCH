@@ -108,7 +108,7 @@ public:
     [[nodiscard]] double trackedF0() const noexcept { return harmonicActive ? voice.reference : 0.0; }
     /** 0..1: the material is tonal but not one voice (chords, several notes). */
     [[nodiscard]] double polyphonicTonality() const noexcept { return polyTonal; }
-    [[nodiscard]] bool severalNotesActive() const noexcept { return severalNotes; }
+    [[nodiscard]] bool severalNotesActive() const noexcept { return chordConfirmed; }
     [[nodiscard]] int reach() const noexcept { return lay.reach; }
     /** Renewals of the gain per second. */
     [[nodiscard]] double gainRate() const noexcept { return fs / (hopSize * gainFrames); }
@@ -195,7 +195,7 @@ private:
     bool harmonicFrame (int channels, double ratio, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept;
     [[nodiscard]] double refineF0 (double hz, int bins) const noexcept;
     [[nodiscard]] bool tracksHarmonic (double hz) const noexcept;
-    void genericFrame (int channels, double ratio, bool gated, bool fresh) noexcept;
+    void genericFrame (int channels, double ratio, double harmonicHz, bool gated, bool fresh) noexcept;
     int chooseOrder (int channels, long long c, long long room) noexcept;
     [[nodiscard]] double gainAt (double hz) const noexcept;
 
@@ -245,7 +245,8 @@ private:
     std::vector<Track> tracks, nextTracks;
     int trackCount = 0;
     Voice voice;
-    bool harmonicActive = false, severalNotes = false;
+    bool harmonicActive = false, severalNotes = false, chordConfirmed = false;
+    int severalFrames = 0;
     int lastOrder = 0, genericOrder = 0, orderAge = 0;
     double polyTonal = 0.0;
     std::array<double, kMaxOrders> concentration {}; // log2 C_N relative to the shortest analysis, smoothed

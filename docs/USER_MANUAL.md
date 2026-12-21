@@ -20,19 +20,20 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
   - Un clic carica le impostazioni consigliate della modalità: preservazione, protezioni, levigatura, qualità e motore
     Auto. Pitch, formanti, modulazione, MIDI, mix e uscita non vengono toccati.
   - Ctrl+clic cambia solo la strategia interna e lascia le tue impostazioni.
-- **QUALITY:** risoluzione, CPU e latenza (vedi sotto). La latenza corrente appare in basso a destra ed è comunicata
-  all'host, che la compensa.
-  - Se la voce resta sotto 70 Hz con un profilo a frame da 2048 punti (Eco, Low Latency, Balanced), in basso compare
-    il pulsante **USE HIGH QUALITY**: un clic passa a High Quality. Su un segnale di prova a 55 Hz Balanced sbaglia fino
-    a 6 cents, High Quality resta entro 0,01. Il suggerimento sparisce quando la voce risale o la qualità è già alta.
+- **QUALITY:** quanto il motore guarda avanti, CPU e latenza (vedi sotto). La latenza corrente appare in basso a destra
+  ed è comunicata all'host, che la compensa.
+  - Se suoni **accordi** in Eco o Low Latency, in basso compare il pulsante **USE HIGH QUALITY**: un clic passa a High
+    Quality. I frame di quei due profili sono troppo corti per separare parziali vicini. In Balanced gli accordi sono
+    puliti e il suggerimento non serve. Il pulsante sparisce quando l'accordo finisce o cambi qualità.
 - **ENGINE:**
   - Auto: il motore preferito della modalità.
-  - Phase Vocoder: qualsiasi materiale, polifonico incluso. Sui suoni vocalizzati le fasi delle armoniche restano
-    legate alla fondamentale, così la forma d'onda di ogni periodo resta quella originale (meno "phasiness").
+  - Phase Vocoder: qualsiasi materiale, polifonico incluso. Su una voce tutte le armoniche seguono la fondamentale,
+    vibrato compreso, così la forma d'onda di ogni periodo resta quella originale (niente "phasiness"); negli accordi
+    ogni parziale si sposta per conto suo. Il motore capisce da solo quale dei due casi ha davanti.
   - PSOLA: voce monofonica, attacchi e consonanti integri. Fry, lip trill e attacchi ruvidi, che il tracciamento non
     riesce a dichiarare vocalizzati, mantengono l'ultimo periodo valido e vengono trasposti invece di passare al pitch
     originale.
-  - Granular: latenza minima.
+  - Granular: 12.5 ms e poca CPU; le formanti seguono il pitch.
   - Hybrid: PSOLA sulla voce monofonica sicura, phase vocoder altrove.
 
 ## Controlli principali
@@ -46,6 +47,7 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 | LINK | Le formanti seguono la trasposizione, MIDI inclusa; FORMANT diventa uno scostamento rispetto a essa. |
 | MIX | Bilanciamento dry/wet; il segnale dry è ritardato della stessa latenza, quindi il mix è allineato. |
 | OUTPUT | Guadagno finale. |
+| AUTO LEVEL | Tiene il volume del suono trasposto uguale a quello d'ingresso (misura K come nello standard BS.1770, mezzo secondo di media, al massimo 12 dB). Salendo di pitch con le formanti ferme il suono perde volume: 2–8 dB a +12 semitoni. L'interruttore mostra il guadagno applicato, che resta fermo nelle pause. Acceso nelle istanze nuove, spento nei progetti salvati con versioni precedenti; i preset non lo toccano. |
 
 ## Monitor
 
@@ -73,7 +75,7 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 
   | Controllo | Funzione |
   |---|---|
-  | Transients | Attacchi nitidi |
+  | Transients | Sensibilità agli attacchi. Prima e dopo un attacco il motore usa frame separati, quindi niente pre-eco. In TRANSIENT regola anche quanta parte dei primi millisecondi resta non trasposta |
   | Consonants | Consonanti non vocalizzate col loro inviluppo originale |
   | Breath | Respiri col loro inviluppo originale |
   | Brightness | Compensazione del baricentro spettrale |
@@ -96,28 +98,32 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 
 ## Qualità e latenza (48 kHz)
 
-| QUALITY | Frame | Latenza phase vocoder | Note |
-|---|---|---|---|
-| Eco | 2048 | 42.6 ms | Meno CPU |
-| Low Latency | 2048 | 12.5 ms con motore Auto (granulare) | Uso dal vivo |
-| Balanced | 2048 | 42.6 ms | Default |
-| High Quality | 4096 | 85.3 ms | Consigliato per bassi profondi (sotto ~70 Hz) |
-| Ultra | 4096 | 85.3 ms | Più sovrapposizione |
-| Offline Master | 8192 | 170.6 ms | Massima risoluzione, mixdown |
+| QUALITY | Latenza phase vocoder | Note |
+|---|---|---|
+| Low Latency | 10.6 ms | Uso dal vivo, formanti preservate; non per accordi |
+| Eco | 42.6 ms | Come Balanced, con meno risoluzione sugli accordi |
+| Balanced | 42.6 ms | Default |
+| High Quality | 85.3 ms | Accordi fitti, archi, strumenti polifonici |
+| Ultra | 85.3 ms | Come High, più sovrapposizione |
+| Offline Master | 170.6 ms | Mixdown |
 
-PSOLA e Hybrid hanno 82.2 ms di latenza, il granulare 12.5 ms. La latenza effettiva è il massimo dei motori attivi.
+Una voce sola suona allo stesso modo da Low Latency in su: la qualità conta quando i parziali sono fitti. PSOLA e Hybrid
+(il motore Auto di VOCAL e MONOPHONIC) hanno 82.2 ms di latenza, il granulare 12.5 ms. La latenza effettiva è il massimo
+dei motori attivi.
 
 ## Consigli
 
 - **Voce naturale:** VOCAL, PRESERVE 100 %, trasposizioni entro ±5 semitoni.
-- **Trasposizioni grandi:** PRESERVE tra 40 e 65 % (le formanti seguono in parte) e QUALITY High Quality. Con
+- **Trasposizioni grandi:** PRESERVE tra 40 e 65 % (le formanti seguono in parte). Con
   PRESERVE al 100 % le vocali restano al loro posto anche a ±12 semitoni (errore misurato 2,2–2,3 dB sulla vocale di
   prova, prima 6–7 dB).
 - **Voci acute e falsetto:** la preservazione usa un inviluppo che passa per i picchi delle armoniche, adatto alle
   armoniche rade delle voci sopra 200–300 Hz.
-- **Accordi, mix, strumenti:** POLYPHONIC o Phase Vocoder.
+- **Accordi, mix, strumenti:** POLYPHONIC o Phase Vocoder, da Balanced in su. Anche VOCAL riconosce un accordo e lo passa
+  al phase vocoder.
 - **Batteria:** TRANSIENT.
-- **Dal vivo:** QUALITY Low Latency, oppure ENGINE Granular.
+- **Dal vivo:** QUALITY Low Latency con ENGINE Auto (10.6 ms, formanti preservate); ENGINE Granular se la CPU non basta.
+- **Voci basse:** nessun accorgimento, tutte le qualità risolvono fondamentali da 55 Hz in su.
 - Controlla l'ARTIFACT MONITOR: indicatori alti indicano dove il processo diventa udibile.
 
 ## Limiti noti
@@ -125,7 +131,9 @@ PSOLA e Hybrid hanno 82.2 ms di latenza, il granulare 12.5 ms. La latenza effett
 - Nessun algoritmo traspone senza artefatti: oltre ±7 semitoni l'elaborazione diventa udibile su note lunghe e
   attacchi.
 - PSOLA lavora sopra 60 Hz; in Auto/Hybrid sotto 70 Hz lavora il phase vocoder.
-- Con frame da 2048 punti le fondamentali sotto ~60 Hz non sono risolte: usa High Quality.
+- Low Latency ed Eco non separano i parziali vicini di un accordo; due parziali a meno di 5–6 Hz l'uno dall'altro restano
+  uniti in ogni qualità.
+- Voce molto roca (fry): l'altezza che il tracciamento legge può essere un'ottava sopra quella delle corde vocali.
 - Le etichette di genere o età nei nomi dei timbri descrivono un carattere, non una conversione affidabile.
 - Le misure pubblicate usano segnali sintetici (`docs/VALIDATION.md`) e registrazioni di canto VocalSet
   (`docs/VALIDATION_VOCALSET.md`); non ci sono ancora test d'ascolto.

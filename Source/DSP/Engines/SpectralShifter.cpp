@@ -40,6 +40,7 @@ namespace
     constexpr double kBetween = 0.04;          // -14 dB: strongest partial allowed between the lowest harmonics
     constexpr double kBetweenSeconds = 0.03, kBetweenBlock = 0.05;
     constexpr int kBetweenTop = 2;             // searched up to this harmonic
+    constexpr double kChordSeconds = 0.15;     // partials that fit no single note for this long are a chord
 
     /** sum of e^{-j phi i}, i = a .. b - 1. */
     std::complex<double> geometric (double phi, int a, int b) noexcept
@@ -257,7 +258,8 @@ void SpectralShifter::reset() noexcept
     onsetClock = 0.0;
     onsetAge = 1.0e9;
     voice.blockedUntil = voice.chordUntil = 0;
-    severalNotes = false;
+    severalNotes = chordConfirmed = false;
+    severalFrames = 0;
     lastCentre = -(1LL << 40);
     mainBins = (1 << lay.mainOrder) / 2 + 1;
     gainFrames = std::max (1, (int) std::lround (kGainSeconds * fs / hopSize));
@@ -304,7 +306,7 @@ void SpectralShifter::process (const double* const* in, double* const* out, int 
         }
         weight[o] = 0.0;
         if (severalNotesPerSample != nullptr)
-            severalNotesPerSample[i] = severalNotes ? 1.0 : 0.0;
+            severalNotesPerSample[i] = chordConfirmed ? 1.0 : 0.0;
     }
 }
 
@@ -672,7 +674,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
         v.endTime = t;
         v.transient = fresh;
         v.tonality = harmonicActive ? 0.0 : polyTonal;
-        v.severalNotes = severalNotes;
+        v.severalNotes = chordConfirmed;
         frameCallback (v);
         f0 = v.f0Hz;
         confidence = v.f0Confidence;
@@ -712,7 +714,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     bool done = false;
     const bool periodic = f0 > 0.0 && confidence >= 0.5;
     if (periodic && ! voice.valid)
-        severalNotes = c < voice.chordUntil || ! tracksHarmonic (f0);
+        severalNotes = trillWaves < kTrillWaves && (c < voice.chordUntil || ! tracksHarmonic (f0));
     if (periodic && trillWaves < kTrillWaves && (voice.valid || (c >= voice.blockedUntil && ! severalNotes)))
     {
         // The shortest analysis that tells the harmonics apart.
@@ -735,10 +737,13 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
             gate = gateFor (bank->windows[(std::size_t) order], gated);
             loadSpectra (order, channels, c, gate);
         }
-        genericFrame (channels, ratio, gated, fresh);
+        genericFrame (channels, ratio, periodic && ! severalNotes ? f0 : 0.0, gated, fresh);
     }
     if (done)
         severalNotes = false;
+    // The hybrid gives up PSOLA only on lasting evidence: consonants and rough onsets have stray partials too.
+    severalFrames = severalNotes ? severalFrames + 1 : 0;
+    chordConfirmed = severalNotes && (c < voice.chordUntil || severalFrames * hopSize > kChordSeconds * fs);
     harmonicActive = done;
     lastOrder = specOrder;
 
@@ -1091,9 +1096,20 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         {
             const int lo = h == 0 ? 0 : (int) std::ceil ((h - 0.5) * w0), hi = std::min (bins - 1, (int) std::ceil ((h + 0.5) * w0) - 1);
             const int shift = (int) std::lround ((ratio - 1.0) * h * w0);
-            // Gated frames are not modelled: their regions hold the harmonics.
-            const double* g = unityGain ? nullptr : (gated && h > 0 ? binGain.data() : limitedGain.data());
-            translate (source, o.data(), lo, hi, shift, h * voice.rotation, g, bins);
+            // What lies near the harmonic is part of it (vibrato spreads it) and gets the full gain: a quarter of the
+            // spacing, or the main lobe and the sweep of the harmonic within the window. The noise between the
+            // harmonics, and everything in gated frames (the noise of an attack), stays below the residual limit.
+            const double angle = h * voice.rotation;
+            if (unityGain || h == 0 || gated)
+            {
+                translate (source, o.data(), lo, hi, shift, angle, unityGain ? nullptr : limitedGain.data(), bins);
+                continue;
+            }
+            const double near = std::max (0.25 * w0, 3.0 + 0.25 * w.n * std::abs (voice.slope) * h * w0);
+            const int from = std::clamp ((int) std::ceil (h * w0 - near), lo, hi + 1), to = std::clamp ((int) (h * w0 + near), from - 1, hi);
+            translate (source, o.data(), lo, from - 1, shift, angle, limitedGain.data(), bins);
+            translate (source, o.data(), from, to, shift, angle, binGain.data(), bins);
+            translate (source, o.data(), to + 1, hi, shift, angle, limitedGain.data(), bins);
         }
         if (! gated)
             for (int h = 1; h <= count; ++h)
@@ -1212,7 +1228,7 @@ int SpectralShifter::chooseOrder (int channels, long long c, long long room) noe
     return std::min (genericOrder, fits);
 }
 
-void SpectralShifter::genericFrame (int channels, double ratio, bool gated, bool fresh) noexcept
+void SpectralShifter::genericFrame (int channels, double ratio, double harmonicHz, bool gated, bool fresh) noexcept
 {
     const auto& w = bank->windows[(std::size_t) specOrder];
     const int bins = w.n / 2 + 1;
@@ -1423,11 +1439,15 @@ void SpectralShifter::genericFrame (int channels, double ratio, bool gated, bool
         for (int p = 0; p < peakCount; ++p)
         {
             const auto& k = peaks[(std::size_t) p];
+            // Harmonics of the f0 the tracker gives may need more than the residual limit.
+            const double h = harmonicHz > 0.0 ? std::round (k.w * binHz / harmonicHz) : 0.0;
+            const bool full = ! gated && h >= 1.0 && std::abs (k.w * binHz - h * harmonicHz) < 0.2 * harmonicHz;
             double g = gainAt (ratio * k.w * binHz);
-            if (residualLimit > 0.0)
+            if (residualLimit > 0.0 && ! full)
                 g = std::min (g, residualLimit);
             peakGain[(std::size_t) p] = g;
-            translate (source, o.data(), k.lo, k.hi, (int) std::lround ((ratio - 1.0) * k.w), k.theta, unityGain ? nullptr : limitedGain.data(), bins);
+            translate (source, o.data(), k.lo, k.hi, (int) std::lround ((ratio - 1.0) * k.w), k.theta,
+                       unityGain ? nullptr : (full ? binGain.data() : limitedGain.data()), bins);
         }
         for (int q = 0; q < modelled; ++q)
         {

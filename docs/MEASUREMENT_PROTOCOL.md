@@ -27,8 +27,8 @@ nota su segnali sintetici e lascia la qualità percepita ai test d'ascolto, che 
 |---|---|
 | Fondamenti | FFT contro DFT diretta; somma costante dell'overlap-add di Hann; `princarg`; rapporti di pitch esatti |
 | Analisi | YIN alle 9 fondamentali della specifica; rumore e silenzio non vocalizzati; true envelope (errore RMS alle armoniche, ripple tra armoniche < 1 dB); formanti LPC-10 di /a/ a 110/160/230 Hz |
-| Motori | phase vocoder accurato e ritardo puro a r = 1; PSOLA accurato con passaggio invariato del non vocalizzato; granulare accurato e ritardo esatto a r = 1 |
-| ZIPTA | latenza dichiarata per ogni profilo e motore; trasparenza a impostazioni neutre; bypass e mix 0 esatti; accuratezza end-to-end in cents (110/220/440 Hz × ±1, ±5, ±12 st); preservazione dei formanti contro il minimo teorico; nessuna energia creata fuori banda; spostamento dei formanti a pitch invariato; stereo Linked; indipendenza dal blocco dell'host in ogni configurazione; nessuna allocazione e uscita finita su ingressi patologici; PSOLA su vibrato senza ritardo; granulare senza modulazione d'ampiezza profonda |
+| Motori | phase vocoder accurato e ritardo puro a r = 1; accordi (energia fuori dai parziali), accordo con periodo comune non scambiato per una voce, relazioni di fase tra armoniche con e senza vibrato, attacchi senza pre-eco, trilli labiali, canali collegati; PSOLA accurato con passaggio invariato del non vocalizzato; granulare accurato e ritardo esatto a r = 1 |
+| ZIPTA | latenza dichiarata per ogni profilo e motore; trasparenza a impostazioni neutre in ogni modalità e motore; formanti in Low Latency e su voci basse; AUTO LEVEL; accordi nella modalità predefinita; suggerimento di High Quality; bypass e mix 0 esatti; accuratezza end-to-end in cents (110/220/440 Hz × ±1, ±5, ±12 st); preservazione dei formanti contro il minimo teorico; nessuna energia creata fuori banda; spostamento dei formanti a pitch invariato; stereo Linked; indipendenza dal blocco dell'host in ogni configurazione; nessuna allocazione e uscita finita su ingressi patologici; PSOLA su vibrato senza ritardo; granulare senza modulazione d'ampiezza profonda |
 | Plugin | ID dei parametri unici; salvataggio e ripristino dello stato; parametri mancanti al default; latenza dichiarata; bypass; MIDI note e pitch bend (con misura del pitch d'uscita); A/B; raccomandazioni delle modalità; Link |
 | Preset | ≥ 250 preset di fabbrica documentati con nomi unici; ogni preset si carica, non cambia qualità né bypass e produce audio finito; salvataggio, ricarica e cancellazione dei preset utente |
 
@@ -63,7 +63,29 @@ nota su segnali sintetici e lascia la qualità percepita ai test d'ascolto, che 
 - **Altro:** click (energia sopra 4 kHz oltre 25 dB sopra la mediana locale, assente nell'ingresso), livello, valori
   non finiti.
 
-## 5. Test d'ascolto (non ancora svolti)
+## 5. Materiale non vocale e fase (dalla 0.3.0)
+
+`Analysis/Python/material_eval.py`, con criteri e tolleranze fissati prima di cambiare il motore e misurati sulla 0.2.0
+(`Analysis/Reports/baseline_v0.2.0/material.json`):
+
+- **accordi:** energia fuori da ±5 Hz e ±10 cents dai parziali attesi, livelli dei parziali contro l'accordo ideale;
+- **strumenti sintetici con ideale noto** (archi con vibrati indipendenti, accordi di pianoforte, arpeggio pizzicato):
+  distanza log-spettrale dallo stesso brano sintetizzato già trasposto;
+- **attacchi:** pre-eco, tempo d'attacco, livello di picco;
+- **fase:** relazioni tra armoniche su vocali sintetiche e su canto registrato (VocalSet);
+- **Low Latency:** latenza, formanti, pitch, forma;
+- **volume:** differenza di loudness integrata BS.1770 su canto registrato.
+
+`--compare vecchio.json nuovo.json` elenca ogni caso peggiorato oltre la tolleranza.
+
+## 6. Tracciamento del pitch (PTDB-TUG)
+
+`Analysis/Python/tracker_eval.py` con `zpitch_trackbench`: 4718 frasi lette da 20 parlanti con la f0 di un laringografo
+(PTDB-TUG, ODbL 1.0, solo letto da una copia locale). F01–F05 e M01–M05 servono allo sviluppo, gli altri dieci soltanto
+al giudizio finale. Misure: errori oltre 600 cents, oltre il 20 %, entro 50 cents, vocalizzato riconosciuto, falsi
+allarmi, calibrazione. Tolleranze fissate prima: ottave +0.05 punti, riconoscimento −0.3, falsi allarmi +0.5.
+
+## 7. Test d'ascolto (non ancora svolti)
 
 Proposta per le prossime versioni, dalle note di ricerca:
 
