@@ -4,11 +4,11 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 0.3.0
+## [0.3.0] — 2026-12-21
 
-A new phase vocoder, chords that stay clean in every mode, formants at 10.6 ms of latency, automatic level
+A new phase vocoder, clean chords from Balanced quality up, formants at 10.6 ms of latency, automatic level
 compensation and a pitch tracker with fewer octave errors. Metrics and tolerances were fixed on 0.2.0 before the
-work started; the final validation is not complete yet.
+work started and did not change since.
 
 ### Added
 
@@ -25,7 +25,8 @@ work started; the final validation is not complete yet.
 - **AUTO LEVEL:** keeps the loudness of the transposed signal at that of the input (K-weighted as in ITU-R BS.1770,
   half a second, up to 12 dB). On in new instances, off in sessions saved before 0.3.0, never touched by presets.
 - **Octave decision in the pitch tracker:** two candidates an octave apart are weighed by the depth of their dips, by
-  the odd against the even harmonics of the lower one and by the running register of the voice.
+  the odd against the even harmonics of the lower one and by the running register of the voice. Errors an octave down
+  fell to about a third or less; errors an octave up grew in a few creaky voices.
 - **High Quality hint for chords** in Eco and Low Latency, whose frames are too short for them.
 - Tools: `material_eval.py` (chords, instruments with a known ideal, attacks, phase relations, loudness),
   `tracker_eval.py` with `zpitch_trackbench` (tracker against the laryngograph pitch of PTDB-TUG; the dataset is not

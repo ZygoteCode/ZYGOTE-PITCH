@@ -609,3 +609,47 @@ Non ho ritoccato i pesi dopo aver visto quei numeri.
 FFT radix-4 con SSE2 (coppia diretta e inversa di 16384 punti in 173 µs), un solo sistema per canale invece di tre, formanti
 rinnovati ogni 10.7 ms invece che a ogni frame. Le finestre di tutte le qualità sono calcolate in `prepare()`.
 
+### 7. Tracce dei formanti: due sulla stessa formante
+
+Trovato guardando l'immagine per il README, dove F1 e F2 d'uscita erano sovrapposte. Ogni traccia cercava da sola la stima più
+vicina: una formante mancata per due frame portava la sua traccia su quella accanto, e da lì in poi le due restavano unite.
+C'era già nella 0.1.1.
+
+- Nel monitor due formanti d'uscita coincidevano nell'84.6 % dei frame vocali (40 file di VocalSet, ±5 st); ora nello 0.1 %.
+- Sul suono, con +9 dB su una formante alla volta (25 file): F3 GAIN e F4 GAIN avevano in comune l'87 % dell'effetto, F1 e F2 il
+  57 %. Ora il 16 e il 26 %, e i quattro guadagni sono centrati a 675, 1320, 2750 e 3800 Hz.
+- Sulla vocale sintetica, stabile, non si vedeva nulla: F1–F3 rispondevano già bene. F4 lì non viene trovata, né prima né ora.
+- Effetto sulla modalità Adaptive, che allunga lo smoothing quando le formanti d'uscita si muovono più di quelle d'ingresso:
+  attivo nel 17.1 % dei frame, ora nel 19.1 %. Con i controlli per formante a zero l'uscita cambia di poco (differenza mediana
+  −77 dB in Auto, −35 nel vocoder) e le misure su VocalSet non si spostano.
+
+L'errore d'inviluppo del monitor contava anche il guadagno di AUTO LEVEL: tolto.
+
+### 8. Risultati finali
+
+Criteri e tolleranze fissati sulla 0.2.0 e mai cambiati. Tutto misurato sul binario pubblicato.
+
+**Materiali non vocali, fase, volume** (`material_eval.py`, 783 confronti): @@MAT@@ La segnalazione è il
+livello delle parziali di una quinta grave a +12 st in High Quality (1.92 → 2.46 dB): due parziali deboli a 5.8 Hz l'una
+dall'altra vicino a 10 kHz. L'energia fuori posto dello stesso accordo è scesa da −51 a −62 dB.
+
+**Segnali sintetici** (`validate.py`): solo miglioramenti. Vocoder in Balanced: 108 casi su 108 entro 0.003 cents, 55 Hz compresi
+(prima 101 entro 1 cent e 3 senza periodicità misurabile).
+
+**Voce registrata** (`compare_runs.py`, 200 file, 3200 render): 64 misure migliorano, 12 escono dalla tolleranza.
+
+| Segnalazione | 0.2.0 → 0.3.0 | Che cosa succede |
+|---|---|---|
+| Livello, Auto a +12 st e vocoder a ±12 st (3) | −3.7, +0.8, −6.5 → 0.0, +0.1, 0.0 dB | È AUTO LEVEL. Il comparatore, fissato prima, si aspetta il calo |
+| Inviluppo a terzi d'ottava, Auto a +12 st | 6.85 → 7.25 dB | File per file la variazione mediana è 0.00 dB (26 file salgono e 24 scendono di oltre 0.5). La mediana del gruppo cade nel vuoto tra voci gravi (3–6 dB) e acute (9–12) |
+| Lo stesso, scale veloci e forti | 6.93 → 8.00 dB | 19 file su 20 cambiano di meno di 0.5 dB; il ventesimo sta a cavallo della mediana. Sui picchi delle armoniche: 2.06 → 2.05 dB |
+| Lo stesso, vocoder a +12 st, voci soffiate | 12.4 → 13.5 dB | Il residuo alla nota originale scende da −38 a −56 dB: le bande senza armoniche sono più vuote, e la distanza in dB le conta |
+| Click, vocoder a −12 st | 0 → 5 in 200 render | Impulsi glottici di voci ruvide, prima spalmati, a pochi ms da quelli dell'ingresso |
+| Errore fine, lip trill in Auto a −5 st | 10.7 → 12.0 cents | Sugli stessi frame 10.87 → 10.93 |
+| Errori grossolani, lip trill in Auto a −12 st | 51.0 → 52.2 % | In entrambe lo stimatore aggancia il ritmo del trillo (32–37 Hz), non la nota |
+| Errori grossolani ed errore fine, lip trill con il vocoder a −12 st (2) | 8 → 40 %; 9.9 → 11.8 cents | Idem: cercando da 45 Hz in su gli errori sono 4.9 → 1.8 % |
+| Errore fine, parlato con il vocoder a −12 st | 6.7 → 8.2 cents | Una trasposizione perfetta (ricampionamento) ne misura 11.6: sotto quella soglia vince chi liscia di più |
+
+**Errori grossolani in Auto e PSOLA a ±5 st**, dentro la tolleranza ma sempre nello stesso verso (0.80 → 0.92 % in PSOLA a −5):
+un confronto appaiato su 100 file dà frame giusti dal 75.5 al 76.1 % e frame rimasti alla nota d'ingresso dallo 0.70 allo
+0.42 %. Quattro su cinque dei nuovi frame sbagliati prima non erano nemmeno periodici, quindi non contavano.

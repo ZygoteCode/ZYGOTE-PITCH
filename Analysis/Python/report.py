@@ -89,8 +89,9 @@ def tracker_section() -> list[str]:
         o, w = O[g], N[g]
         L.append(f"| {n} | {o['octave']:.2f} → {w['octave']:.2f} % | {o['down']:.2f} → {w['down']:.2f} % | {o['up']:.2f} → {w['up']:.2f} % | "
                  f"{o['recall']:.1f} → {w['recall']:.1f} % | {o['alarms']:.1f} → {w['alarms']:.1f} % |")
-    return L + ["", "Gli errori verso il basso scendono di 3–6 volte. Quelli verso l'alto restano quasi tutti in poche voci roche (F06, F08, "
-                "F10): le corde vocali alternano i periodi e il laringografo legge metà frequenza, mentre nell'audio, nel 60 % di quei "
+    ratios = [O[g]["down"] / N[g]["down"] for g in names]
+    return L + ["", f"Gli errori verso il basso scendono di {min(ratios):.1f}–{max(ratios):.1f} volte; quelli verso l'alto aumentano, perché nel "
+                "dubbio vince più spesso il periodo breve. Sono quasi tutti in poche voci roche (F06, F08, F10): le corde vocali alternano i periodi e il laringografo legge metà frequenza, mentre nell'audio, nel 60 % di quei "
                 "frame, il periodo più breve è almeno altrettanto regolare.", ""]
 
 
