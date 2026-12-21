@@ -69,14 +69,14 @@ TEST_CASE ("Parameter IDs are unique and the expected set is present", "[plugin]
                              params::id::brightness, params::id::tilt, params::id::intensity, params::id::smoothness,
                              params::id::lfoRate, params::id::lfoSync, params::id::lfoDivision, params::id::lfoPitch,
                              params::id::lfoFormant, params::id::midiMode, params::id::bendRange, params::id::mix,
-                             params::id::output, params::id::bypass })
+                             params::id::output, params::id::autoLevel, params::id::bypass })
         CHECK (ids.count (pid) == 1);
     for (std::size_t i = 0; i < 4; ++i)
     {
         CHECK (ids.count (params::id::formantShift[i]) == 1);
         CHECK (ids.count (params::id::formantGain[i]) == 1);
     }
-    CHECK (ids.size() == 35);
+    CHECK (ids.size() == 36);
 }
 
 TEST_CASE ("State save and restore reproduce every parameter", "[plugin][state]")
@@ -136,6 +136,34 @@ TEST_CASE ("Parameters missing from a session start from their defaults", "[plug
     };
     CHECK (std::abs (natural (params::id::pitch) - 7.0f) < 1.0e-3f);
     CHECK (std::abs (natural (params::id::tilt)) < 1.0e-3f);
+}
+
+TEST_CASE ("AUTO LEVEL is on in new instances and off in sessions saved before it existed", "[plugin][state][level]")
+{
+    Fixture f;
+    auto natural = [] (ZygotePitchProcessor& p) {
+        auto* prm = p.getValueTreeState().getParameter (params::id::autoLevel);
+        REQUIRE (prm != nullptr);
+        return prm->getValue();
+    };
+    CHECK (natural (f.proc) == 1.0f);
+    juce::MemoryBlock blob;
+    f.proc.getStateInformation (blob);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (blob.getData(), (int) blob.getSize());
+    REQUIRE (xml != nullptr);
+    for (auto* child = xml->getFirstChildElement(); child != nullptr; child = child->getNextElement())
+        if (child->getStringAttribute ("id") == params::id::autoLevel)
+        {
+            xml->removeChildElement (child, true);
+            break;
+        }
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*xml, old);
+    ZygotePitchProcessor other;
+    other.setStateInformation (old.getData(), (int) old.getSize());
+    CHECK (natural (other) == 0.0f);
+    // Presets leave it alone.
+    CHECK (params::isExcludedFromPresets (params::id::autoLevel));
 }
 
 TEST_CASE ("Reported latency follows quality, mode and engine", "[plugin][latency]")

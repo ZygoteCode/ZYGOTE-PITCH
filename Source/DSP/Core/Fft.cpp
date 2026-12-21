@@ -2,8 +2,54 @@
 
 #include "DSP/Core/MathUtils.h"
 
+#if defined(_M_X64) || defined(__SSE2__)
+ #define ZYGOTE_FFT_SSE2 1
+ #include <emmintrin.h>
+#else
+ #define ZYGOTE_FFT_SSE2 0
+#endif
+
 namespace zygote::pitch
 {
+namespace
+{
+    /** One complex number in a register (SSE2 on x64, plain doubles elsewhere: same operations). */
+#if ZYGOTE_FFT_SSE2
+    struct Cx
+    {
+        __m128d v;
+        static Cx load (const std::complex<double>* p) noexcept { return { _mm_loadu_pd (reinterpret_cast<const double*> (p)) }; }
+        void store (std::complex<double>* p) const noexcept { _mm_storeu_pd (reinterpret_cast<double*> (p), v); }
+        friend Cx operator+ (Cx a, Cx b) noexcept { return { _mm_add_pd (a.v, b.v) }; }
+        friend Cx operator- (Cx a, Cx b) noexcept { return { _mm_sub_pd (a.v, b.v) }; }
+        friend Cx operator* (Cx a, Cx b) noexcept
+        {
+            const __m128d re = _mm_mul_pd (a.v, _mm_unpacklo_pd (b.v, b.v));
+            const __m128d im = _mm_mul_pd (_mm_shuffle_pd (a.v, a.v, 1), _mm_unpackhi_pd (b.v, b.v));
+            return { _mm_add_pd (re, _mm_xor_pd (im, _mm_set_pd (0.0, -0.0))) };
+        }
+        Cx conj() const noexcept { return { _mm_xor_pd (v, _mm_set_pd (-0.0, 0.0)) }; }
+        Cx timesMinusJ() const noexcept { return { _mm_xor_pd (_mm_shuffle_pd (v, v, 1), _mm_set_pd (-0.0, 0.0)) }; } // (im, -re)
+        Cx swapped() const noexcept { return { _mm_shuffle_pd (v, v, 1) }; }
+        Cx scaled (double s) const noexcept { return { _mm_mul_pd (v, _mm_set1_pd (s)) }; }
+    };
+#else
+    struct Cx
+    {
+        double re, im;
+        static Cx load (const std::complex<double>* p) noexcept { return { p->real(), p->imag() }; }
+        void store (std::complex<double>* p) const noexcept { *p = { re, im }; }
+        friend Cx operator+ (Cx a, Cx b) noexcept { return { a.re + b.re, a.im + b.im }; }
+        friend Cx operator- (Cx a, Cx b) noexcept { return { a.re - b.re, a.im - b.im }; }
+        friend Cx operator* (Cx a, Cx b) noexcept { return { a.re * b.re - a.im * b.im, a.im * b.re + a.re * b.im }; }
+        Cx conj() const noexcept { return { re, -im }; }
+        Cx timesMinusJ() const noexcept { return { im, -re }; }
+        Cx swapped() const noexcept { return { im, re }; }
+        Cx scaled (double s) const noexcept { return { re * s, im * s }; }
+    };
+#endif
+} // namespace
+
 void RealFft::prepare (int order)
 {
     n = 1 << order;
@@ -20,16 +66,24 @@ void RealFft::prepare (int order)
                 r |= 1 << (bits - 1 - b);
         bitReverse[(std::size_t) i] = r;
     }
-    twiddles.resize ((std::size_t) std::max (1, half / 2));
-    for (int k = 0; k < half / 2; ++k)
-        twiddles[(std::size_t) k] = std::polar (1.0, -kTwoPi * k / half);
-    splitTwiddles.resize ((std::size_t) half + 1);
-    for (int k = 0; k <= half; ++k)
+    // Radix-4 stages of quarter length h: factors of the second, third and fourth element, in the order of use.
+    oddStage = (bits & 1) != 0;
+    twiddles.clear();
+    twiddles.reserve ((std::size_t) std::max (1, 2 * half));
+    for (int h = oddStage ? 2 : 1; 4 * h <= half; h *= 4)
+        for (int k = 0; k < h; ++k)
+        {
+            twiddles.push_back (std::polar (1.0, -kTwoPi * k / (2.0 * h)));
+            twiddles.push_back (std::polar (1.0, -kTwoPi * k / (4.0 * h)));
+            twiddles.push_back (std::polar (1.0, -kTwoPi * 3.0 * k / (4.0 * h)));
+        }
+    splitTwiddles.resize ((std::size_t) half / 2 + 1);
+    for (int k = 0; k <= half / 2; ++k)
         splitTwiddles[(std::size_t) k] = std::polar (1.0, -kTwoPi * k / n);
     work.assign ((std::size_t) half, Complex {});
 }
 
-void RealFft::complexFft (Complex* data, bool inv) noexcept
+void RealFft::complexFft (Complex* data) noexcept
 {
     for (int i = 0; i < half; ++i)
     {
@@ -37,23 +91,34 @@ void RealFft::complexFft (Complex* data, bool inv) noexcept
         if (j > i)
             std::swap (data[i], data[j]);
     }
-    for (int len = 2; len <= half; len <<= 1)
-    {
-        const int step = half / len;
-        const int h = len / 2;
-        for (int start = 0; start < half; start += len)
+    if (oddStage)
+        for (int i = 0; i < half; i += 2)
         {
-            for (int k = 0; k < h; ++k)
+            const Cx a = Cx::load (data + i), b = Cx::load (data + i + 1);
+            (a + b).store (data + i);
+            (a - b).store (data + i + 1);
+        }
+    const Complex* w = twiddles.data();
+    for (int h = oddStage ? 2 : 1; 4 * h <= half; h *= 4)
+    {
+        for (int start = 0; start < half; start += 4 * h)
+        {
+            Complex* d = data + start;
+            const Complex* f = w;
+            for (int k = 0; k < h; ++k, f += 3)
             {
-                Complex w = twiddles[(std::size_t) (k * step)];
-                if (inv)
-                    w = std::conj (w);
-                const Complex a = data[start + k];
-                const Complex b = data[start + k + h] * w;
-                data[start + k] = a + b;
-                data[start + k + h] = a - b;
+                const Cx a = Cx::load (d + k);
+                const Cx b = Cx::load (d + k + h) * Cx::load (f);
+                const Cx c = Cx::load (d + k + 2 * h) * Cx::load (f + 1);
+                const Cx e = Cx::load (d + k + 3 * h) * Cx::load (f + 2);
+                const Cx p = a + b, m = a - b, s = c + e, u = (c - e).timesMinusJ();
+                (p + s).store (d + k);
+                (m + u).store (d + k + h);
+                (p - s).store (d + k + 2 * h);
+                (m - u).store (d + k + 3 * h);
             }
         }
+        w += 3 * h;
     }
 }
 
@@ -62,38 +127,42 @@ void RealFft::forward (const double* input, Complex* output) noexcept
     // Pack even/odd samples into a half-size complex sequence.
     for (int i = 0; i < half; ++i)
         work[(std::size_t) i] = Complex (input[2 * i], input[2 * i + 1]);
-    complexFft (work.data(), false);
-    // Split: X[k] = E[k] + W^k O[k], with E/O recovered from Z[k] and conj(Z[half - k]).
+    complexFft (work.data());
+    // Split: X[k] = E[k] + W^k O[k], with E/O recovered from Z[k] and conj(Z[half - k]);
+    // X[half - k] = conj (E[k] - W^k O[k]).
     const Complex z0 = work[0];
     output[0] = Complex (z0.real() + z0.imag(), 0.0);
     output[half] = Complex (z0.real() - z0.imag(), 0.0);
-    for (int k = 1; k < half; ++k)
+    for (int k = 1; k <= half / 2; ++k)
     {
-        const Complex zk = work[(std::size_t) k];
-        const Complex zc = std::conj (work[(std::size_t) (half - k)]);
-        const Complex e = 0.5 * (zk + zc);
-        const Complex o = Complex (0.0, -0.5) * (zk - zc);
-        output[k] = e + splitTwiddles[(std::size_t) k] * o;
+        const Cx zk = Cx::load (&work[(std::size_t) k]), zc = Cx::load (&work[(std::size_t) (half - k)]).conj();
+        const Cx e = (zk + zc).scaled (0.5);
+        const Cx o = (zk - zc).scaled (0.5).timesMinusJ() * Cx::load (&splitTwiddles[(std::size_t) k]);
+        (e + o).store (output + k);
+        if (k != half - k)
+            (e - o).conj().store (output + half - k);
     }
 }
 
 void RealFft::inverse (const Complex* input, double* output) noexcept
 {
-    // Rebuild Z[k] = E[k] + j O[k] from the Hermitian half spectrum, then inverse half FFT.
-    for (int k = 0; k < half; ++k)
-    {
-        const Complex xk = input[k];
-        const Complex xc = std::conj (input[half - k]);
-        const Complex e = 0.5 * (xk + xc);
-        const Complex o = 0.5 * (xk - xc) * std::conj (splitTwiddles[(std::size_t) k]);
-        work[(std::size_t) k] = e + Complex (0.0, 1.0) * o;
-    }
-    complexFft (work.data(), true);
+    // Rebuild Z[k] = E[k] + j O[k] from the Hermitian half spectrum; the inverse transform is the
+    // forward one with real and imaginary parts exchanged before and after.
     const double scale = 1.0 / half;
+    for (int k = 0; k <= half / 2; ++k)
+    {
+        const Cx xk = Cx::load (input + k), xc = Cx::load (input + half - k).conj();
+        const Cx e = (xk + xc).scaled (0.5 * scale);
+        const Cx o = ((xk - xc).scaled (0.5 * scale) * Cx::load (&splitTwiddles[(std::size_t) k]).conj()).timesMinusJ();
+        (e - o).swapped().store (&work[(std::size_t) k]); // - (-j O) = + j O
+        if (k != 0 && k != half - k)
+            (e + o).conj().swapped().store (&work[(std::size_t) (half - k)]);
+    }
+    complexFft (work.data());
     for (int i = 0; i < half; ++i)
     {
-        output[2 * i] = work[(std::size_t) i].real() * scale;
-        output[2 * i + 1] = work[(std::size_t) i].imag() * scale;
+        output[2 * i] = work[(std::size_t) i].imag();
+        output[2 * i + 1] = work[(std::size_t) i].real();
     }
 }
 

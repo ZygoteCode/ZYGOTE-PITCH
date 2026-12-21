@@ -280,12 +280,12 @@ void ZygotePitchProcessor::setStateInformation (const void* data, int sizeInByte
     for (const auto& child : tree)
         present.add (child.getProperty ("id").toString());
     state.replaceState (tree);
-    // Parameters missing from the session (saved by an older version) start from their defaults
-    // instead of keeping whatever this instance held.
+    // Parameters missing from the session (saved by an older version) start from their defaults (or from
+    // the value that keeps the session's sound) instead of keeping whatever this instance held.
     for (auto* p : getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
             if (! present.contains (ranged->getParameterID()))
-                ranged->setValueNotifyingHost (ranged->getDefaultValue());
+                ranged->setValueNotifyingHost (params::valueForOlderSessions (*ranged));
 }
 
 juce::AudioProcessorEditor* ZygotePitchProcessor::createEditor()

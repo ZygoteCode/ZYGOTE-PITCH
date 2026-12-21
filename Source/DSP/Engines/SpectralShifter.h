@@ -1,0 +1,260 @@
+#pragma once
+
+#include "DSP/Core/Fft.h"
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <utility>
+#include <vector>
+
+namespace zygote::pitch
+{
+/** Frequency-domain pitch shifter of the Pitch Transformation Engine (docs/MATHEMATICS.md 3.1): a phase
+    vocoder whose frames are modelled as sinusoids plus a residual.
+
+    Frames. Every frame has a reference instant c. The product of analysis and synthesis window is the same
+    p = Hann^2 of length Ls (the span) around c for every frame, whatever the analysis length N: the analysis
+    window reaches A = N - B samples into the past and B ahead, and the synthesis window is p / wa. So the
+    latency is B + Ls / 2 - 1 and the time spread of a frame is Ls, while N (the frequency resolution) can
+    change from frame to frame: long for steady chords, short after an onset, for noise and for vibrato.
+
+    Partials. The amplitudes of the partials are the least-squares fit of window transforms W (k - w_p) to the
+    spectrum (coordinate descent, strongest first); each partial is written again as W around r w_p, i.e. moved
+    by its exact, fractional shift. What the model does not explain (noise, modulation) stays in the residual,
+    whose regions of influence are translated by the nearest integer and rotated like their partial.
+
+    Rotation. Partial p is rotated by theta_p, the accumulated difference between synthesis and analysis phase:
+    d theta_p = (r - 1) (measured phase advance of p between two references).
+      Harmonic mode (one voice): theta_h = h D, d D = (r - 1) (phase advance of the fundamental), so every
+      period keeps the waveform of the input. f0 is acquired from the pitch tracker and then followed by the
+      shifter itself from the phase advance of all harmonics, measured at the centre of gravity of wa^2, where
+      a frequency error does not disturb the phase.
+      Generic mode (chords, noise, anything): partials are tracked one by one, with a smoothed frequency.
+
+    Onsets. A jump of the high-frequency energy marks an onset at a sample t0. Frames with c < t0 see only the
+    signal before it and write only before it, frames with c >= t0 only after it (1 ms crossfade, normalised by
+    the summed windows), and partials born there start with theta = (r - 1) w (c - t0): their phases agree at
+    t0, so the attack stays an attack.
+
+    Linked channels share partials, rotations and gains, so their level and phase differences are unchanged.
+    With r = 1 and unit gain the output is the delayed input. No allocation after prepare(). */
+class SpectralShifter
+{
+public:
+    static constexpr int kMaxChannels = 2;
+    using Complex = RealFft::Complex;
+
+    /** Frame layout (sizes in samples, orders as powers of two). */
+    struct Layout
+    {
+        int span = 2048;     // Ls
+        int reach = 1024;    // B, >= Ls / 2; for an N-point analysis min (B, N / 2) is used
+        int overlap = 4;     // hop = Ls / overlap
+        int mainOrder = 11;  // spectrum handed to the frame callback; harmonic mode
+        int minOrder = 11;   // shortest analysis of the generic mode
+        int maxOrder = 13;   // longest analysis of the generic mode
+        bool operator== (const Layout&) const = default;
+    };
+
+    /** Per-frame information handed to the frame callback (formant processing, pitch, analysis). */
+    struct FrameView
+    {
+        const double* refMagnitude = nullptr; // main spectrum of the reference signal, N / 2 + 1 magnitudes; null in
+                                              // frames that keep the last gain (only the pitch is asked for)
+        int numBins = 0;
+        double ratio = 1.0;
+        double formantRatio = 1.0;            // passed through from the caller
+        long long centreTime = 0;             // input time of the frame's reference
+        long long endTime = 0;                // input time of the newest sample
+        double levelPower = 0.0;              // mean power within the span
+        bool transient = false;               // the first frame after an onset
+        double tonality = 0.0;                // 0 .. 1: steady partials that are not one voice (chords), previous frame
+        bool severalNotes = false;            // the tracker's f0 is only the common period of several notes, previous frame
+        double* gain = nullptr;               // N / 2 + 1 output gains on the main grid (pre-filled with 1), or null
+        double f0Hz = 0.0;                    // written by the callback: fundamental at the reference, 0 = unknown
+        double f0Confidence = 0.0;            // written by the callback
+        long long f0Time = 0;                 // written by the callback: the input time f0Hz describes
+        double residualGainLimit = 0.0;       // written by the callback: largest gain of what is not a harmonic (0 = none)
+    };
+    using FrameCallback = std::function<void (FrameView&)>;
+
+    void prepare (double sampleRate, int maxOrder, int maxSpan, int numChannels);
+    /** Selects the frame layout (within the prepared maxima) and resets the state. No allocation. */
+    void configure (const Layout& layout) noexcept;
+    void reset() noexcept;
+
+    /** Onset sensitivity 0..1 (0.5: energy four times the maximum of the last 32 ms). */
+    void setTransientSensitivity (double s) noexcept { transientSensitivity = s; }
+    /** Share of the untransposed signal in the first milliseconds after an onset, 0..1. */
+    void setTransientBlend (double b) noexcept { transientBlend = b; }
+    void setFrameCallback (FrameCallback cb) { frameCallback = std::move (cb); }
+
+    /** ratio and formant ratio are sampled at frame boundaries. severalNotesPerSample receives 1 while the material
+        is periodic for the tracker but its partials do not belong to one note (the state of the frame whose
+        reference lies reach - 1 samples before the sample). */
+    void process (const double* const* in, double* const* out, int numChannels, int numSamples, const double* ratioPerSample,
+                  const double* formantRatioPerSample = nullptr, double* severalNotesPerSample = nullptr) noexcept;
+
+    [[nodiscard]] int latency() const noexcept { return lay.reach + lay.span / 2 - 1; }
+    [[nodiscard]] int hop() const noexcept { return hopSize; }
+    [[nodiscard]] int mainFftSize() const noexcept { return 1 << lay.mainOrder; }
+    /** State of the last frame (monitoring and tests). */
+    [[nodiscard]] bool lastFrameHarmonic() const noexcept { return harmonicActive; }
+    [[nodiscard]] int lastFrameOrder() const noexcept { return lastOrder; }
+    [[nodiscard]] int onsetCount() const noexcept { return onsetTotal; }
+    [[nodiscard]] double trackedF0() const noexcept { return harmonicActive ? voice.reference : 0.0; }
+    /** 0..1: the material is tonal but not one voice (chords, several notes). */
+    [[nodiscard]] double polyphonicTonality() const noexcept { return polyTonal; }
+    [[nodiscard]] bool severalNotesActive() const noexcept { return severalNotes; }
+    [[nodiscard]] int reach() const noexcept { return lay.reach; }
+    /** Renewals of the gain per second. */
+    [[nodiscard]] double gainRate() const noexcept { return fs / (hopSize * gainFrames); }
+
+private:
+    static constexpr int kMinOrder = 9, kMaxOrders = 17;
+    static constexpr int kHalfLobe = 16;     // window transforms are used within +- 16 bins
+    static constexpr int kTableStep = 64;    // samples per bin of the window transform table
+    static constexpr int kLobe = 2 * kHalfLobe + 1;
+    static constexpr int kMaxPartials = 192;
+    static constexpr int kMaxTracks = 1024;
+
+    struct WindowSet
+    {
+        int n = 0, past = 0, ahead = 0;      // N, A, B
+        double centre = 0.0;                 // centre of gravity of wa^2 (samples from the reference)
+        double sum = 1.0;                    // sum of wa (amplitude scale)
+        std::vector<double> analysis;        // wa, index 0 = reference - A
+        std::vector<double> synthesis;       // p / wa over the span
+        std::vector<double> re, im;          // W on the 1 / kTableStep grid
+    };
+
+    struct Peak
+    {
+        int bin = 0, lo = 0, hi = 0;         // region of influence [lo, hi]
+        double w = 0.0;                      // frequency (bins)
+        double theta = 0.0;
+        int track = -1, age = 0;
+        bool modelled = false;
+    };
+
+    struct Track
+    {
+        double hz = 0.0, phase = 0.0, theta = 0.0, level = 0.0;
+        int age = 0;
+    };
+
+    static constexpr int kVoiceHistory = 64;
+    struct Voice                             // harmonic mode
+    {
+        bool valid = false;
+        double hz = 0.0;                     // f0 at the centre of gravity
+        double slope = 0.0;                  // d ln f0 / d sample
+        double reference = 0.0;              // f0 at the reference
+        double previousReference = 0.0;
+        double rotation = 0.0;               // D
+        int order = 0, count = 0, mismatch = 0, doubt = 0;
+        std::array<double, kMaxPartials> phase {}, level {};
+        std::array<std::pair<long long, double>, kVoiceHistory> history {}; // (reference, f0) of the last frames
+        int frames = 0;
+        std::array<double, kMaxPartials> deviation {}; // of each partial from h f0 (cents), averaged
+        double inharmonicity = 0.0;          // their energy-weighted RMS (cents)
+        double deviationWeight = 0.0;        // 1 - e^{-time / averaging time}
+        double meanCents = 0.0, spreadCents2 = 0.0; // mean and variance of the pitch over the same time
+        int oddFrames = 0, betweenFrames = 0; // consecutive frames that do not fit one harmonic series / with other partials
+        long long blockedUntil = 0, chordUntil = 0; // no harmonic mode before this time; several notes until
+    };
+
+    void processFrame (int channels, double ratio, double formantRatio) noexcept;
+    void detectOnset (double reference) noexcept;
+    void detectTrill() noexcept;
+    void buildWindow (int order) noexcept;
+    void loadSpectra (int order, int channels, long long c, const double* gate) noexcept;
+    [[nodiscard]] Complex windowTransform (const WindowSet& w, double offset) const noexcept;
+    void lobeOf (const WindowSet& w, double freq, double* re, double* im, int& first) const noexcept;
+    void prepareLobes (const WindowSet& w, int count, const double* freq, int bins) noexcept;
+    void solve (int count, const int* order, Complex* residualSpectrum, Complex* amplitudes, int bins, int iterations) const noexcept;
+    void fitModel (const WindowSet& w, int count, int channels, int bins, int refBins) noexcept;
+    void addPartial (const WindowSet& w, double freq, Complex a, Complex* outSpectrum, int bins) const noexcept;
+    static void translate (const Complex* from, Complex* to, int lo, int hi, int shift, double angle, const double* g, int bins) noexcept;
+    void gridGain (int bins) noexcept;
+    [[nodiscard]] double attackShare (long long when) const noexcept;
+    bool harmonicFrame (int channels, double ratio, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept;
+    [[nodiscard]] double refineF0 (double hz, int bins) const noexcept;
+    [[nodiscard]] bool tracksHarmonic (double hz) const noexcept;
+    void genericFrame (int channels, double ratio, bool gated, bool fresh) noexcept;
+    int chooseOrder (int channels, long long c, long long room) noexcept;
+    [[nodiscard]] double gainAt (double hz) const noexcept;
+
+    double fs = 48000.0;
+    int preparedChannels = 1, preparedOrder = 13, preparedSpan = 4096;
+    Layout lay, built { 0, 0, 0, 0, 0, 0 }; // active; the one the windows were built for
+    int hopSize = 512;
+    double transientSensitivity = 0.5, transientBlend = 0.0;
+    FrameCallback frameCallback;
+
+    std::array<RealFft, kMaxOrders> ffts;
+    std::array<WindowSet, kMaxOrders> windows;
+    std::vector<double> product;             // p, normalised to overlap-add to one
+    std::vector<double> spanGate, analysisGate;
+
+    std::array<std::vector<double>, kMaxChannels> ring, acc;
+    std::vector<double> weight;
+    int ringMask = 0, accMask = 0;
+    long long t = -1;                        // newest input time
+
+    // Spectra of the current analysis (channels, their mean) and work buffers.
+    int specOrder = 0;
+    bool channelsEqual = false;
+    std::array<std::vector<Complex>, kMaxChannels> spectrum, residual, output;
+    std::vector<Complex> refSpectrum, refResidual;
+    std::vector<double> refMagnitude, mainMagnitude, gain, timeBuffer;
+    std::vector<double> binGain, limitedGain; // gain on the current grid; the same below the residual limit
+    bool unityGain = true;
+    std::array<std::vector<Complex>, kMaxChannels> amplitude;
+    std::vector<Complex> refAmplitude;
+    std::vector<double> lobeRe, lobeIm;      // window transforms of the partials being fitted
+    std::vector<int> lobeFirst, solveOrder;
+    std::vector<double> lobeEnergy;
+    std::array<double, kMaxPartials> partialFreq {}, harmonicPhase {};
+    std::array<int, kMaxPartials> modelIndex {};
+    std::array<Complex, kMaxTracks> peakAmplitude {};
+    std::array<double, kMaxTracks> peakGain {};
+    double residualLimit = 0.0;
+    int mainBins = 0;
+    int gainFrames = 1, gainAge = 0;         // frames per renewal of the gain
+
+    std::vector<Peak> peaks;
+    int peakCount = 0;
+    std::vector<Track> tracks, nextTracks;
+    int trackCount = 0;
+    Voice voice;
+    bool harmonicActive = false, severalNotes = false;
+    int lastOrder = 0, genericOrder = 0, orderAge = 0;
+    double polyTonal = 0.0;
+    std::array<double, kMaxOrders> concentration {}; // log2 C_N relative to the shortest analysis, smoothed
+    long long concentrationRoom = 0;
+    int measuredOrder = 0;                   // longest analysis read since the last onset
+
+    // Onsets.
+    static constexpr int kOnsetBlocks = 24, kOnsetHistory = 8;
+    int blockSize = 64, blockFill = 0, blockCount = 0;
+    double blockEnergy = 0.0, previousRef = 0.0;
+    std::array<double, kOnsetBlocks> blockHistory {};
+    std::vector<double> emphasised;          // squared pre-emphasised signal of the last two blocks
+    std::array<long long, kOnsetHistory> onsets {};
+    int onsetTotal = 0;
+    double onsetClock = 0.0;                 // integral of (r - 1) dt since the last onset (seconds)
+    double onsetAge = 0.0;                   // time since the last onset (seconds)
+    long long lastCentre = 0;
+
+    // Trills (level modulated at 15 .. 40 Hz).
+    static constexpr int kTrillWaves = 6, kLevelBlocks = 16;
+    std::array<double, kLevelBlocks> levelBlocks {}; // mean power of the last blocks
+    double levelEnergy = 0.0, trillPeak = 0.0;
+    std::array<std::array<double, 2>, 2> trillState {};
+    int trillWaves = 0, trillLength = 0;
+    bool trillPositive = false;
+};
+
+} // namespace zygote::pitch

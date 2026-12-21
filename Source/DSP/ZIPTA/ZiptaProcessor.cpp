@@ -17,6 +17,32 @@ namespace
     constexpr double kGranularMinDelayMs = 1.5;
 
     int scaleOrder (double fs) noexcept { return std::clamp ((int) std::lround (std::log2 (fs / 48000.0)), -1, 2); }
+
+    /** Frame layout of the phase vocoder per quality (docs/MATHEMATICS.md 3.1), sizes at 44.1 / 48 kHz,
+        doubled at 88.2 / 96 kHz and so on. Latency = reach + span / 2 - 1. */
+    SpectralShifter::Layout layoutFor (QualityMode q, int overlapBoost, double fs) noexcept
+    {
+        //                                  span  reach overlap main min max order
+        static constexpr SpectralShifter::Layout table[kNumQualities] = {
+            { 2048, 1024, 4, 11, 11, 12 },  // Eco
+            { 512, 256, 4, 11, 10, 13 },    // Low Latency
+            { 2048, 1024, 4, 11, 11, 14 },  // Balanced
+            { 2048, 3072, 4, 12, 11, 14 },  // High Quality
+            { 2048, 3072, 8, 12, 11, 14 },  // Ultra
+            { 3072, 6656, 8, 13, 12, 14 },  // Offline Master
+        };
+        auto l = table[std::clamp ((int) q, 0, kNumQualities - 1)];
+        const int scale = scaleOrder (fs);
+        const auto resize = [scale] (int n) { return scale >= 0 ? n << scale : n >> -scale; };
+        l.span = resize (l.span);
+        l.reach = resize (l.reach);
+        l.overlap = std::min (16, l.overlap * overlapBoost);
+        l.mainOrder += scale;
+        l.minOrder += scale;
+        l.maxOrder += scale;
+        return l;
+    }
+    constexpr int kMaxLayoutOrder = 14, kMaxLayoutSpan = 3072, kMaxLayoutLatency = 6656 + 3072 / 2; // at 48 kHz
     /** PSOLA latency: grain construction needs 0.25 + 1 + 2 maximum periods at 60 Hz (search
         window, mark spacing, grain half-length at a formant factor of 0.5): 2600 samples at
         48 kHz; plus the pitch lookahead, so that each mark gets the estimate describing its own
@@ -56,22 +82,19 @@ namespace zygote::pitch
 //==================================================================================================
 ZiptaProcessor::Config ZiptaProcessor::resolve (const ZiptaParameters& p, double sampleRate, int channels) noexcept
 {
-    static constexpr int baseOrder[kNumQualities] = { 11, 11, 11, 12, 12, 13 };
-    static constexpr int baseOverlap[kNumQualities] = { 4, 4, 8, 8, 16, 16 };
     const auto st = strategyFor (p.mode);
-    const int qi = std::clamp ((int) p.quality, 0, kNumQualities - 1);
 
     Config c;
     c.channels = std::clamp (channels, 1, kMaxChannels);
     c.stereo = c.channels < 2 ? StereoMode::Linked : p.stereo;
-    c.pvOrder = std::clamp (baseOrder[qi] + scaleOrder (sampleRate), 10, 15);
-    c.pvOverlap = std::min (16, baseOverlap[qi] * st.overlapBoost);
+    c.pv = layoutFor (p.quality, st.overlapBoost, sampleRate);
 
     Algorithm a = p.algorithm;
     if (a == Algorithm::Auto)
     {
+        // PSOLA needs three periods of look-ahead: Low Latency uses the phase vocoder with short frames.
         if (p.quality == QualityMode::LowLatency)
-            a = Algorithm::Granular;
+            a = st.preferred == Algorithm::Granular ? Algorithm::Granular : Algorithm::PhaseVocoder;
         else
         {
             a = st.preferred;
@@ -85,7 +108,7 @@ ZiptaProcessor::Config ZiptaProcessor::resolve (const ZiptaParameters& p, double
     c.usePv = a == Algorithm::PhaseVocoder || a == Algorithm::Hybrid;
     c.usePsola = a == Algorithm::Psola || a == Algorithm::Hybrid;
     c.useGranular = a == Algorithm::Granular;
-    c.pvLatency = (1 << c.pvOrder) - 1;
+    c.pvLatency = c.pv.reach + c.pv.span / 2 - 1;
     c.psLatency = psolaLatencyFor (sampleRate);
     c.grLatency = granularLatencyFor (sampleRate);
     c.latency = 0;
@@ -108,17 +131,19 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
 {
     fs = sampleRate > 0.0 ? sampleRate : 48000.0;
     preparedChannels = std::clamp (numChannels, 1, kMaxChannels);
-    maxPvOrder = std::clamp (13 + scaleOrder (fs), 10, 15);
-    const int maxLatency = std::max ({ (1 << maxPvOrder), psolaLatencyFor (fs), granularLatencyFor (fs) }) + 16;
+    const int scale = scaleOrder (fs);
+    const auto resize = [scale] (int n) { return scale >= 0 ? n << scale : n >> -scale; };
+    const int maxPvOrder = kMaxLayoutOrder + scale;
+    const int maxLatency = std::max ({ resize (kMaxLayoutLatency), psolaLatencyFor (fs), granularLatencyFor (fs) }) + 16;
 
     for (int s = 0; s < 2; ++s)
     {
         auto& st = streams[(std::size_t) s];
         const int ch = s == 0 ? preparedChannels : 1;
-        st.pv.prepare (fs, maxPvOrder, ch);
+        st.pv.prepare (fs, maxPvOrder, resize (kMaxLayoutSpan), ch);
         st.ps.prepare (fs, ch, psolaLatencyFor (fs), 60.0);
         st.gr.prepare (fs, ch, kGranularWindowMs, kGranularMinDelayMs);
-        st.fp.prepare (maxPvOrder, fs);
+        st.fp.prepare (13 + scale, fs);
         st.src.prepare (fs);
         for (int c = 0; c < kMaxChannels; ++c)
         {
@@ -129,6 +154,8 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
             st.grAlign[(std::size_t) c].prepare (maxLatency);
         }
         st.psVoiced.assign (kControlInterval, 0.0);
+        st.pvSeveral.assign (kControlInterval, 0.0);
+        st.pvSeveralAlign.prepare (maxLatency);
         st.psVoicedAlign.prepare (maxLatency);
         setupStream (st, s);
     }
@@ -172,6 +199,7 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
     for (int i = 0; i < MonitorSnapshot::kPoints; ++i)
         gridHz[(std::size_t) i] = 40.0 * std::pow (fMax / 40.0, (double) i / (MonitorSnapshot::kPoints - 1));
 
+    loudness.prepare (fs);
     aParam = onePoleCoefficient (kParamTauS, fs);
     aGain = onePoleCoefficient (kGainTauS, fs);
     aWeight = onePoleCoefficient (kWeightTauS, fs);
@@ -181,38 +209,38 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
 
     prepared = true;
     config = {};
-    config.pvOrder = -1; // force applyConfig
+    config.latency = -1; // force applyConfig
     applyConfig (resolve (params, fs, preparedChannels));
     reset();
 }
 
 void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
 {
-    s.pv.setFrameCallback ([this, index] (PhaseVocoderShifter::FrameView& v) {
+    s.pv.setFrameCallback ([this, index] (SpectralShifter::FrameView& v) {
         auto& st = streams[(std::size_t) index];
-        const long long now = v.frameEndTime;
-        const auto e = st.src.query (now - st.pv.fftSize() / 2, now);
-        const int n = st.pv.fftSize();
-        double sum = 0.0;
-        for (int i = n / 4; i < 3 * n / 4; ++i)
-            sum += v.rawRefFrame[i] * v.rawRefFrame[i];
+        const auto e = st.src.query (v.centreTime, v.endTime);
+        v.f0Hz = e.voiced ? e.f0Hz : 0.0;
+        v.f0Confidence = e.voiced ? e.confidence : 0.0;
+        v.f0Time = e.describes;
+        if (v.gain == nullptr)
+            return;
+        const bool voiced = e.voiced && ! v.severalNotes;
         FrameSource src;
-        src.f0Hz = e.voiced ? e.f0Hz : 0.0;
-        src.voicedConfidence = e.voiced ? e.confidence : 0.0;
+        src.f0Hz = voiced ? e.f0Hz : 0.0;
+        src.voicedConfidence = voiced ? e.confidence : 0.0;
         src.candidateF0Hz = e.candidateF0Hz;
         src.pitchSpreadCents = pitchSpreadCents;
-        src.voiceLike = ! (e.voiced && e.confidence > 0.5) && e.aperiodicity < 0.5 && e.levelDb > -70.0
+        src.voiceLike = ! v.severalNotes && ! (e.voiced && e.confidence > 0.5) && e.aperiodicity < 0.5 && e.levelDb > -70.0
                         && e.levelDb > st.src.voicedReferenceDb() - 30.0;
-        src.levelDb = powerToDb (sum / (n / 2));
+        src.levelDb = powerToDb (v.levelPower);
         if (e.voiced && e.confidence > 0.7)
             st.voicedLevelDb = src.levelDb + 0.97 * (st.voicedLevelDb - src.levelDb);
         src.voicedReferenceDb = st.voicedLevelDb;
         src.transient = v.transient;
-        v.f0Hz = e.voiced ? e.f0Hz : 0.0;
-        v.f0Confidence = e.voiced ? e.confidence : 0.0;
+        src.tonality = v.tonality * (1.0 - src.voicedConfidence);
         auto settings = formantSettingsFor (index);
         settings.formantRatio = v.formantRatio;
-        v.nonHarmonicGainLimit = dbToAmplitude (std::max (0.0, settings.maxCorrectionDb));
+        v.residualGainLimit = dbToAmplitude (std::max (0.0, settings.maxCorrectionDb));
         st.fp.process (v.refMagnitude, v.ratio, src, settings, v.gain);
     });
     auto query = [this, index] (long long when, long long now) {
@@ -253,9 +281,8 @@ void ZiptaProcessor::applyConfig (const Config& c) noexcept
     config = c;
     for (auto& st : streams)
     {
-        st.pv.configure (c.pvOrder, c.pvOverlap);
-        st.pv.setLinked (c.stereo == StereoMode::Linked);
-        st.fp.configure (c.pvOrder, fs / std::max (1, st.pv.hop()));
+        st.pv.configure (c.pv);
+        st.fp.configure (c.pv.mainOrder, st.pv.gainRate());
         st.ps.reset();
         st.gr.reset();
         st.src.reset(); // keeps the trackers on the engines' time base
@@ -267,6 +294,7 @@ void ZiptaProcessor::applyConfig (const Config& c) noexcept
             st.grAlign[(std::size_t) ch].reset();
         }
         st.psVoicedAlign.reset();
+        st.pvSeveralAlign.reset();
     }
     for (auto& d : dryDelay)
         d.reset();
@@ -278,17 +306,19 @@ void ZiptaProcessor::applyConfig (const Config& c) noexcept
 void ZiptaProcessor::reset() noexcept
 {
     applyConfig (config);
-    lowVoiceRing.fill (0);
+    loudness.reset();
+    chordRing.fill (0);
     pitchMeanCents = pitchVarCents = 0.0;
     pitchSpreadCents = 1.0e3;
     pitchSpreadValid = false;
-    lowVoicePos = voicedTicks = lowTicks = 0;
+    chordPos = audibleTicks = chordTicks = 0;
     suggestedQuality = QualityMode::Count;
     pitchSemis = std::clamp (params.pitchSemitones + params.pitchCents / 100.0 + params.midiPitchOffset, -36.0, 36.0);
     formantSemis = std::clamp (params.formantSemitones, -36.0, 36.0);
     mixNow = params.mix;
     gainNow = dbToAmplitude (params.outputGainDb);
     bypassMix = params.bypass ? 1.0 : 0.0;
+    neutralMix = pitchSemis == 0.0 && formantSemis == 0.0 ? 1.0 : 0.0;
     fadeIn = 1.0;
     lfoPhase = 0.0;
     sampleCounter = 0;
@@ -452,7 +482,7 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
         if (cfg.usePv)
         {
             double* out[2] = { st.pvOut[0].data(), st.pvOut[1].data() };
-            st.pv.process (in, out, st.channels, len, ratioBuf.data(), alphaBuf.data());
+            st.pv.process (in, out, st.channels, len, ratioBuf.data(), alphaBuf.data(), st.pvSeveral.data());
         }
         if (cfg.usePsola)
         {
@@ -473,6 +503,9 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
     const long long chunkStart = A.src.time() - len + 1;
     const double mixTarget = params.mix, gainTarget = dbToAmplitude (params.outputGainDb);
     const double bypassTarget = params.bypass ? 1.0 : 0.0;
+    bool staticNeutral = params.pitchLfoDepth == 0.0 && params.formantLfoDepth == 0.0 && params.formantTilt == 0.0 && params.formantIntensity == 1.0;
+    for (std::size_t i = 0; i < 4; ++i)
+        staticNeutral = staticNeutral && params.formantShift[i] == 0.0 && params.formantGain[i] == 0.0;
     for (int n = 0; n < len; ++n)
     {
         double wPs = cfg.usePsola ? 1.0 : 0.0;
@@ -485,8 +518,12 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
             // at the original pitch (docs/DEVELOPMENT_LOG.md).
             const long long tn = chunkStart + n;
             const auto e = A.src.query (tn - cfg.latency, tn);
+            // PSOLA moves one voice; the vocoder tells when the partials belong to several notes (a chord
+            // whose common period the tracker follows).
+            A.pvSeveralAlign.push (A.pvSeveral[(std::size_t) n]);
+            const double oneNote = 1.0 - A.pvSeveralAlign.read (cfg.latency - cfg.pv.reach);
             const double target = (strategy.allowPsola || params.algorithm == Algorithm::Hybrid)
-                                      ? smoothstep (e.voiced ? e.confidence : 0.0, 0.55, 0.85)
+                                      ? oneNote * smoothstep (e.voiced ? e.confidence : 0.0, 0.55, 0.85)
                                             * (std::abs (pitchSemis) <= 12.0 ? 1.0 : 0.0) * (e.f0Hz >= 70.0 ? 1.0 : 0.0)
                                       : 0.0;
             weightPsola = target + aWeight * (weightPsola - target);
@@ -553,6 +590,30 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
         dryDelay[1].push (dryIn[1][(std::size_t) n]);
         const double d0 = dryDelay[0].read (cfg.latency), d1 = dryDelay[1].read (cfg.latency);
 
+        // With nothing to change the output is the delayed input itself, whatever the engine: PSOLA at ratio 1
+        // returns the same waveform moved by a fraction of a period, which would comb with a dry signal.
+        const bool neutral = staticNeutral && std::abs (ratioBuf[(std::size_t) n] - 1.0) < 1.0e-5
+                             && std::abs (alphaBuf[(std::size_t) n] - 1.0) < 1.0e-5;
+        neutralMix = std::clamp (neutralMix + (neutral ? bypassStep : -bypassStep), 0.0, 1.0);
+        if (neutralMix >= 1.0)
+        {
+            w0 = d0;
+            w1 = d1;
+        }
+        else if (neutralMix > 0.0)
+        {
+            w0 += neutralMix * (d0 - w0);
+            w1 += neutralMix * (d1 - w1);
+        }
+
+        // AUTO LEVEL acts on the transposed signal, before mix and output gain.
+        {
+            const double dry[2] = { d0, d1 }, wetNow[2] = { w0, w1 };
+            const double g = loudness.process (dry, wetNow, C, params.autoLevel);
+            w0 *= g;
+            w1 *= g;
+        }
+
         mixNow = mixTarget + aGain * (mixNow - mixTarget);
         gainNow = gainTarget + aGain * (gainNow - gainTarget);
         if (bypassMix < bypassTarget)
@@ -599,15 +660,19 @@ void ZiptaProcessor::controlTick() noexcept
     const auto e = src.query (src.time(), src.time());
     const bool audible = src.levelDb() > src.floorDb() + 20.0;
 
-    // Low-voice detector: share of confidently voiced ticks below 70 Hz over the last ~2 s.
+    // Chord detector: share of the audible ticks of the last ~2 s with steady partials of several notes. The
+    // vocoder finds steady partials outside its one-voice mode; several notes are either not periodic for the
+    // tracker or do not fit the harmonic series of the period it found.
     {
-        auto& slot = lowVoiceRing[(std::size_t) lowVoicePos];
-        voicedTicks -= slot != 0 ? 1 : 0;
-        lowTicks -= slot == 2 ? 1 : 0;
-        slot = (e.voiced && e.confidence > 0.7 && src.levelDb() > -70.0) ? (e.f0Hz < 70.0 ? 2 : 1) : 0;
-        voicedTicks += slot != 0 ? 1 : 0;
-        lowTicks += slot == 2 ? 1 : 0;
-        lowVoicePos = (lowVoicePos + 1) % kLowVoiceWindow;
+        const bool several = config.usePv && ! A.pv.lastFrameHarmonic() && A.pv.polyphonicTonality() > 0.6
+                             && (A.pv.severalNotesActive() || ((! e.voiced || e.confidence < 0.7) && e.aperiodicity > 0.1));
+        auto& slot = chordRing[(std::size_t) chordPos];
+        audibleTicks -= slot != 0 ? 1 : 0;
+        chordTicks -= slot == 2 ? 1 : 0;
+        slot = src.levelDb() > -60.0 ? (several ? 2 : 1) : 0; // not relative to the floor: a held chord is its own floor
+        audibleTicks += slot != 0 ? 1 : 0;
+        chordTicks += slot == 2 ? 1 : 0;
+        chordPos = (chordPos + 1) % kChordWindow;
     }
 
     // Pitch spread over ~300 ms (exponential mean and variance of the pitch in cents).
@@ -632,9 +697,11 @@ void ZiptaProcessor::controlTick() noexcept
             pitchSpreadValid = false;
             pitchSpreadCents = 1.0e3;
         }
-        const bool coarseFrames = config.usePv && config.pvOrder - scaleOrder (fs) <= 11;
-        const bool lowVoice = voicedTicks >= kLowVoiceWindow / 4 && lowTicks * 10 >= voicedTicks * 6;
-        suggestedQuality = (lowVoice && coarseFrames) ? QualityMode::High : QualityMode::Count;
+        // Eco and Low Latency cannot separate close partials: chords are worth more look-ahead. The quality is
+        // never changed automatically because it changes the latency.
+        const bool shortFrames = config.usePv && (params.quality == QualityMode::Eco || params.quality == QualityMode::LowLatency);
+        const bool chords = audibleTicks >= kChordWindow / 3 && chordTicks * 10 >= audibleTicks * 6;
+        suggestedQuality = (chords && shortFrames) ? QualityMode::High : QualityMode::Count;
     }
 
     // Artifact Prediction Engine: risk factors and per-engine risk.
@@ -920,11 +987,12 @@ void ZiptaProcessor::runMonitor() noexcept
     snap.transientRate = (float) streams[0].src.onsetRate();
     snap.stereoCorrelationIn = (float) cIn;
     snap.stereoCorrelationOut = (float) cOut;
+    snap.autoLevelDb = params.autoLevel ? (float) loudness.gainDb() : 0.0f;
     snap.latencySamples = config.latency;
     snap.strategies = strategies;
     snap.recommendedAlgorithm = (int) recommended;
     snap.recommendedQuality = suggestedQuality == QualityMode::Count ? -1 : (int) suggestedQuality;
-    snap.lowVoiceShare = voicedTicks > 0 ? (float) lowTicks / (float) voicedTicks : 0.0f;
+    snap.chordShare = audibleTicks > 0 ? (float) chordTicks / (float) audibleTicks : 0.0f;
     snap.serial = ++monitorSerial;
     monitor.publish();
 }

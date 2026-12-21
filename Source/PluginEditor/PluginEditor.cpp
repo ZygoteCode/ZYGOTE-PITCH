@@ -58,18 +58,24 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
       bypass (p.getValueTreeState(), id::bypass, "BYPASS",
               "Bypass with a 20 ms crossfade. The output stays delayed by the reported latency, so the host's "
               "delay compensation remains valid."),
+      autoLevel (p.getValueTreeState(), id::autoLevel, "AUTO LEVEL",
+                 "Keeps the loudness of the transposed signal at that of the input (K-weighted, as in BS.1770, over half a "
+                 "second, up to 12 dB). A transposition with the formants held is quieter upwards. The button shows the gain "
+                 "in use; pauses hold it. Presets never change this setting."),
       quality (p.getValueTreeState(), id::quality, "Quality",
-               "Analysis resolution, CPU and latency. Eco, Low Latency and Balanced use 2048-point frames at 48 kHz "
-               "(Low Latency with the Auto engine takes the granular path); High and Ultra 4096; Offline Master 8192. "
-               "Ultra and Offline Master add overlap. The latency is reported to the host. Presets never change this "
-               "setting.", false),
+               "Look-ahead of the phase vocoder, CPU and latency (48 kHz): Low Latency 10.6 ms, Eco and Balanced 42.6 ms, "
+               "High and Ultra 85.3 ms, Offline Master 170.6 ms; engines with PSOLA need at least 82.2 ms. More look-ahead "
+               "separates close partials better (chords, strings); a voice is the same from Low Latency up. Ultra doubles "
+               "the overlap. The latency is reported to the host. Presets never change this setting.", false),
       engine (p.getValueTreeState(), id::algorithm, "Engine",
               "Auto: the mode's preferred engine. Phase Vocoder: any material, polyphonic included. PSOLA: "
-              "monophonic voice, best attack and consonant integrity. Granular: lowest latency, rougher on large "
-              "shifts. Hybrid: PSOLA on confident monophonic voice, phase vocoder elsewhere, blended continuously.", false),
+              "monophonic voice, consonants pass untouched. Granular: 12.5 ms and little CPU, formants follow the pitch, "
+              "rougher on large shifts. Hybrid: PSOLA on confident monophonic voice, phase vocoder elsewhere, blended "
+              "continuously.", false),
       transient (p.getValueTreeState(), id::transient, "Transients", c::transient,
-                 "Keeps onsets sharp: phases restart on detected attacks and part of the unshifted attack is kept in "
-                 "those frames (attacks carry little pitch)."),
+                 "Sensitivity of the attack detection. Frames never mix the sound before and after an attack; in modes that "
+                 "keep a share of the untransposed attack (Transient Preserve) this also sets how much of its first "
+                 "milliseconds is kept."),
       consonants (p.getValueTreeState(), id::consonants, "Consonants", c::identity,
                   "Unvoiced consonants (s, sh, f, t) keep their original spectral envelope instead of being "
                   "formant-processed."),
@@ -123,9 +129,9 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
     formantReadout.setJustificationType (juce::Justification::topLeft);
     engineStatus.setJustificationType (juce::Justification::topLeft);
 
-    qualitySuggestion.setTooltip ("The voice stays below 70 Hz: with the current quality the analysis frame (2048 points) cannot "
-                                  "resolve its harmonics and transposed bass notes lose accuracy. High Quality uses 4096-point "
-                                  "frames (more latency). Nothing changes until you click.");
+    qualitySuggestion.setTooltip ("Chords detected: the frames of Eco and Low Latency are too short to separate their partials, which "
+                                  "adds roughness. High Quality looks further ahead (85.3 ms of latency). Nothing changes until you "
+                                  "click.");
     qualitySuggestion.setColour (juce::TextButton::buttonColourId, c::warning.withAlpha (0.35f));
     qualitySuggestion.onClick = [this] {
         if (! haveSnapshot || snapshot.recommendedQuality < 0)
@@ -183,7 +189,7 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
 
     for (juce::Component* comp : std::initializer_list<juce::Component*> {
              &modeSelector, &presetBar, &inputMeter, &outputMeter, &spectrumView, &pitchView, &artifactMonitor, &pitch,
-             &fine, &formant, &preserve, &mix, &output, &link, &bypass, &quality, &engine, &latencyLabel, &transient,
+             &fine, &formant, &preserve, &mix, &output, &link, &bypass, &autoLevel, &quality, &engine, &latencyLabel, &transient,
              &consonants, &breath, &brightness, &smoothness, &intensity, &tilt, &identityHint, &formantReadout, &lfoRate,
              &lfoPitch, &lfoFormant, &bendRange, &lfoSync, &lfoDivision, &midiMode, &modulationHint, &stereo, &integrity,
              &applyRecommended, &engineStatus, &aButton, &bButton, &copyButton, &advancedButton, &pageIdentity,
@@ -406,6 +412,7 @@ void ZygotePitchEditor::resized()
 
     auto right = r.removeFromRight (px (110.0f));
     output.setBounds (right.removeFromBottom (px (100.0f)));
+    autoLevel.setBounds (right.removeFromBottom (px (28.0f)).reduced (px (2.0f), px (2.0f)));
     outputMeter.setBounds (right.reduced (0, px (2.0f)));
     r.removeFromRight (px (10.0f));
 
@@ -477,6 +484,10 @@ void ZygotePitchEditor::updateReadouts()
     const auto integrityMode = (zp::IntegrityMode) juce::roundToInt (vts.getRawParameterValue (id::integrity)->load());
     applyRecommended.setEnabled (integrityMode == zp::IntegrityMode::Assisted && haveSnapshot);
     qualitySuggestion.setVisible (haveSnapshot && snapshot.recommendedQuality >= 0);
+    const bool levelOn = vts.getRawParameterValue (id::autoLevel)->load() >= 0.5f;
+    const float levelDb = std::abs (snapshot.autoLevelDb) < 0.05f ? 0.0f : snapshot.autoLevelDb;
+    autoLevel.button.setButtonText (levelOn && haveSnapshot ? "AUTO " + juce::String (levelDb > 0.0f ? "+" : "") + juce::String (levelDb, 1) + " dB"
+                                                            : juce::String ("AUTO LEVEL"));
 
     const auto mm = (MidiMode) juce::roundToInt (vts.getRawParameterValue (id::midiMode)->load());
     const bool synced = vts.getRawParameterValue (id::lfoSync)->load() >= 0.5f;

@@ -3,9 +3,10 @@
 #include "DSP/Analysis/SourceTracker.h"
 #include "DSP/Analysis/SpectralEnvelope.h"
 #include "DSP/Core/Buffers.h"
-#include "DSP/Engines/PhaseVocoderShifter.h"
 #include "DSP/Engines/PsolaShifter.h"
+#include "DSP/Engines/SpectralShifter.h"
 #include "DSP/ZIPTA/FormantProcessor.h"
+#include "DSP/ZIPTA/LoudnessMatcher.h"
 #include "DSP/ZIPTA/Telemetry.h"
 #include "DSP/ZIPTA/ZiptaParameters.h"
 
@@ -65,7 +66,7 @@ public:
 private:
     struct Config
     {
-        int pvOrder = 11, pvOverlap = 8;
+        SpectralShifter::Layout pv;
         bool usePv = true, usePsola = false, useGranular = false;
         bool hybrid = false;
         Algorithm resolved = Algorithm::PhaseVocoder;
@@ -79,7 +80,7 @@ private:
 
     struct Stream
     {
-        PhaseVocoderShifter pv;
+        SpectralShifter pv;
         PsolaShifter ps;
         GranularShifter gr;
         FormantProcessor fp;
@@ -89,6 +90,8 @@ private:
         std::array<DelayLine, kMaxChannels> pvAlign, psAlign, grAlign;
         std::vector<double> psVoiced;   // PSOLA voiced share per output sample (hybrid blend)
         DelayLine psVoicedAlign;
+        std::vector<double> pvSeveral;  // 1 where the vocoder finds several notes (hybrid blend)
+        DelayLine pvSeveralAlign;
         double voicedLevelDb = -120.0;
     };
 
@@ -100,7 +103,7 @@ private:
     [[nodiscard]] FormantSettings formantSettingsFor (int streamIndex) const noexcept;
 
     double fs = 48000.0;
-    int preparedChannels = 2, maxPvOrder = 13;
+    int preparedChannels = 2;
     bool prepared = false;
     ZiptaParameters params;
     ModeStrategy strategy = strategyFor (ProcessingMode::Vocal);
@@ -111,10 +114,12 @@ private:
     std::vector<double> ratioBuf, alphaBuf;
     std::array<std::vector<double>, kMaxChannels> dryIn, wet;
     std::array<DelayLine, kMaxChannels> dryDelay;
+    LoudnessMatcher loudness;
 
     // Smoothed controls and temporal continuity.
     double pitchSemis = 0.0, formantSemis = 0.0, aParam = 0.0;
     double mixNow = 1.0, gainNow = 1.0, bypassMix = 0.0, bypassStep = 0.0, aGain = 0.0;
+    double neutralMix = 0.0; // 1: nothing to change, the delayed input passes
     double fadeIn = 1.0, fadeStep = 0.0;
     double lfoPhase = 0.0;
     double weightPsola = 0.0, aWeight = 0.0;
@@ -128,12 +133,10 @@ private:
     double transientSensitivity = 0.5, transientBlend = 0.0, smoothnessBoost = 0.0, correctionLimitDb = 24.0;
     Algorithm recommended = Algorithm::Auto;
 
-    // Low-voice detector (control rate): voiced ticks of the last ~2 s and how many lie below 70 Hz. With 2048-point
-    // frames such fundamentals are not resolved (docs/VALIDATION.md), so High Quality is suggested; the quality is
-    // never changed automatically because it changes the latency.
-    static constexpr int kLowVoiceWindow = 384;
-    std::array<std::uint8_t, kLowVoiceWindow> lowVoiceRing {}; // 0 = not voiced, 1 = voiced >= 70 Hz, 2 = voiced < 70 Hz
-    int lowVoicePos = 0, voicedTicks = 0, lowTicks = 0;
+    // Chord detector (control rate): audible ticks of the last ~2 s and how many hold several notes.
+    static constexpr int kChordWindow = 384;
+    std::array<std::uint8_t, kChordWindow> chordRing {}; // 0 = silent, 1 = audible, 2 = several notes
+    int chordPos = 0, audibleTicks = 0, chordTicks = 0;
     QualityMode suggestedQuality = QualityMode::Count;
     // Pitch spread (cents, standard deviation of 1200 log2 f0 over ~300 ms of confidently voiced ticks):
     // vibrato and glides raise it; it gates the harmonic-peak envelope (FormantProcessor).

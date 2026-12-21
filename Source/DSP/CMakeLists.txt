@@ -7,8 +7,8 @@ add_library(zpitch_dsp STATIC
     Analysis/PitchTracker.cpp
     Analysis/SpectralEnvelope.cpp
     Analysis/SourceTracker.cpp
-    Engines/PhaseVocoderShifter.cpp
     Engines/PsolaShifter.cpp
+    Engines/SpectralShifter.cpp
     ZIPTA/FormantProcessor.cpp
     ZIPTA/ZiptaParameters.cpp
     ZIPTA/ZiptaProcessor.cpp

@@ -113,7 +113,9 @@ void FormantProcessor::process (const double* magnitude, double ratio, const Fra
             rawEnv[(std::size_t) k] = harmonicShare >= 1.0 ? harmEnv[(std::size_t) k]
                                                            : rawEnv[(std::size_t) k] + harmonicShare * (harmEnv[(std::size_t) k] - rawEnv[(std::size_t) k]);
     }
-    const double tau = 0.040 * clamp01 (s.smoothness);
+    // The partials of a chord beat: their envelope is averaged over 0.2 s, or its corrections would modulate
+    // the steady partials.
+    const double tau = std::max (0.040 * clamp01 (s.smoothness), 0.2 * clamp01 (src.tonality));
     const double a = (hasPrevious && ! src.transient) ? onePoleCoefficient (tau, framesPerSec) : 0.0;
     for (int k = 0; k < bins; ++k)
         env[(std::size_t) k] = rawEnv[(std::size_t) k] + a * (env[(std::size_t) k] - rawEnv[(std::size_t) k]);

@@ -40,11 +40,16 @@ namespace id
     inline constexpr const char* bendRange   = "bendRange";
     inline constexpr const char* mix         = "mix";
     inline constexpr const char* output      = "output";
+    inline constexpr const char* autoLevel   = "autoLevel";
     inline constexpr const char* bypass      = "bypass";
 } // namespace id
 
-/** Version of the saved state layout (stored as an attribute; used to migrate old sessions). */
-inline constexpr int kStateVersion = 1;
+/** Version of the saved state layout (stored as an attribute). 2: autoLevel (0.3.0). */
+inline constexpr int kStateVersion = 2;
+
+/** Value of a parameter that a saved session does not contain because it is older than the parameter:
+    the default, except where the default would change how the session sounds. */
+float valueForOlderSessions (const juce::RangedAudioParameter& parameter);
 
 /** How incoming MIDI moves the pitch: pitch bend (+-bendRange), notes (transposition relative
     to middle C = MIDI note 60, last note priority, back to 0 when every note is released) or both. */
@@ -70,8 +75,8 @@ inline constexpr std::array<LfoDivision, 13> kLfoDivisions { {
     { "1/4T", 2.0 / 3.0 }, { "1/4", 1.0 }, { "1/4.", 1.5 }, { "1/2", 2.0 }, { "1/2.", 3.0 },
     { "1 bar", -1.0 }, { "2 bars", -2.0 }, { "4 bars", -4.0 } } };
 
-/** True for parameters that presets neither store nor apply: bypass, and the quality profile,
-    which sets the plugin latency and CPU cost (a choice for the session, not part of a sound). */
+/** True for parameters that presets neither store nor apply: bypass, the quality profile, which sets
+    the plugin latency and CPU cost, and AUTO LEVEL (choices for the session, not part of a sound). */
 bool isExcludedFromPresets (const juce::String& parameterId);
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -126,6 +131,7 @@ private:
     std::atomic<float>* bendRange {};
     std::atomic<float>* mix {};
     std::atomic<float>* output {};
+    std::atomic<float>* autoLevel {};
     std::atomic<float>* bypass {};
 };
 

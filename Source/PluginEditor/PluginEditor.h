@@ -65,7 +65,7 @@ private:
 
     // Main row.
     ui::Knob pitch, fine, formant, preserve, mix, output;
-    ui::Toggle link, bypass;
+    ui::Toggle link, bypass, autoLevel;
     ui::ChoiceBox quality, engine;
     juce::Label latencyLabel;
     juce::TextButton qualitySuggestion { "USE HIGH QUALITY" };

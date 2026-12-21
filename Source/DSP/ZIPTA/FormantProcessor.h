@@ -34,6 +34,7 @@ struct FrameSource
     double levelDb = -120.0;           // frame level
     double voicedReferenceDb = -120.0; // recent level of voiced frames (for breath detection)
     bool transient = false;
+    double tonality = 0.0;             // 0 .. 1: steady partials of several notes
 };
 
 /** Formant Preservation + Formant Transformation + the envelope part of Identity Preservation

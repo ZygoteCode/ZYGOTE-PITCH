@@ -74,7 +74,13 @@ const char* midiModeName (MidiMode m) noexcept
 
 bool isExcludedFromPresets (const juce::String& parameterId)
 {
-    return parameterId == id::bypass || parameterId == id::quality;
+    return parameterId == id::bypass || parameterId == id::quality || parameterId == id::autoLevel;
+}
+
+float valueForOlderSessions (const juce::RangedAudioParameter& parameter)
+{
+    // Sessions from before 0.3.0 were balanced by ear without the level compensation.
+    return parameter.getParameterID() == id::autoLevel ? 0.0f : parameter.getDefaultValue();
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
@@ -130,6 +136,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     addFloat (layout, id::mix, "Mix", NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f, formatPercent, "");
     addFloat (layout, id::output, "Output", NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f, formatDb, "dB");
+    layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::autoLevel, 1 }, "Auto Level", true));
     layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::bypass, 1 }, "Bypass", false));
     return layout;
 }
@@ -175,6 +182,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     bendRange = get (id::bendRange);
     mix = get (id::mix);
     output = get (id::output);
+    autoLevel = get (id::autoLevel);
     bypass = get (id::bypass);
 }
 
@@ -210,6 +218,7 @@ PluginParameters ParameterReader::read() const noexcept
     z.formantLfoDepth = lfoFormant->load (relaxed);
     z.mix = mix->load (relaxed);
     z.outputGainDb = output->load (relaxed);
+    z.autoLevel = autoLevel->load (relaxed) >= 0.5f;
     z.bypass = bypass->load (relaxed) >= 0.5f;
     out.link = link->load (relaxed) >= 0.5f;
     out.midiMode = (MidiMode) index (midiMode, (int) MidiMode::Count);

@@ -102,6 +102,7 @@ struct ZiptaParameters
     double midiPitchOffset = 0.0;    // semitones from MIDI pitch bend / notes (set by the plugin)
 
     double mix = 1.0;                // 0..1
+    bool autoLevel = true;           // keep the loudness of the output at that of the input
     double outputGainDb = 0.0;       // -24..24
     bool bypass = false;
 };

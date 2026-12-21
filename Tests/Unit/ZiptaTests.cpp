@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <random>
@@ -62,6 +63,7 @@ ZiptaParameters transparent (double semis = 0.0)
     auto p = modeDefaults (ProcessingMode::Transparent);
     p.algorithm = Algorithm::PhaseVocoder;
     p.pitchSemitones = semis;
+    p.autoLevel = false; // the tests look at the engine itself
     return p;
 }
 
@@ -189,14 +191,135 @@ TEST_CASE ("Reported latency matches every quality and algorithm", "[zipta][late
     CHECK (ZiptaProcessor::latencyFor (p, kFs) == 4095);
     p.quality = QualityMode::LowLatency;
     p.algorithm = Algorithm::Auto;
-    CHECK (ZiptaProcessor::latencyFor (p, kFs) < 1000); // granular path, about 12.5 ms
+    CHECK (ZiptaProcessor::latencyFor (p, kFs) == 511); // vocoder with short frames, 10.6 ms
+    p.mode = ProcessingMode::Creative;
+    CHECK (ZiptaProcessor::latencyFor (p, kFs) == 600); // granular, 12.5 ms
+}
+
+TEST_CASE ("Low Latency keeps the formants", "[zipta][latency][formant]")
+{
+    // Up to 0.2.0 Low Latency was the granular engine, whose formants follow the pitch (harmonic-level error of the
+    // vowel at +5 st: 9-15 dB).
+    const double f0 = GENERATE (110.0, 150.0, 220.0);
+    const double st = GENERATE (-5.0, 5.0);
+    const double r = semitonesToRatio (st);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.quality = QualityMode::LowLatency;
+    p.pitchSemitones = st;
+    const auto x = vowel (kFs, 2.0, f0, kVowelA, 0.4);
+    const auto y = toDouble (render ({ toFloat (x) }, p)[0]);
+    const auto levels = harmonicLevelsDb (y, f0 * r);
+    std::vector<double> d;
+    for (std::size_t k = 1; k < levels.size(); ++k)
+    {
+        const double f = (double) k * f0 * r;
+        if (f >= 300.0 && f <= 3500.0 && f / r >= 300.0 && f / r <= 3500.0)
+            d.push_back (levels[k] - 20.0 * std::log10 (envelopeAt (f, kVowelA)));
+    }
+    INFO ("f0 " << f0 << " shift " << st << ": harmonic-level error " << rmsAboutMean (d) << " dB");
+    CHECK (rmsAboutMean (d) < 5.0);
+}
+
+TEST_CASE ("AUTO LEVEL keeps the loudness and is exactly neutral without a transposition", "[zipta][level]")
+{
+    const double st = GENERATE (-12.0, 5.0, 12.0);
+    const auto x = toFloat (vowel (kFs, 4.0, 180.0, kVowelA, 0.3));
+    auto energyDb = [] (const FSignal& s, std::size_t from, std::size_t to) {
+        double e = 0.0;
+        for (std::size_t i = from; i < to; ++i)
+            e += (double) s[i] * s[i];
+        return 10.0 * std::log10 (e / (double) (to - from) + 1.0e-20);
+    };
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = st;
+    p.autoLevel = true;
+    int lat = 0;
+    const auto on = render ({ x }, p, 512, 0, &lat)[0];
+    p.autoLevel = false;
+    const auto off = render ({ x }, p)[0];
+    const double in = energyDb (x, 96000, 144000), a = energyDb (on, 96000 + (std::size_t) lat, 144000 + (std::size_t) lat),
+                 b = energyDb (off, 96000 + (std::size_t) lat, 144000 + (std::size_t) lat);
+    INFO ("shift " << st << ": level change " << b - in << " dB without, " << a - in << " dB with AUTO LEVEL");
+    CHECK (std::abs (a - in) < 1.5); // the gain matches the K-weighted loudness, not the plain energy
+    CHECK (std::abs (a - in) < std::abs (b - in) + 0.5);
+
+    p.autoLevel = true;
+    p.pitchSemitones = 0.0;
+    const auto same = render ({ x }, p, 512, 0, &lat)[0];
+    float worst = 0.0f;
+    for (std::size_t i = (std::size_t) lat + 4096; i < x.size(); ++i)
+        worst = std::max (worst, std::abs (same[i] - x[i - (std::size_t) lat]));
+    CHECK (worst < 1.0e-6f);
+}
+
+TEST_CASE ("The loudness matcher follows a level change, holds it through pauses and is limited", "[zipta][level]")
+{
+    LoudnessMatcher m;
+    m.prepare (kFs);
+    const auto x = harmonic (kFs, 1.0, 220.0, 0.4);
+    auto run = [&] (double wetGain, double dryGain, int samples) {
+        double g = 1.0;
+        for (int i = 0; i < samples; ++i)
+        {
+            const double d = dryGain * x[(std::size_t) i % x.size()], w = wetGain * d;
+            g = m.process (&d, &w, 1, true);
+        }
+        return amplitudeToDb (g);
+    };
+    CHECK (std::abs (run (0.5, 1.0, 96000) - 6.02) < 0.05);
+    CHECK (std::abs (run (0.5, 1.0e-4, 96000) - 6.02) < 0.05); // a pause with a little noise: held
+    CHECK (std::abs (run (0.01, 1.0, 144000) - 12.0) < 0.05);  // limited
+    m.reset();
+    CHECK (run (1.0, 1.0, 48000) == 0.0);
+}
+
+TEST_CASE ("Chords stay clean in the default mode", "[zipta][chords]")
+{
+    // Vocal, Balanced, Auto (hybrid): PSOLA must not take a chord for a voice. Before 0.3.0 the spurious energy of
+    // these chords was between -5 and +2 dB.
+    struct Chord { std::array<double, 4> notes; };
+    const auto c = GENERATE (Chord { { 220.0, 261.63, 329.63, 0.0 } }, Chord { { 261.63, 329.63, 392.0, 0.0 } },
+                             Chord { { 174.61, 220.0, 261.63, 329.63 } });
+    const double st = 5.0, r = semitonesToRatio (st);
+    Signal x ((std::size_t) (2.6 * kFs), 0.0);
+    for (double f : c.notes)
+        for (int k = 1; f > 0.0 && k * f < 4000.0; ++k)
+            for (std::size_t i = 0; i < x.size(); ++i)
+                x[i] += 0.1 / k * std::sin (kTwoPi * k * f * (double) i / kFs + 1.7 * k + f);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = st;
+    const auto y = toDouble (render ({ toFloat (x) }, p)[0]);
+    constexpr int order = 16, n = 1 << order;
+    RealFft fft;
+    fft.prepare (order);
+    std::vector<double> frame (n);
+    std::vector<RealFft::Complex> spec (n / 2 + 1);
+    const std::size_t start = y.size() - (std::size_t) n - 1000;
+    for (int i = 0; i < n; ++i)
+        frame[(std::size_t) i] = y[start + (std::size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / n));
+    fft.forward (frame.data(), spec.data());
+    double on = 0.0, off = 0.0;
+    for (int k = 80; k <= n / 2; ++k)
+    {
+        const double f = k * kFs / n;
+        bool near = false;
+        for (double note : c.notes)
+            near = near || (note > 0.0 && std::abs (f - std::max (1.0, std::round (f / (note * r))) * note * r) < std::max (8.0, 0.006 * f));
+        (near ? on : off) += std::norm (spec[(std::size_t) k]);
+    }
+    INFO ("first note " << c.notes[0] << " Hz: energy off the partials " << 10.0 * std::log10 (off / on) << " dB");
+    CHECK (10.0 * std::log10 (off / on) < -30.0);
 }
 
 TEST_CASE ("Neutral settings are transparent: the output is the input delayed by the latency", "[zipta][transparency]")
 {
+    // In every mode and engine; up to 0.2.0 PSOLA (and with it the default mode) returned the waveform moved by a
+    // fraction of a period.
     const auto x = toFloat (vowel (kFs, 1.5, 140.0, kVowelA, 0.4));
     int lat = 0;
-    const auto y = render ({ x }, transparent(), 512, 0, &lat);
+    ZiptaParameters p = modeDefaults ((ProcessingMode) GENERATE (range (0, kNumModes)));
+    p.algorithm = (Algorithm) GENERATE (range (0, kNumAlgorithms));
+    const auto y = render ({ x }, p, 512, 0, &lat);
     double worst = 0.0;
     for (std::size_t i = (std::size_t) lat + 4800; i < x.size(); ++i)
         worst = std::max (worst, (double) std::abs (y[0][i] - x[i - (std::size_t) lat]));
@@ -548,7 +671,7 @@ TEST_CASE ("Phase vocoder keeps the level of a vibrato voice (zero-phase framing
     }
     const double levelDb = 10.0 * std::log10 (ey / ex);
     INFO ("vibrato +-" << depth << " st, shift " << st << ": level change " << levelDb << " dB");
-    CHECK (std::abs (levelDb) < 1.5);
+    CHECK (std::abs (levelDb) < 1.0);
 }
 
 TEST_CASE ("Hybrid does not let untransposed PSOLA grains through when confidence dips", "[zipta][hybrid]")
@@ -593,20 +716,33 @@ TEST_CASE ("Hybrid does not let untransposed PSOLA grains through when confidenc
     CHECK (hybrid < -25.0);
 }
 
-TEST_CASE ("Low voices get a High Quality suggestion, nothing else does", "[zipta][quality]")
+TEST_CASE ("Chords get a High Quality suggestion where the frames are short, nothing else does", "[zipta][quality]")
 {
-    struct Case { double f0; QualityMode quality; int expected; };
-    const auto c = GENERATE (Case { 55.0, QualityMode::Balanced, (int) QualityMode::High },
-                             Case { 62.0, QualityMode::Eco, (int) QualityMode::High },
-                             Case { 110.0, QualityMode::Balanced, -1 },
-                             Case { 55.0, QualityMode::High, -1 });
+    struct Case { const char* what; std::array<double, 3> notes; QualityMode quality; int expected; };
+    const auto c = GENERATE (Case { "chord, Low Latency", { 220.0, 261.63, 329.63 }, QualityMode::LowLatency, (int) QualityMode::High },
+                             Case { "major triad, Low Latency", { 261.63, 329.63, 392.0 }, QualityMode::LowLatency, (int) QualityMode::High },
+                             Case { "chord, Eco", { 220.0, 261.63, 329.63 }, QualityMode::Eco, (int) QualityMode::High },
+                             Case { "chord, Balanced", { 220.0, 261.63, 329.63 }, QualityMode::Balanced, -1 },
+                             Case { "low voice, Low Latency", { 62.0, 0.0, 0.0 }, QualityMode::LowLatency, -1 },
+                             Case { "voice, Eco", { 180.0, 0.0, 0.0 }, QualityMode::Eco, -1 },
+                             Case { "noise, Low Latency", { 0.0, 0.0, 0.0 }, QualityMode::LowLatency, -1 });
     auto p = modeDefaults (ProcessingMode::Vocal);
     p.quality = c.quality;
     p.pitchSemitones = 3.0;
     ZiptaProcessor z;
     z.setParameters (p);
     z.prepare (kFs, 512, 1);
-    auto x = toFloat (harmonic (kFs, 3.0, c.f0, 0.4));
+    Signal s ((std::size_t) (3.0 * kFs), 0.0);
+    for (double f : c.notes)
+        if (f > 0.0)
+        {
+            const auto n = harmonic (kFs, 3.0, f, 0.2);
+            for (std::size_t i = 0; i < s.size(); ++i)
+                s[i] += n[i];
+        }
+    if (c.notes[0] == 0.0)
+        s = noise (kFs, 3.0, 0.1, 4);
+    auto x = toFloat (s);
     MonitorSnapshot snap, last;
     bool any = false;
     for (std::size_t off = 0; off < x.size(); off += 512)
@@ -616,8 +752,30 @@ TEST_CASE ("Low voices get a High Quality suggestion, nothing else does", "[zipt
         if (z.readMonitor (snap)) { last = snap; any = true; }
     }
     REQUIRE (any);
-    INFO ("f0 " << c.f0 << ": suggested quality " << last.recommendedQuality << ", low-voice share " << last.lowVoiceShare);
+    INFO (c.what << ": suggested quality " << last.recommendedQuality << ", chord share " << last.chordShare);
     CHECK (last.recommendedQuality == c.expected);
+}
+
+TEST_CASE ("Low voices keep their formants in every quality", "[zipta][formant]")
+{
+    // Up to 0.2.0 fundamentals below 90 Hz were not resolved by 2048-point frames: errors of 14-23 dB in Balanced.
+    const double f0 = GENERATE (55.0, 70.0, 82.0);
+    const auto q = GENERATE (QualityMode::LowLatency, QualityMode::Balanced, QualityMode::High);
+    const double st = GENERATE (-5.0, 5.0), r = semitonesToRatio (st);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.quality = q;
+    p.algorithm = Algorithm::PhaseVocoder;
+    p.pitchSemitones = st;
+    const auto levels = harmonicLevelsDb (toDouble (render ({ toFloat (vowel (kFs, 2.5, f0, kVowelA, 0.4)) }, p)[0]), f0 * r);
+    std::vector<double> d;
+    for (std::size_t k = 1; k < levels.size(); ++k)
+    {
+        const double f = (double) k * f0 * r;
+        if (f >= 300.0 && f <= 3500.0 && f / r >= 300.0 && f / r <= 3500.0)
+            d.push_back (levels[k] - 20.0 * std::log10 (envelopeAt (f, kVowelA)));
+    }
+    INFO (qualityName (q) << ", f0 " << f0 << " shift " << st << ": harmonic-level error " << rmsAboutMean (d) << " dB");
+    CHECK (rmsAboutMean (d) < 2.5);
 }
 
 TEST_CASE ("Formant preservation holds for high voices with sparse harmonics", "[zipta][formant][falsetto]")

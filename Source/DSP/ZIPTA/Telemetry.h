@@ -48,11 +48,12 @@ struct MonitorSnapshot
     std::array<float, kNumIndicators> indicators {};
     float weightPv = 0.0f, weightPsola = 0.0f, weightGranular = 0.0f;
     float polyphony = 0.0f, unvoiced = 0.0f, transientRate = 0.0f, stereoCorrelationIn = 0.0f, stereoCorrelationOut = 0.0f;
+    float autoLevelDb = 0.0f;       // gain applied by AUTO LEVEL
     int latencySamples = 0;
     int strategies = 0;             // bit field of active ZAIC strategies (see ZiptaProcessor::Strategy)
     int recommendedAlgorithm = 0;   // Assisted mode recommendation (Algorithm enum)
     int recommendedQuality = -1;    // QualityMode suggested for the material, -1 = keep the current one
-    float lowVoiceShare = 0.0f;     // share of recent voiced frames below 70 Hz (last ~2 s)
+    float chordShare = 0.0f;        // share of the last ~2 s of sound that holds several notes
     long long serial = 0;
 };
 

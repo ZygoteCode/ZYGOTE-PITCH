@@ -45,7 +45,7 @@ void usage()
                   "                     [--block N | --random-blocks SEED] [--align] [--monitor monitor.json]\n"
                   "keys: pitch fine formant preserve mode quality algorithm stereo integrity transient consonants\n"
                   "      breath brightness tilt intensity smoothness f1shift..f4shift f1gain..f4gain lfoRate\n"
-                  "      lfoPitch lfoFormant midiOffset mix output bypass (enums by name or index)\n",
+                  "      lfoPitch lfoFormant midiOffset mix output autoLevel bypass (enums by name or index)\n",
                   DspInfo::versionString());
 }
 
@@ -134,6 +134,7 @@ bool apply (const Options& o, ZiptaParameters& p, std::string& error)
     setters["midioffset"] = num (p.midiPitchOffset);
     setters["mix"] = num (p.mix);
     setters["output"] = num (p.outputGainDb);
+    setters["autolevel"] = [&p] (const std::string& v) { p.autoLevel = v == "1" || lower (v) == "true" || lower (v) == "on"; return true; };
     setters["bypass"] = [&p] (const std::string& v) { p.bypass = v == "1" || lower (v) == "true" || lower (v) == "on"; return true; };
     setters["mode"] = [&p] (const std::string& v) { return parseEnum<ProcessingMode> (v, kNumModes, modeName, p.mode); };
     setters["quality"] = [&p] (const std::string& v) { return parseEnum<QualityMode> (v, kNumQualities, qualityName, p.quality); };
@@ -238,7 +239,8 @@ int main (int argc, char** argv)
             for (int i = 0; i < 4; ++i)
                 mon << (i ? ", " : "") << snap.outputFormantHz[(std::size_t) i];
             mon << "], \"weights\": [" << snap.weightPv << ", " << snap.weightPsola << ", " << snap.weightGranular
-                << "], \"strategies\": " << snap.strategies << ", \"polyphony\": " << snap.polyphony << "}";
+                << "], \"strategies\": " << snap.strategies << ", \"polyphony\": " << snap.polyphony << ", \"chordShare\": " << snap.chordShare
+                << ", \"recommendedQuality\": " << snap.recommendedQuality << ", \"autoLevelDb\": " << snap.autoLevelDb << "}";
             firstSnap = false;
         }
     }
