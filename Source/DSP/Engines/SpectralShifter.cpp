@@ -936,8 +936,8 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         }
     }
 
-    // Strong partials between the harmonics (subharmonics of a vocal fry, another note) do not belong to
-    // this voice and would be moved to a wrong place with the nearest harmonic.
+    // Strong partials between the harmonics (subharmonics of a vocal fry, another note) do not belong to this voice
+    // and are better moved one by one.
     if (! gated)
     {
         double top = 0.0, between = 0.0;
@@ -1034,7 +1034,8 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
     if (wasValid && ! restart)
         // voice.hz is the mean f0 between the centres of gravity of the last two frames; the references
         // lie w.centre before them.
-        voice.rotation = princarg (voice.rotation + (ratio - 1.0) * kTwoPi * voice.hz * (1.0 - voice.slope * w.centre) * hop / fs);
+        // Kept modulo 4 pi, so that half of it is defined modulo 2 pi.
+        voice.rotation = 2.0 * princarg (0.5 * (voice.rotation + (ratio - 1.0) * kTwoPi * voice.hz * (1.0 - voice.slope * w.centre) * hop / fs));
     else
     {
         // Start: the rotation that the partials of the previous frame already follow best, so that nothing
@@ -1092,24 +1093,31 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
             source = channelsEqual ? refResidual.data() : residual[(std::size_t) ch].data();
             a = channelsEqual ? refAmplitude.data() : amplitude[(std::size_t) ch].data();
         }
-        for (int h = 0; h <= regions; ++h)
+        // The residual moves in two bands per harmonic: around the harmonic with it, half-way to the next one as
+        // the subharmonic (h + 1/2) f0. Moved as a whole with the nearest harmonic, the noise between two harmonics
+        // would land on the neighbour of a downward shift; and a voice whose periods alternate keeps its waveform.
+        const double* limited = unityGain ? nullptr : limitedGain.data();
+        for (int h = 0, next = 0; h <= regions && next < bins; ++h)
         {
-            const int lo = h == 0 ? 0 : (int) std::ceil ((h - 0.5) * w0), hi = std::min (bins - 1, (int) std::ceil ((h + 0.5) * w0) - 1);
-            const int shift = (int) std::lround ((ratio - 1.0) * h * w0);
-            // What lies near the harmonic is part of it (vibrato spreads it) and gets the full gain: a quarter of the
-            // spacing, or the main lobe and the sweep of the harmonic within the window. The noise between the
-            // harmonics, and everything in gated frames (the noise of an attack), stays below the residual limit.
+            // What vibrato spreads around the harmonic is part of it and gets the full gain; the noise, and all of a
+            // gated frame (the noise of an attack), stays below the residual limit.
+            const double sweep = 1.0 + 0.25 * w.n * std::abs (voice.slope) * h * w0;
+            const double half = std::min (0.5 * w0, std::max (0.25 * w0, sweep));
+            const int end = std::min (bins - 1, (int) (h * w0 + half)), shift = (int) std::lround ((ratio - 1.0) * h * w0);
             const double angle = h * voice.rotation;
-            if (unityGain || h == 0 || gated)
+            if (limited == nullptr || h == 0 || gated)
+                translate (source, o.data(), next, end, shift, angle, limited, bins);
+            else
             {
-                translate (source, o.data(), lo, hi, shift, angle, unityGain ? nullptr : limitedGain.data(), bins);
-                continue;
+                const int from = std::clamp ((int) std::ceil (h * w0 - sweep), next, end + 1), to = std::clamp ((int) (h * w0 + sweep), from - 1, end);
+                translate (source, o.data(), next, from - 1, shift, angle, limited, bins);
+                translate (source, o.data(), from, to, shift, angle, binGain.data(), bins);
+                translate (source, o.data(), to + 1, end, shift, angle, limited, bins);
             }
-            const double near = std::max (0.25 * w0, 3.0 + 0.25 * w.n * std::abs (voice.slope) * h * w0);
-            const int from = std::clamp ((int) std::ceil (h * w0 - near), lo, hi + 1), to = std::clamp ((int) (h * w0 + near), from - 1, hi);
-            translate (source, o.data(), lo, from - 1, shift, angle, limitedGain.data(), bins);
-            translate (source, o.data(), from, to, shift, angle, binGain.data(), bins);
-            translate (source, o.data(), to + 1, hi, shift, angle, limitedGain.data(), bins);
+            const double nextSweep = 1.0 + 0.25 * w.n * std::abs (voice.slope) * (h + 1) * w0;
+            const int between = std::min (bins - 1, (int) std::ceil ((h + 1) * w0 - std::min (0.5 * w0, std::max (0.25 * w0, nextSweep))) - 1);
+            translate (source, o.data(), end + 1, between, (int) std::lround ((ratio - 1.0) * (h + 0.5) * w0), (h + 0.5) * voice.rotation, limited, bins);
+            next = std::max (end, between) + 1;
         }
         if (! gated)
             for (int h = 1; h <= count; ++h)
