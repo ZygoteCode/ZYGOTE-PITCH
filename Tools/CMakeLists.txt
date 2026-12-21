@@ -15,6 +15,15 @@ if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/AnalyzeTool/Main.cpp")
     set_target_properties(zpitch_analyze PROPERTIES FOLDER "ZYGOTE")
 endif()
 
+# zpitch_trackbench: tracker estimates for many recordings at once (comparison with reference pitch).
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/TrackBench/Main.cpp")
+    add_executable(zpitch_trackbench TrackBench/Main.cpp RenderTool/WavFile.cpp)
+    target_include_directories(zpitch_trackbench PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/RenderTool")
+    target_link_libraries(zpitch_trackbench PRIVATE zpitch_dsp)
+    zygote_apply_compiler_options(zpitch_trackbench)
+    set_target_properties(zpitch_trackbench PROPERTIES FOLDER "ZYGOTE")
+endif()
+
 # zpitch_perf: CPU cost of the DSP engine per quality mode and sample rate.
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/PerfTool/Main.cpp")
     add_executable(zpitch_perf PerfTool/Main.cpp)

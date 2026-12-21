@@ -232,3 +232,39 @@ TEST_CASE ("Probabilistic tracker makes no more octave errors than classic YIN o
     INFO ("f0 " << f0 << ": octave errors classic " << classic << ", probabilistic " << prob);
     CHECK (prob <= classic);
 }
+
+TEST_CASE ("The octave decision keeps a voice with alternating periods and a low voice with strong even harmonics", "[analysis][pitch][octave]")
+{
+    // Two signals with the period of 95 Hz whose correct reading differs. (1) A 190 Hz voice whose every second
+    // period is a little weaker: the harmonics of 190 Hz carry the sound, the odd ones of 95 Hz are 24 dB down. The
+    // dip at twice the period is deeper, which made the 0.2.0 tracker read 95 Hz. (2) A 95 Hz voice with odd
+    // harmonics 5 dB below the even ones.
+    const bool alternating = GENERATE (true, false);
+    const double low = 95.0, fs = kFs;
+    const int n = (int) (1.2 * fs);
+    std::vector<double> x ((std::size_t) n);
+    std::mt19937 rng (11);
+    std::normal_distribution<double> g (0.0, 1.0);
+    for (int k = 1; k * low < 4000.0; ++k)
+    {
+        const double odd = alternating ? 0.063 : 0.56, a = 0.2 / std::sqrt ((double) k) * ((k & 1) != 0 ? odd : 1.0);
+        for (int i = 0; i < n; ++i)
+            x[(std::size_t) i] += a * std::cos (kTwoPi * k * low * i / fs + 0.4 * k * k);
+    }
+    for (double& v : x)
+        v += 0.004 * g (rng);
+    PitchTracker t;
+    t.prepare (fs);
+    int right = 0, voiced = 0;
+    for (int start = 0; start + t.frameLength() <= n; start += 256)
+    {
+        const auto e = t.analyse (x.data() + start);
+        if (start < 9600 || ! e.voiced)
+            continue;
+        ++voiced;
+        right += std::abs (1200.0 * std::log2 (e.f0Hz / (alternating ? 190.0 : 95.0))) < 50.0 ? 1 : 0;
+    }
+    INFO ((alternating ? "alternating periods of 190 Hz" : "95 Hz with strong even harmonics") << ": right in " << right << " of " << voiced);
+    REQUIRE (voiced > 100);
+    CHECK (right > 0.98 * voiced);
+}

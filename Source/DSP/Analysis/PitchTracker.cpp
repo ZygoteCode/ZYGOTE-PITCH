@@ -13,6 +13,15 @@ namespace
     constexpr double kJumpShare = 0.005;     // uniform pitch-jump term (arpeggio leaps; pYIN has none)
     constexpr int kMaxStep = 12;             // 12 bins of 20 cents = 2.4 semitones per hop (pYIN: 2.5)
     constexpr double kBinsPerOctave = 60.0;  // 20-cent bins
+
+    // Octave decision (log-odds that the upper of two octave-related candidates is right). The proportions come from
+    // a logistic regression on frames of ten PTDB-TUG speakers with a laryngograph reference, the scale and the final
+    // values from the error rates on them and on VocalSet singing (docs/DEVELOPMENT_LOG.md, release 0.3.0).
+    constexpr double kOctaveDip = 6.0, kOctaveHarmonics = 4.4, kOctaveRegister = 5.0;
+    constexpr double kDipFloor = 0.02;       // d' values below this are equally good
+    constexpr double kUnknownRegister = 0.3; // neutral value while the voice has no register yet
+    constexpr double kRegisterSeconds = 2.5;
+    constexpr int kRegisterStart = 10;       // confident hops before the register counts
 } // namespace
 
 void PitchTracker::prepare (double sampleRate, double minF0Hz, double maxF0Hz)
@@ -45,6 +54,14 @@ void PitchTracker::prepare (double sampleRate, double minF0Hz, double maxF0Hz)
     for (double& w : thresholdWeight)
         w /= sum;
 
+    spectrumFft.prepare (order + 1);
+    spectrumFrame.assign ((std::size_t) spectrumFft.size(), 0.0);
+    spectrum.assign ((std::size_t) spectrumFft.numBins(), {});
+    hann.assign ((std::size_t) (2 * window), 0.0);
+    for (int i = 0; i < 2 * window; ++i)
+        hann[(std::size_t) i] = 0.5 - 0.5 * std::cos (kTwoPi * (i + 0.5) / (2 * window));
+    compressed.assign ((std::size_t) std::ceil (2100.0 * spectrumFft.size() / fs) + 2, 0.0);
+
     minima.assign ((std::size_t) maxLag + 2, 0);
     bins = (int) std::ceil (kBinsPerOctave * std::log2 ((fs / minLag) / minF0)) + 2;
     for (auto* v : { &alphaV, &alphaU, &emitV, &scratchV, &scratchU })
@@ -58,6 +75,27 @@ void PitchTracker::reset() noexcept
     historyCount = 0;
     smoothed = {};
     started = false;
+    registerLog2 = 0.0;
+    registerCount = 0;
+}
+
+double PitchTracker::oddToEven (double hz) const noexcept
+{
+    // log2 of the mean compressed magnitude at the odd harmonics of hz over that at the even ones, up to 2 kHz.
+    const double step = hz * spectrumFft.size() / fs;
+    double odd = 0.0, even = 0.0;
+    int k = 1;
+    for (; k * hz < 2000.0; ++k)
+    {
+        const double x = k * step;
+        const std::size_t i = (std::size_t) x;
+        const double v = compressed[i] + (x - (double) i) * (compressed[i + 1] - compressed[i]);
+        ((k & 1) != 0 ? odd : even) += v;
+    }
+    const int last = k - 1, nOdd = (last + 1) / 2, nEven = last / 2;
+    if (nEven == 0)
+        return 0.0;
+    return std::log2 ((odd / nOdd + 1.0e-9) / (even / nEven + 1.0e-9));
 }
 
 int PitchTracker::multipleOf (int index, int count) const noexcept
@@ -123,6 +161,14 @@ PitchTracker::Estimate PitchTracker::analyse (const double* frame) noexcept
         const double d = std::max (0.0, e0 + etau - 2.0 * corr[(std::size_t) tau]);
         running += d;
         cmnd[(std::size_t) tau] = running > 0.0 ? d * tau / running : 1.0;
+    }
+    if (mode == Mode::Probabilistic)
+    {
+        for (int i = 0; i < len; ++i)
+            spectrumFrame[(std::size_t) i] = frame[i] * hann[(std::size_t) i];
+        spectrumFft.forward (spectrumFrame.data(), spectrum.data());
+        for (std::size_t i = 0; i < compressed.size(); ++i)
+            compressed[i] = std::sqrt (std::sqrt (std::norm (spectrum[i])));
     }
     smoothed = mode == Mode::Probabilistic ? probabilistic (e, false) : classic (e);
     return smoothed;
@@ -287,6 +333,33 @@ PitchTracker::Estimate PitchTracker::probabilistic (Estimate e, bool silent) noe
             unvoicedMass += wgt;
     }
 
+    // 2b. Octave decision. A candidate and the one at twice its lag are often both deep (a voice with slightly
+    //     alternating periods, or one whose even harmonics dominate): their joint mass is shared by three pieces of
+    //     evidence: the ratio of the two dips, the odd against the even harmonics of the lower one (between the
+    //     harmonics of the upper one there is nothing, if that is right), and the distance of both from the
+    //     running register of the voice.
+    for (int j = count - 1; j > 0; --j)
+    {
+        auto& lower = cand[(std::size_t) j]; // longer lag, lower pitch
+        int i = -1;
+        for (int q = 0; q < j; ++q)
+            if (std::abs (2.0 * cand[(std::size_t) q].tau - lower.tau) < 0.04 * lower.tau
+                && (i < 0 || cand[(std::size_t) q].value < cand[(std::size_t) i].value))
+                i = q;
+        if (i < 0)
+            continue;
+        auto& upper = cand[(std::size_t) i];
+        const double both = upper.mass + lower.mass;
+        if (both <= 1.0e-6)
+            continue;
+        const double low = std::log2 (fs / lower.tau);
+        const double away = registerCount > kRegisterStart ? std::abs (low - registerLog2) - std::abs (low + 1.0 - registerLog2) : kUnknownRegister;
+        const double z = kOctaveDip * std::log ((lower.value + kDipFloor) / (upper.value + kDipFloor))
+                         - kOctaveHarmonics * oddToEven (fs / lower.tau) + kOctaveRegister * away;
+        upper.mass = both / (1.0 + std::exp (-z));
+        lower.mass = both - upper.mass;
+    }
+
     // 3. Emissions on the 20-cent grid (candidate mass split between the two nearest bins).
     std::fill (emitV.begin(), emitV.end(), 1.0e-12);
     for (int j = 0; j < count; ++j)
@@ -375,6 +448,12 @@ PitchTracker::Estimate PitchTracker::probabilistic (Estimate e, bool silent) noe
         e.candidateF0Hz = fs / c.tau;
         e.f0Hz = e.voiced ? e.candidateF0Hz : 0.0;
         e.confidence = clamp01 (pVoiced * (1.0 - c.value));
+        if (e.voiced && e.confidence > 0.7)
+        {
+            // Running mean; successive calls are one hop (about 5.3 ms) apart.
+            const double a = std::max (1.0 / ++registerCount, 1.0 - std::exp (-256.0 / 48000.0 / kRegisterSeconds));
+            registerLog2 += a * (std::log2 (e.f0Hz) - registerLog2);
+        }
         // Period doubling: the pick is the image of a candidate at half its lag.
         for (int j = 0; j < count; ++j)
             if (cand[(std::size_t) j].target == pick && j != pick && std::abs (2.0 * cand[(std::size_t) j].tau - c.tau) < 0.1 * c.tau)
