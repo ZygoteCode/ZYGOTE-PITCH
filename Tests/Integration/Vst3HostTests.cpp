@@ -58,10 +58,10 @@ TEST_CASE ("The built VST3 processes audio, reports its latency and transposes",
     plugin->setPlayConfigDetails (2, 2, fs, 512);
     plugin->prepareToPlay (fs, 512);
 
-    // Defaults: Vocal mode, Balanced quality, engine Auto -> Hybrid (PSOLA latency).
-    const int window = (int) std::ceil (fs / 50.0);
-    const int hop = std::max (32, (int) std::lround (256.0 * fs / 48000.0));
-    const int expected = (int) std::lround (2600.0 * fs / 48000.0) + window + hop + hop / 2;
+    // Defaults: Vocal mode, Balanced quality, engine Auto -> phase vocoder (since 0.4.0; the hybrid before, at the
+    // latency of PSOLA): reach 1024 + span 2048 / 2 - 1 at 44.1 and 48 kHz, doubled with each doubling of the rate.
+    const int scale = (int) std::lround (std::log2 (fs / 48000.0));
+    const int expected = (1024 << std::max (0, scale)) + (1024 << std::max (0, scale)) - 1;
     CHECK (plugin->getLatencySamples() == expected);
     CHECK (plugin->getParameters().size() >= 35);
     CHECK (plugin->getBypassParameter() != nullptr);

@@ -77,9 +77,9 @@ ModeStrategy strategyFor (ProcessingMode m) noexcept
     switch (m)
     {
         case ProcessingMode::Transparent:       return { Algorithm::PhaseVocoder, false, 0.5, 0.0, 24.0, 2 };
-        case ProcessingMode::Vocal:             return { Algorithm::Hybrid,       true,  0.6, 0.0, 24.0, 1 };
+        case ProcessingMode::Vocal:             return { Algorithm::PhaseVocoder, false, 0.6, 0.0, 24.0, 1 };
         case ProcessingMode::Polyphonic:        return { Algorithm::PhaseVocoder, false, 0.5, 0.0, 18.0, 1 };
-        case ProcessingMode::Monophonic:        return { Algorithm::Hybrid,       true,  0.5, 0.0, 24.0, 1 };
+        case ProcessingMode::Monophonic:        return { Algorithm::PhaseVocoder, false, 0.5, 0.0, 24.0, 1 };
         case ProcessingMode::TransientPreserve: return { Algorithm::PhaseVocoder, false, 0.9, 0.6, 18.0, 1 };
         case ProcessingMode::Creative:          return { Algorithm::Granular,     false, 0.3, 0.0, 30.0, 1 };
         case ProcessingMode::Extreme:           return { Algorithm::PhaseVocoder, false, 0.7, 0.0, 30.0, 2 };

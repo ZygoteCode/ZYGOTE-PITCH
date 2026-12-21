@@ -56,13 +56,20 @@ public:
     void configure (int order, double framesPerSecond);
     void reset() noexcept;
 
-    /** magnitude: N/2 + 1 values; multiplies the per-bin gains into gain[]. */
+    /** magnitude: N/2 + 1 values; multiplies the per-bin gains into gain[]. The frame's formant map and tone
+        (sourceMap(), tone()) let an engine that knows the harmonics rebuild them from the envelope instead. */
     void process (const double* magnitude, double ratio, const FrameSource& source, const FormantSettings& s,
                   double* gain) noexcept;
 
     [[nodiscard]] const std::vector<double>& sourceEnvelope() const noexcept { return env; }
     [[nodiscard]] const std::vector<double>& targetEnvelope() const noexcept { return target; }
     [[nodiscard]] const FormantEstimator::Set& formants() const noexcept { return tracker.current(); }
+    /** M: for every output bin the source bin whose envelope belongs there. */
+    [[nodiscard]] const std::vector<double>& sourceMap() const noexcept { return mapSrc; }
+    /** What intensity, formant gains, tilt and brightness add to E (M (f)), natural log. */
+    [[nodiscard]] const std::vector<double>& tone() const noexcept { return toneLog; }
+    /** The formants move exactly with the pitch: every partial keeps its own level. */
+    [[nodiscard]] bool followsPitch() const noexcept { return follows; }
     [[nodiscard]] double flatness() const noexcept { return lastFlatness; }
     [[nodiscard]] double unvoicedWeight() const noexcept { return lastUnvoiced; }
     [[nodiscard]] double keepOriginalWeight() const noexcept { return lastKeepOriginal; }
@@ -78,8 +85,8 @@ private:
     std::array<SpectralEnvelope, 16> envelopes;
     std::array<FormantEstimator, 16> estimators;
     FormantTracker tracker;
-    std::vector<double> logMag, power, env, rawEnv, harmEnv, target, smoothTmp, mapSrc;
-    bool hasPrevious = false;
+    std::vector<double> logMag, power, env, rawEnv, harmEnv, target, smoothTmp, mapSrc, toneLog;
+    bool hasPrevious = false, follows = false;
     int frameCounter = 0;
     double lastFlatness = 0.0, lastUnvoiced = 0.0, lastKeepOriginal = 0.0, lastAlpha = 1.0, clipFraction = 0.0;
 };

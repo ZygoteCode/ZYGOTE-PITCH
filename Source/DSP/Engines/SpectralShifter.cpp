@@ -42,6 +42,22 @@ namespace
     constexpr int kBetweenTop = 2;             // searched up to this harmonic
     constexpr double kChordSeconds = 0.15;     // partials that fit no single note for this long are a chord
 
+    // Octaves of a voice whose harmonics are rebuilt (dB): below the first level the odd harmonics are not there and
+    // the grid moves up; above the second one there are partials half-way between the harmonics and it moves down.
+    constexpr double kNoOdd = -30.0, kMiddle = -24.0;
+    constexpr double kAlternateFrom = 1.0, kAlternateTo = 2.5; // dB below the neighbours: from the shape of the spectrum to alternation
+    constexpr double kAlikeFrom = 2.5, kAlikeTo = 4.5;         // Student's t of that distance over the odd harmonics
+    constexpr int kLeastOdd = 5;                               // odd harmonics needed for the test
+    constexpr double kAlikeSpread = 8.0;                       // dB: alternation lowers them all alike, a chord some and not others
+    constexpr double kAlternation = 0.003, kAlternationAlone = 0.015; // shares of the energy that alternates (see alternationAt)
+    // Noise between the harmonics of a rebuilt voice.
+    constexpr double kOwnModulation = 0.25; // of the spacing: closer to its harmonic the residual is that harmonic's modulation
+    constexpr double kNoiseCeiling = 2.0;   // farther away it is noise, at most this many times the floor (power)
+    constexpr double kStillSweep = 0.1;     // of the spacing: vibrato sweeping farther hides the floor
+    constexpr double kFillLevel = 0.7;      // gaps left by upward shifts: share of the breath (amplitude) read back there
+    constexpr double kFillOnHarmonics = 0.45; // less where the gaps fall on the old harmonics (new pitch a multiple of the old)
+    constexpr double kNeper = 8.685889638065035;   // dB per neper
+
     /** sum of e^{-j phi i}, i = a .. b - 1. */
     std::complex<double> geometric (double phi, int a, int b) noexcept
     {
@@ -103,6 +119,14 @@ void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int
     for (auto* v : { &refMagnitude, &mainMagnitude, &gain, &binGain, &limitedGain })
         v->assign ((std::size_t) maxBins, 0.0);
     timeBuffer.assign ((std::size_t) maxN, 0.0);
+    formantMap.assign ((std::size_t) maxBins, 0.0);
+    formantTone.assign ((std::size_t) maxBins, 0.0);
+    gapFloor.assign ((std::size_t) maxBins + 2, 0.0);
+    tractOrder = std::clamp ((int) std::lround (std::log2 (fs / 23.4375)), kMinOrder, preparedOrder);
+    tractLog.assign (((std::size_t) 1 << tractOrder) / 2 + 1, 0.0);
+    tractMinimumPhase.assign (tractLog.size(), 0.0);
+    tractCepstrum.assign ((std::size_t) 1 << tractOrder, 0.0);
+    tractSpectrum.assign (tractLog.size(), {});
     analysisGate.assign ((std::size_t) maxN, 1.0);
     spanGate.assign ((std::size_t) maxSpan, 1.0);
     lobeRe.assign ((std::size_t) (kMaxPartials * kLobe), 0.0);
@@ -212,6 +236,30 @@ void SpectralShifter::buildWindow (Bank& bk, int order) const
         const double v = k >= 0 && k < n ? w.analysis[(std::size_t) k] : 0.0;
         w.synthesis[(std::size_t) i] = v > 1.0e-9 ? bk.product[(std::size_t) i] / v : 0.0;
     }
+    // A spectrum whose phases are new in every frame overlaps without adding up coherently: after the synthesis window
+    // its power is mean (wa^2) sum (p / wa)^2 against (sum p)^2 for a coherent one (sums over the frames covering a
+    // sample, averaged over a hop; four frames per span as in every layout but Ultra and Offline, where the gain
+    // differs by the overlap and is scaled at use).
+    {
+        double mean2 = 0.0;
+        for (double v : w.analysis)
+            mean2 += v * v;
+        mean2 /= n;
+        const int hop = std::max (1, bk.span / 4);
+        double coherent = 0.0, incoherent = 0.0;
+        for (int j = 0; j < hop; ++j)
+        {
+            double p = 0.0, q = 0.0;
+            for (int f = j; f < bk.span; f += hop)
+            {
+                p += bk.product[(std::size_t) f];
+                q += w.synthesis[(std::size_t) f] * w.synthesis[(std::size_t) f];
+            }
+            coherent += p * p;
+            incoherent += mean2 * q;
+        }
+        w.incoherent = incoherent > 0.0 ? std::sqrt (coherent / incoherent) : 1.0;
+    }
     w.re.resize ((std::size_t) kTableSize);
     w.im.resize ((std::size_t) kTableSize);
     // Transform of the window at fractional offsets, in closed form: each side is a raised cosine,
@@ -265,6 +313,7 @@ void SpectralShifter::reset() noexcept
     gainFrames = std::max (1, (int) std::lround (kGainSeconds * fs / hopSize));
     gainAge = 0;
     residualLimit = 0.0;
+    rebuild = false;
     std::fill (gain.begin(), gain.end(), 1.0);
 }
 
@@ -680,7 +729,15 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
         confidence = v.f0Confidence;
         f0Time = v.f0Time;
         if (v.gain != nullptr)
+        {
             residualLimit = v.residualGainLimit;
+            rebuild = v.sourceMap != nullptr && ! v.formantsFollow;
+            if (rebuild)
+            {
+                std::copy (v.sourceMap, v.sourceMap + mainBins, formantMap.begin());
+                std::copy (v.tone, v.tone + mainBins, formantTone.begin());
+            }
+        }
     }
     bool unity = true;
     for (int k = 0; k < mainBins && unity; ++k)
@@ -715,11 +772,13 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     const bool periodic = f0 > 0.0 && confidence >= 0.5;
     if (periodic && ! voice.valid)
         severalNotes = trillWaves < kTrillWaves && (c < voice.chordUntil || ! tracksHarmonic (f0));
-    if (periodic && trillWaves < kTrillWaves && (voice.valid || (c >= voice.blockedUntil && ! severalNotes)))
+    // A rebuilt voice stays harmonic through lip trills: its harmonics carry their modulation along.
+    if (periodic && (trillWaves < kTrillWaves || rebuild) && (voice.valid || (c >= voice.blockedUntil && ! severalNotes)))
     {
         // The shortest analysis that tells the harmonics apart.
         int order = std::min (lay.minOrder, lay.mainOrder);
-        while (f0 * (1 << order) / fs < kHarmonicBins && order <= lay.mainOrder && order < preparedOrder)
+        const double grid = rebuild && voice.valid ? std::min (voice.hz, f0) : f0;
+        while (grid * (1 << order) / fs < kHarmonicBins && order <= lay.mainOrder && order < preparedOrder)
             ++order;
         if (order != specOrder)
         {
@@ -870,7 +929,10 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
             if (e.first <= trackerTime)
                 break;
         }
-        voice.mismatch = std::abs (std::log (own / trackerHz)) > 0.06 ? voice.mismatch + 1 : 0;
+        double away = std::log (own / trackerHz);
+        if (rebuild)
+            away -= std::clamp (std::round (away / std::log (2.0)), -1.0, 1.0) * std::log (2.0); // the grid is chosen below
+        voice.mismatch = std::abs (away) > 0.06 ? voice.mismatch + 1 : 0;
         restart = voice.mismatch * hop > 0.030 * fs;
     }
     if (restart)
@@ -885,6 +947,10 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         voice.deviationWeight = voice.inharmonicity = 0.0;
         voice.meanCents = voice.spreadCents2 = 0.0;
         voice.oddFrames = voice.betweenFrames = 0;
+        voice.oddLevel.fill (0.0);
+        voice.oddPhase.fill (0.0);
+        voice.weakOdd = voice.strongMiddle = 0;
+        voice.lowered = false;
     }
     const double predictedHz = voice.hz * (1.0 + voice.slope * hop);
     double reference = predictedHz * (1.0 + voice.slope * ahead);
@@ -899,9 +965,39 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
             partialFreq[(std::size_t) h - 1] = h * reference * binsPerHz;
             solveOrder[(std::size_t) h - 1] = h - 1;
         }
-        fitModel (w, count, channels, bins, (int) ((kBetweenTop + 1) * partialFreq[0]) + 2);
+        fitModel (w, count, channels, bins, (int) std::max ((kBetweenTop + 1) * partialFreq[0], rebuild ? 2600.0 * binsPerHz : 0.0) + 2);
     };
     place();
+    bool middle = false;
+    if (rebuild && ! gated)
+    {
+        // The octave. Whatever the tracker says: no odd harmonics, twice the pitch; partials in the middle, half of it.
+        // At most one octave from the tracker, and downwards only where the analysis tells the two series apart.
+        const auto odd = oddAgainstEven (count, reference);
+        if (odd.mean < kNoOdd && odd.present < 0.15 && reference < 1.5 * trackerHz)
+        {
+            if (restart)
+            {
+                voice.hz *= 2.0;
+                reference *= 2.0;
+                place();
+            }
+            else
+                ++voice.weakOdd;
+        }
+        else
+            voice.weakOdd = 0;
+        // Two witnesses for the lower octave: the spectrum has partials in the middle, and the signal repeats better
+        // after two periods (breath has the first, not the second). Where the analysis is too short to tell the two
+        // series apart the second one decides alone.
+        if (reference > 0.75 * trackerHz && 0.5 * reference * 2.0 * w.n / fs >= kHarmonicBins)
+        {
+            const double share = alternationAt (lastCentre, fs / reference, channels);
+            middle = 0.5 * partialFreq[0] >= kHarmonicBins ? share > kAlternation && middleAgainstHarmonics (w, count, reference) > kMiddle
+                                                           : share > kAlternationAlone;
+        }
+        voice.strongMiddle = middle ? voice.strongMiddle + 1 : 0;
+    }
 
     // One voice or a chord on a common fundamental? A voice has no missing harmonics below its strongest
     // ones, a chord does. Odd harmonics missing altogether mean that f0 is half the real one.
@@ -923,13 +1019,15 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         }
         else if (top >= 4)
         {
-            int highest = 0, missing = 0;
+            int highest = 0, missing = 0, places = 0;
             for (int h = 1; h <= top; ++h)
                 if (std::abs (refAmplitude[(std::size_t) h - 1]) > 0.1 * strongest)
                     highest = h;
-            for (int h = 1; h < highest; ++h)
+            const auto series = oddAgainstEven (count, reference);
+            const int each = rebuild && series.mean < -6.0 && series.spread < kAlikeSpread ? 2 : 1; // evenly weaker odd harmonics are no gaps
+            for (int h = each; h < highest; h += each, ++places)
                 missing += std::abs (refAmplitude[(std::size_t) h - 1]) < 0.03 * strongest ? 1 : 0;
-            const bool gaps = highest >= 3 && missing * 10 >= highest * 3;
+            const bool gaps = highest >= 3 && missing * 10 >= (each == 1 ? highest : places + 1) * 3;
             voice.doubt = gaps ? voice.doubt + 1 : 0;
             if (gaps && (! harmonicActive || voice.doubt >= 3))
                 return false;
@@ -946,7 +1044,7 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         for (int h = 0; h <= std::min (kBetweenTop, count - 1); ++h)
             for (int k = (int) std::ceil ((h + 0.25) * partialFreq[0]); k <= (int) ((h + 0.75) * partialFreq[0]); ++k)
                 between = std::max (between, std::norm (refResidual[(std::size_t) k]));
-        voice.betweenFrames = between > kBetween * top ? voice.betweenFrames + 1 : 0;
+        voice.betweenFrames = between > kBetween * top && ! middle ? voice.betweenFrames + 1 : 0;
         if (voice.betweenFrames * hop > kBetweenSeconds * fs)
         {
             voice.blockedUntil = lastCentre + (long long) (kBetweenBlock * fs);
@@ -1029,14 +1127,26 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         voice.hz = predictedHz;
     reference = voice.hz * (1.0 + voice.slope * ahead);
 
+    // Where the envelope of output harmonic m comes from, in harmonics of the input.
+    auto sourceOf = [&] (int m) {
+        const double toMain = (double) (mainBins - 1) / (bins - 1), at = ratio * m * partialFreq[0] * toMain;
+        return onMainGrid (formantMap, at) / (partialFreq[0] * toMain);
+    };
 
     // Rotation of the fundamental.
     if (wasValid && ! restart)
+    {
         // voice.hz is the mean f0 between the centres of gravity of the last two frames; the references
         // lie w.centre before them.
+        const double advance = kTwoPi * voice.hz * (1.0 - voice.slope * w.centre) * hop / fs;
         // Kept modulo 4 pi, so that half of it is defined modulo 2 pi.
-        voice.rotation = 2.0 * princarg (0.5 * (voice.rotation + (ratio - 1.0) * kTwoPi * voice.hz * (1.0 - voice.slope * w.centre) * hop / fs));
+        voice.rotation = 2.0 * princarg (0.5 * (voice.rotation + (ratio - 1.0) * advance));
+        voice.turn = 2.0 * princarg (0.5 * (voice.turn + advance)); // modulo 4 pi, for a change of octave
+    }
     else
+        voice.leanValid = false;
+    describeTract (count, channels, partialFreq[0] / binsPerHz);
+    if (! wasValid || restart)
     {
         // Start: the rotation that the partials of the previous frame already follow best, so that nothing
         // jumps; after an onset (or from silence) the phases agree at the onset.
@@ -1045,6 +1155,14 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         {
             double best = -1.0e300;
             const double start = voice.rotation;
+            std::array<double, 24> startLevel {}, startPhase {}; // of the output harmonics without the rotation
+            if (rebuild)
+                for (int m = 1; m <= std::min (count, 24); ++m)
+                {
+                    const double u = sourceOf (m);
+                    startLevel[(std::size_t) m - 1] = std::exp (tractLevel (u, count) + at (voice.oddLevel, m, count));
+                    startPhase[(std::size_t) m - 1] = m * voice.turn + tractPhase (u, count, partialFreq[0] / binsPerHz) + at (voice.oddPhase, m, count);
+                }
             for (int j = 0; j < 64; ++j)
             {
                 const double d = start + kTwoPi * j / 64.0;
@@ -1056,7 +1174,11 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
                     while (q + 1 < trackCount && std::abs (tracks[(std::size_t) q + 1].hz - hz) <= std::abs (tracks[(std::size_t) q].hz - hz))
                         ++q;
                     const auto& k = tracks[(std::size_t) q];
-                    if (std::abs (k.hz - hz) < 0.25 * reference)
+                    if (std::abs (k.hz - hz) >= 0.25 * reference)
+                        continue;
+                    if (rebuild)
+                        score += startLevel[(std::size_t) h - 1] * std::cos (k.phase + k.theta + ratio * kTwoPi * k.hz * hop / fs - startPhase[(std::size_t) h - 1] - h * d);
+                    else
                         score += std::abs (refAmplitude[(std::size_t) h - 1]) * std::cos (k.theta + (ratio - 1.0) * kTwoPi * k.hz * hop / fs - h * d);
                 }
                 if (score > best)
@@ -1076,6 +1198,28 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
     {
         voice.phase[(std::size_t) h - 1] = harmonicPhase[(std::size_t) h - 1];
         voice.level[(std::size_t) h - 1] = std::abs (refAmplitude[(std::size_t) h - 1]);
+    }
+
+    if (rebuild)
+    {
+        rebuildVoice (w, channels, ratio, count, partialFreq[0] / binsPerHz, gated);
+        trackCount = count;
+        for (int h = 1; h <= count; ++h)
+        {
+            // Output harmonic h is where a generic frame would put partial h.
+            auto& k = tracks[(std::size_t) h - 1];
+            k.hz = h * reference;
+            k.phase = std::arg (refAmplitude[(std::size_t) h - 1]);
+            k.theta = princarg (h * (voice.rotation + voice.turn) + tractPhase (sourceOf (h), count, partialFreq[0] / binsPerHz)
+                                + at (voice.oddPhase, h, count) - k.phase);
+            k.level = std::abs (refAmplitude[(std::size_t) h - 1]);
+            k.age = 64;
+        }
+        if (voice.weakOdd * hop > 0.02 * fs)
+            changeOctave (2.0);
+        else if (voice.strongMiddle * hop > 0.02 * fs)
+            changeOctave (0.5);
+        return true;
     }
 
     // Output: residual regions around each harmonic, then the harmonics at their exact place.
@@ -1140,6 +1284,446 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         k.age = 64;
     }
     return true;
+}
+
+//==================================================================================================
+double SpectralShifter::onMainGrid (const std::vector<double>& v, double bin) const noexcept
+{
+    const double b = std::clamp (bin, 0.0, (double) (mainBins - 1));
+    const int i = std::min ((int) b, mainBins - 2);
+    return v[(std::size_t) i] + (b - i) * (v[(std::size_t) i + 1] - v[(std::size_t) i]);
+}
+
+double SpectralShifter::tractLevel (double u, int count) const noexcept
+{
+    // Cubic (Catmull-Rom) through the harmonics in the log domain: exact at every harmonic, and a formant between
+    // two of them bulges the curve.
+    const auto y = [&] (int h) { return harmonicLog[(std::size_t) (h - 1)]; };
+    if (u <= 1.0 || count < 2)
+        return y (1);
+    if (u >= count)
+        return y (count);
+    const int i = std::min ((int) u, count - 1);
+    const double x = u - i, d = y (i + 1) - y (i);
+    const double m0 = i > 1 ? 0.5 * (y (i + 1) - y (i - 1)) : d, m1 = i + 2 <= count ? 0.5 * (y (i + 2) - y (i)) : d;
+    return y (i) + x * (m0 + x * (3.0 * d - 2.0 * m0 - m1 + x * (m0 + m1 - 2.0 * d)));
+}
+
+double SpectralShifter::tractPhase (double u, int count, double f0Hz) const noexcept
+{
+    // Phase of the tract at u f0 against u turns of the fundamental: minimum phase of the envelope, the lean, and
+    // what the harmonics have beyond both, interpolated between them along the shorter way. The lean also takes up
+    // the drift of the turn against the true fundamental: with u lean the output's phases do not depend on it, and
+    // its pulses stay where the input's are.
+    const double g = std::clamp (u * f0Hz * (double) tractCepstrum.size() / fs, 0.0, (double) (tractLog.size() - 1));
+    const int k = std::min ((int) g, (int) tractLog.size() - 2);
+    const double minimum = tractMinimumPhase[(std::size_t) k] + (g - k) * (tractMinimumPhase[(std::size_t) k + 1] - tractMinimumPhase[(std::size_t) k]);
+    const int i = std::clamp ((int) u, 1, count);
+    double extra = harmonicExtra[(std::size_t) (i - 1)];
+    if (i < count && u > i)
+        extra += (u - i) * princarg (harmonicExtra[(std::size_t) i] - extra);
+    return minimum + u * voice.lean + extra;
+}
+
+void SpectralShifter::describeTract (int count, int channels, double f0Hz) noexcept
+{
+    if (! rebuild)
+        return;
+    // 1. Levels. Harmonics in a deep notch count at most 30 dB below their neighbours: the cubic would overshoot.
+    double top = -1.0e300;
+    for (int h = 0; h < count; ++h)
+    {
+        double power = std::norm (refAmplitude[(std::size_t) h]);
+        if (! channelsEqual)
+        {
+            power = 0.0;
+            for (int ch = 0; ch < channels; ++ch)
+                power += std::norm (amplitude[(std::size_t) ch][(std::size_t) h]);
+            power /= channels;
+        }
+        harmonicLog[(std::size_t) h] = 0.5 * std::log (power + 1.0e-30);
+        top = std::max (top, harmonicLog[(std::size_t) h]);
+    }
+    // Alternating periods: the odd harmonics lie below the even ones by an amount that changes slowly with frequency
+    // and is not the tract's. Distance from the middle of the neighbours, averaged over seven odd harmonics; small
+    // distances are taken for the shape of the spectrum.
+    {
+        std::array<double, kMaxPartials> distance {};
+        for (int h = 3; h < count; h += 2)
+            distance[(std::size_t) h - 1] = harmonicLog[(std::size_t) h - 1] - 0.5 * (harmonicLog[(std::size_t) h - 2] + harmonicLog[(std::size_t) h]);
+        // Alternation is there in every odd harmonic, a formant moves one down and the next one up: Student's t of the
+        // distances up to 4.5 kHz, where the neighbours are within 40 dB of the strongest harmonic.
+        if (! voice.lowered)
+        {
+            double sum = 0.0, square = 0.0, evidence = 0.0;
+            int n = 0;
+            for (int h = 3; h < count && h * f0Hz < 4500.0; h += 2)
+                if (0.5 * (harmonicLog[(std::size_t) h - 2] + harmonicLog[(std::size_t) h]) > top - 40.0 / kNeper)
+                {
+                    const double v = std::max (distance[(std::size_t) h - 1], -4.0);
+                    sum += v;
+                    square += v * v;
+                    ++n;
+                    // Displaced pulses alternate less and less towards high frequencies: the best stretch from the
+                    // bottom counts.
+                    if (n >= kLeastOdd)
+                    {
+                        const double mean = sum / n, variance = std::max (0.0, square / n - mean * mean) * n / (n - 1) + 0.01;
+                        evidence = std::max (evidence, smoothstep (-mean / std::sqrt (variance / n), kAlikeFrom, kAlikeTo)
+                                                           * (1.0 - smoothstep (std::sqrt (variance) * kNeper, kAlikeSpread - 2.0, kAlikeSpread + 2.0)));
+                    }
+                }
+            voice.evidence = voice.leanValid ? voice.evidence + 0.3 * (evidence - voice.evidence) : evidence;
+        }
+        else
+            voice.evidence = 1.0;
+        voice.alternates = false;
+        for (int h = 1; h <= count; h += 2)
+        {
+            double sum = 0.0, share = 0.0;
+            for (int j = -3; j <= 3; ++j)
+            {
+                const int q = h + 2 * j;
+                if (q >= 3 && q < count)
+                {
+                    const double g = 4 - std::abs (j), v = std::max (distance[(std::size_t) q - 1], -4.0);
+                    sum += g * v;
+                    share += g;
+                }
+            }
+            const double mean = share > 0.0 ? sum / share : 0.0;
+            const double target = voice.evidence * std::min (0.0, mean) * smoothstep (-mean * kNeper, kAlternateFrom, kAlternateTo);
+            auto& level = voice.oddLevel[(std::size_t) h - 1];
+            level = voice.leanValid ? level + 0.5 * (target - level) : target;
+            voice.alternates = voice.alternates || level < -0.4;
+            harmonicLog[(std::size_t) h - 1] -= level;
+        }
+        top = -1.0e300;
+        for (int h = 0; h < count; ++h)
+            top = std::max (top, harmonicLog[(std::size_t) h]);
+    }
+    double before = harmonicLog[0];
+    for (int h = 0; h < count; ++h)
+    {
+        const double own = harmonicLog[(std::size_t) h], after = h + 1 < count ? harmonicLog[(std::size_t) h + 1] : own;
+        harmonicLog[(std::size_t) h] = std::max ({ own, top - 10.4, std::max (before, after) - 3.45 });
+        before = own;
+    }
+
+    // 2. Its minimum phase, from the folded cepstrum.
+    const int bins = (int) tractLog.size(), n = (int) tractCepstrum.size();
+    const double perBin = fs / (n * f0Hz); // harmonics per bin
+    for (int k = 0; k < bins; ++k)
+        tractSpectrum[(std::size_t) k] = Complex (tractLevel (k * perBin, count), 0.0);
+    ffts[(std::size_t) tractOrder].inverse (tractSpectrum.data(), tractCepstrum.data());
+    for (int i = 1; i < n / 2; ++i)
+    {
+        tractCepstrum[(std::size_t) i] *= 2.0;
+        tractCepstrum[(std::size_t) (n - i)] = 0.0;
+    }
+    ffts[(std::size_t) tractOrder].forward (tractCepstrum.data(), tractSpectrum.data());
+    for (int k = 0; k < bins; ++k)
+        tractMinimumPhase[(std::size_t) k] = tractSpectrum[(std::size_t) k].imag();
+
+    // 3. What is left is mostly a delay: the mean phase step from one harmonic to the next. Followed continuously, so
+    //    that the pulses never jump by a period.
+    auto minimumAt = [&] (int h) {
+        const double g = std::min (h * f0Hz * n / fs, (double) (bins - 1));
+        const int k = std::min ((int) g, bins - 2);
+        return tractMinimumPhase[(std::size_t) k] + (g - k) * (tractMinimumPhase[(std::size_t) k + 1] - tractMinimumPhase[(std::size_t) k]);
+    };
+    Complex step {};
+    if (! voice.leanValid)
+        voice.lean = 0.0;
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        for (int h = 1; h <= count; ++h)
+            harmonicExtra[(std::size_t) h - 1] = std::arg (refAmplitude[(std::size_t) h - 1]) - h * voice.turn - minimumAt (h);
+        step = {};
+        // Alternating periods: the odd harmonics may be turned against the even ones, so steps of two are compared.
+        const int stride = voice.alternates && voice.leanValid ? 2 : 1;
+        for (int h = 1; h + stride <= count; ++h)
+        {
+            step += std::exp (harmonicLog[(std::size_t) h - 1] + harmonicLog[(std::size_t) (h + stride) - 1] - 2.0 * top)
+                    * std::polar (1.0, harmonicExtra[(std::size_t) (h + stride) - 1] - harmonicExtra[(std::size_t) h - 1] - stride * voice.lean);
+        }
+        step = std::polar (std::abs (step), std::arg (step) / stride);
+        if (voice.leanValid || pass > 0)
+            break;
+        voice.turn = princarg (voice.turn + std::arg (step) + voice.lean); // a new voice: the reference is its own pulse
+        voice.lean = 0.0;
+    }
+    voice.lean += std::arg (step);
+    voice.leanValid = true;
+    for (int h = 1; h <= count; ++h)
+        harmonicExtra[(std::size_t) h - 1] = princarg (harmonicExtra[(std::size_t) h - 1] - h * voice.lean);
+    voice.oddPhase.fill (0.0);
+    if (voice.alternates)
+    {
+        std::array<Complex, kMaxPartials> offset {};
+        for (int h = 3; h < count; h += 2)
+        {
+            const double a = harmonicExtra[(std::size_t) h - 2], middle = a + 0.5 * princarg (harmonicExtra[(std::size_t) h] - a);
+            offset[(std::size_t) h - 1] = std::exp (0.5 * (harmonicLog[(std::size_t) h - 1] - top)) * std::polar (1.0, harmonicExtra[(std::size_t) h - 1] - middle);
+        }
+        for (int h = 1; h <= count; h += 2)
+        {
+            Complex mean {};
+            for (int j = -3; j <= 3; ++j)
+                if (h + 2 * j >= 3 && h + 2 * j < count)
+                    mean += (4.0 - std::abs (j)) * offset[(std::size_t) (h + 2 * j) - 1];
+            voice.oddPhase[(std::size_t) h - 1] = std::norm (mean) > 0.0 ? std::arg (mean) : 0.0;
+        }
+        for (int h = 1; h <= count; h += 2)
+            harmonicExtra[(std::size_t) h - 1] = princarg (harmonicExtra[(std::size_t) h - 1] - voice.oddPhase[(std::size_t) h - 1]);
+    }
+}
+
+SpectralShifter::OddStats SpectralShifter::oddAgainstEven (int count, double f0Hz) const noexcept
+{
+    // Distance (dB, at most 35 below) of the odd harmonics from the middle of their neighbours, up to 2.5 kHz, where the
+    // neighbours are within 30 dB of the strongest harmonic: mean, spread and the share of those that are there at all
+    // (above -20 dB). A voice at its own pitch: mean about 0. A pitch read an octave too low: all of them missing.
+    // Alternating periods: all of them lower by a similar amount. A chord on a common period: some fully there, the
+    // others missing.
+    double top = 0.0;
+    for (int h = 1; h <= std::min (count, 24); ++h)
+        top = std::max (top, std::norm (refAmplitude[(std::size_t) h - 1]));
+    double sum = 0.0, square = 0.0;
+    int n = 0, there = 0;
+    for (int h = 3; h < std::min (count, 24) && (h * f0Hz < 2500.0 || h <= 5); h += 2)
+    {
+        const double near2 = std::sqrt (std::norm (refAmplitude[(std::size_t) h - 2]) * std::norm (refAmplitude[(std::size_t) h]));
+        if (near2 < 1.0e-3 * top)
+            continue;
+        const double d = std::max (-35.0, 10.0 * std::log10 ((std::norm (refAmplitude[(std::size_t) h - 1]) + 1.0e-30) / (near2 + 1.0e-30)));
+        sum += d;
+        square += d * d;
+        there += d > -20.0 ? 1 : 0;
+        ++n;
+    }
+    OddStats o;
+    if (n >= 2)
+    {
+        o.mean = sum / n;
+        o.spread = std::sqrt (std::max (0.0, square / n - o.mean * o.mean));
+        o.present = (double) there / n;
+    }
+    return o;
+}
+
+double SpectralShifter::middleAgainstHarmonics (const WindowSet& w, int count, double f0Hz) const noexcept
+{
+    // The same for the partials half-way between the harmonics, read from what the fit left. Most of the places must
+    // be taken: another note has only some of its partials there.
+    const double w0 = partialFreq[0];
+    double top = 0.0;
+    for (int h = 1; h <= std::min (count, 24); ++h)
+        top = std::max (top, std::norm (refAmplitude[(std::size_t) h - 1]));
+    double sum = 0.0;
+    std::array<double, 24> each {};
+    int n = 0;
+    for (int h = 1; h < std::min (count, 24) && (h * f0Hz < 2500.0 || h <= 3); ++h)
+    {
+        const double near2 = std::max (std::norm (refAmplitude[(std::size_t) h - 1]), std::norm (refAmplitude[(std::size_t) h]));
+        if (near2 < 1.0e-3 * top)
+            continue;
+        const double at = (h + 0.5) * w0, reach = std::max (0.75, 0.1 * w0);
+        double peak = 0.0;
+        for (int k = (int) std::ceil (at - reach); k <= (int) (at + reach); ++k)
+            peak = std::max (peak, std::norm (refResidual[(std::size_t) k]));
+        each[(std::size_t) n] = 10.0 * std::log10 ((peak / (w.sum * w.sum) + 1.0e-30) / (near2 + 1.0e-30));
+        sum += each[(std::size_t) n++];
+    }
+    if (n < 2)
+        return -100.0;
+    int taken = 0;
+    for (int i = 0; i < n; ++i)
+        taken += each[(std::size_t) i] > sum / n - 8.0 ? 1 : 0;
+    return taken * 10 >= n * 7 ? sum / n : -100.0;
+}
+
+double SpectralShifter::alternationAt (long long c, double period, int channels) const noexcept
+{
+    // Share of the energy that changes sign from one period to the next: x (n + T) = even - odd, x (n + 2 T) = even +
+    // odd, so half the difference of the two normalised distances is odd / (even + odd); noise cancels out of it.
+    const int length = (int) (2.0 * period), whole = (int) period;
+    const double part = period - whole;
+    const int twice = (int) (2.0 * period);
+    const double rest = 2.0 * period - twice;
+    const long long first = std::min (c - (long long) (2.0 * period), t - 1 - twice - length);
+    if (first < 0 || t - first > ringMask - 2)
+        return 0.0;
+    auto read = [&] (long long n) {
+        double x = 0.0;
+        for (int ch = 0; ch < channels; ++ch)
+            x += ring[(std::size_t) ch][(std::size_t) (n & ringMask)];
+        return x;
+    };
+    double d1 = 0.0, d2 = 0.0, e0 = 1.0e-12, e1 = 0.0, e2 = 0.0;
+    for (int i = 0; i < length; ++i)
+    {
+        const long long n = first + i;
+        const double x = read (n), a = read (n + whole), b = read (n + twice);
+        const double y = a + part * (read (n + whole + 1) - a), z = b + rest * (read (n + twice + 1) - b);
+        d1 += (x - y) * (x - y);
+        d2 += (x - z) * (x - z);
+        e0 += x * x;
+        e1 += y * y;
+        e2 += z * z;
+    }
+    return 0.5 * (d1 / (e0 + e1) - d2 / (e0 + e2));
+}
+
+void SpectralShifter::changeOctave (double factor) noexcept
+{
+    // The grid of the next frame: every phase per harmonic scales with it. Rotation and turn are known modulo 4 pi.
+    voice.hz *= factor;
+    voice.reference *= factor;
+    voice.previousReference *= factor;
+    voice.rotation = 2.0 * princarg (0.5 * factor * voice.rotation);
+    voice.turn = 2.0 * princarg (0.5 * factor * voice.turn);
+    voice.lean *= factor;
+    voice.oddLevel.fill (0.0);
+    voice.oddPhase.fill (0.0);
+    voice.alternates = false;
+    voice.lowered = factor < 1.0;
+    voice.count = 0; // no phase advance to measure in the next frame
+    voice.weakOdd = voice.strongMiddle = voice.betweenFrames = 0;
+    voice.deviation.fill (0.0);
+    voice.deviationWeight = voice.inharmonicity = 0.0;
+    voice.meanCents = voice.spreadCents2 = 0.0;
+}
+
+void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated) noexcept
+{
+    // Every output harmonic is built from what the input has at the same place of the envelope: level and phase of the
+    // tract between the two nearest harmonics, and the surroundings (modulation, noise) of the nearest one. Moving
+    // harmonic m to r m f0 and correcting its level fails for large shifts: an octave down, 3 kHz would come from the
+    // 6 kHz of the input, 40-60 dB weaker in a voice.
+    const int bins = w.n / 2 + 1;
+    const double w0 = partialFreq[0], step = ratio * w0, toMain = (double) (mainBins - 1) / (bins - 1);
+    // When the new pitch is a multiple of the old one (an octave up: twice), the gaps lie on the old odd harmonics, and
+    // breath there would bring the old pitch back.
+    const double multiple = 12.0 * std::log2 (ratio / std::max (1.0, std::round (ratio)));
+    const double fillGain = kFillLevel * w.incoherent * std::sqrt (0.25 * lay.overlap) * (1.0 - (1.0 - kFillOnHarmonics) * std::exp (-0.5 * multiple * multiple / 0.36));
+    for (int ch = 0; ch < (channelsEqual ? 1 : channels); ++ch)
+    {
+        auto& o = output[(std::size_t) ch];
+        std::fill (o.begin(), o.begin() + bins, Complex {});
+        const Complex* source = spectrum[(std::size_t) ch].data();
+        const Complex* a = channelsEqual ? refAmplitude.data() : amplitude[(std::size_t) ch].data();
+        const int gaps = (int) ((bins - 1) / w0);
+        if (! gated)
+        {
+            source = channelsEqual ? refResidual.data() : residual[(std::size_t) ch].data();
+            // Noise half-way between the harmonics: the middle third of every gap.
+            for (int g = 0; g < gaps; ++g)
+            {
+                int lo = (int) std::ceil ((g + 1.0 / 3.0) * w0), hi = (int) ((g + 2.0 / 3.0) * w0);
+                if (lo > hi)
+                    lo = hi = (int) std::lround ((g + 0.5) * w0);
+                double power = 0.0;
+                for (int k = lo; k <= std::min (hi, bins - 1); ++k)
+                    power += std::norm (source[k]);
+                gapFloor[(std::size_t) g] = power / (hi - lo + 1);
+            }
+            // Where vibrato sweeps a harmonic across much of the gap, the middle holds the harmonic, not noise: there the
+            // noise is read as the share of the harmonics' level found in the gaps below, where they keep still.
+            {
+                const double sweepPerHarmonic = 0.25 * w.n * std::abs (voice.slope) * w0;
+                double share = -1.0;
+                for (int g = 0; g < gaps; ++g)
+                {
+                    const double level = 0.5 * (g > 0 && g <= count ? std::norm (a[g - 1]) : 0.0) + 0.5 * (g < count ? std::norm (a[g]) : 0.0);
+                    const double harmonics = level * w.sum * w.sum + 1.0e-30;
+                    if (sweepPerHarmonic * (g + 0.5) < kStillSweep * w0)
+                        share = share < 0.0 ? gapFloor[(std::size_t) g] / harmonics : share + 0.3 * (gapFloor[(std::size_t) g] / harmonics - share);
+                    else if (share >= 0.0 && g < count)
+                        gapFloor[(std::size_t) g] = std::min (gapFloor[(std::size_t) g], share * harmonics);
+                }
+            }
+            // A strong harmonic with vibrato spills into the gaps on both sides: peaks narrower than three gaps are
+            // not noise (opening: running minimum, then running maximum, over three gaps).
+            for (const bool lowest : { true, false })
+            {
+                double last = gaps > 0 ? gapFloor[0] : 0.0;
+                for (int g = 0; g < gaps; ++g)
+                {
+                    const double own = gapFloor[(std::size_t) g], next = g + 1 < gaps ? gapFloor[(std::size_t) g + 1] : own;
+                    gapFloor[(std::size_t) g] = lowest ? std::min ({ last, own, next }) : std::max ({ last, own, next });
+                    last = own;
+                }
+            }
+        }
+        for (int m = 0;; ++m)
+        {
+            // Output bins nearest to harmonic m, read around harmonic h of the input.
+            const int lo = m == 0 ? 0 : (int) std::ceil ((m - 0.5) * step), hi = std::min (bins - 1, (int) std::ceil ((m + 0.5) * step) - 1);
+            if (lo >= bins)
+                break;
+            const double target = m * step, u = m == 0 ? 0.0 : onMainGrid (formantMap, target * toMain) / (w0 * toMain);
+            int h = (int) std::lround (u);
+            if (voice.alternates && m > 0 && ((h ^ m) & 1) != 0)
+                h += u > h || h < 2 ? 1 : -1; // from the same series: the other one has another level
+            const double tone = onMainGrid (formantTone, target * toMain);
+            Complex c (std::exp (tone), 0.0);
+            if (m > 0 && h > 0)
+            {
+                const double level = h <= count ? tractLevel (u, count) - harmonicLog[(std::size_t) h - 1] : 0.0;
+                // The alternation belongs to the source: harmonic m has that of harmonic m of the input.
+                const double odd = at (voice.oddLevel, m, count) - at (voice.oddLevel, h, count), turn = at (voice.oddPhase, m, count) - at (voice.oddPhase, h, count);
+                c = std::polar (std::exp (std::min (level + odd, 3.0) + tone),
+                                m * voice.rotation + (m - h) * voice.turn + turn + tractPhase (u, count, f0Hz) - tractPhase (h, count, f0Hz));
+            }
+            const int shift = (int) std::lround (target - h * w0);
+            for (int k = lo; k <= hi; ++k)
+            {
+                // Up to a quarter of the spacing from harmonic h: its own modulation. Farther away: noise only. Beyond
+                // half-way (upward shifts leave gaps) the middle of the gap is read back and forth, which keeps away
+                // from the neighbour, whose modulation would sound at the old pitch.
+                double d = k - shift - h * w0;
+                const double side = d < 0.0 ? -1.0 : 1.0;
+                bool noise = std::abs (d) > kOwnModulation * w0, fill = false;
+                int from = k - shift;
+                if (std::abs (d) > 0.5 * w0)
+                {
+                    if (gated)
+                        continue;
+                    const double beyond = std::fmod (std::abs (d) - 0.5 * w0, 0.5 * w0);
+                    d = side * (0.5 * w0 + (beyond < 0.25 * w0 ? beyond : 0.5 * w0 - beyond));
+                    from = (int) std::lround (h * w0 + d);
+                    fill = true;
+                }
+                if (from < 0 || from >= bins)
+                    continue;
+                Complex v = source[from];
+                if (noise && ! gated && gaps > 0)
+                {
+                    const double at = std::clamp (from / w0 - 0.5, 0.0, (double) (gaps - 1));
+                    const int g = std::min ((int) at, std::max (0, gaps - 2));
+                    const double floor = gapFloor[(std::size_t) g] + (at - g) * (gapFloor[(std::size_t) std::min (g + 1, gaps - 1)] - gapFloor[(std::size_t) g]);
+                    const double power = std::norm (v);
+                    if (power > kNoiseCeiling * floor)
+                        v *= std::sqrt (kNoiseCeiling * floor / power);
+                }
+                if (fill)
+                {
+                    // Breath read back in a gap: in its own place it pulses with the old periods, so it gets a fresh phase
+                    // in every frame (the same for every channel). Frames that do not add up coherently overlap with
+                    // half the power per doubling of the overlap: the gain makes that up.
+                    unsigned hash = (unsigned) (lastCentre / hopSize) * 2654435761u ^ (unsigned) k * 40503u;
+                    hash ^= hash >> 15;
+                    hash *= 2246822519u;
+                    hash ^= hash >> 13;
+                    v *= std::polar (fillGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
+                }
+                o[(std::size_t) k] += v * c;
+            }
+            if (! gated && m > 0 && h > 0 && h <= count && target < bins - 1)
+                addPartial (w, target, a[h - 1] * c, o.data(), bins);
+        }
+    }
 }
 
 void SpectralShifter::translate (const Complex* from, Complex* to, int lo, int hi, int shift, double angle, const double* g, int bins) noexcept

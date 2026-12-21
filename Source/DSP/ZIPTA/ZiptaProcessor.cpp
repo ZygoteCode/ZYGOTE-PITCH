@@ -244,6 +244,9 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         settings.formantRatio = v.formantRatio;
         v.residualGainLimit = dbToAmplitude (std::max (0.0, settings.maxCorrectionDb));
         st.fp.process (v.refMagnitude, v.ratio, src, settings, v.gain);
+        v.sourceMap = st.fp.sourceMap().data();
+        v.tone = st.fp.tone().data();
+        v.formantsFollow = st.fp.followsPitch();
     });
     auto query = [this, index] (long long when, long long now) {
         const auto& src = streams[(std::size_t) index].src;

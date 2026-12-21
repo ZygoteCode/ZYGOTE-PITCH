@@ -20,7 +20,7 @@ void FormantProcessor::prepare (int maxOrder, double sampleRate)
         estimators[(std::size_t) o].prepare (o, fs);
     }
     const int maxBins = (1 << maxOrder) / 2 + 1;
-    for (auto* v : { &logMag, &power, &env, &rawEnv, &harmEnv, &target, &smoothTmp, &mapSrc })
+    for (auto* v : { &logMag, &power, &env, &rawEnv, &harmEnv, &target, &smoothTmp, &mapSrc, &toneLog })
         v->assign ((std::size_t) maxBins, 0.0);
     configure (std::min (maxOrder, 11), 100.0);
 }
@@ -173,6 +173,8 @@ void FormantProcessor::process (const double* magnitude, double ratio, const Fra
         mapSrc[(std::size_t) k] = srcBin;
         target[(std::size_t) k] = interp (env, srcBin);
     }
+    std::copy (target.begin(), target.begin() + bins, toneLog.begin());
+    follows = ! warped && std::abs (log2Alpha - std::log2 (std::max (ratio, 1.0e-3))) < 1.0e-9;
 
     // 6. Contrast (formant intensity) around a smoother version of the target.
     const double gamma = std::clamp (s.intensity, 0.0, 3.0);
@@ -223,6 +225,8 @@ void FormantProcessor::process (const double* magnitude, double ratio, const Fra
     if (std::abs (slope) > 1.0e-9)
         for (int k = 0; k < bins; ++k)
             target[(std::size_t) k] += slope * kNeperPerDb * std::log2 (std::max (k * binHz, 60.0) / 1000.0);
+    for (int k = 0; k < bins; ++k)
+        toneLog[(std::size_t) k] = target[(std::size_t) k] - toneLog[(std::size_t) k];
 
     // 9. Correction of the shifted spectrum, regularised (docs/MATHEMATICS.md 4.6):
     //    - |G| <= G_max (mode-dependent, 24 dB by default), scaled by d / 8 (at most x2) when the

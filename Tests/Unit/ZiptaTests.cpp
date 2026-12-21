@@ -396,9 +396,11 @@ TEST_CASE ("Formant preservation keeps the vowel envelope through a pitch shift"
 
 TEST_CASE ("Formant preservation adds no energy outside the source band", "[zipta][formant]")
 {
-    // A harmonic signal band-limited to 9 kHz, shifted down: with or without preservation the
-    // output above the shifted band edge (9 kHz * r) must stay at the level of the processing's
-    // own leakage; preservation must not boost region tails where the source envelope falls away.
+    // A harmonic signal band-limited to 9 kHz, shifted down. Without preservation the band edge moves to 9 kHz * r;
+    // with it the envelope stays where it was, so the output may reach 9 kHz but not beyond. Above the edge the output
+    // must stay at the level of the processing's own leakage: preservation must not boost what the source does not
+    // have. (Until 0.3.0 the preserved output also ended at 9 kHz * r: the envelope came back by gain, which there
+    // had nothing to work on.)
     const double st = GENERATE (-1.0, -5.0, -12.0);
     const double r = semitonesToRatio (st);
     const auto x = toFloat (harmonic (kFs, 2.0, 220.0, 0.4));
@@ -424,9 +426,9 @@ TEST_CASE ("Formant preservation adds no energy outside the source band", "[zipt
     const auto plain = toDouble (render ({ x }, p)[0]);
     const double edge = 9000.0 * r + 400.0;
     const double total = bandEnergyDb (kept, 50.0, 23000.0);
-    const double outKept = bandEnergyDb (kept, edge, 23000.0) - total;
+    const double outKept = bandEnergyDb (kept, 9400.0, 23000.0) - total;
     const double outPlain = bandEnergyDb (plain, edge, 23000.0) - bandEnergyDb (plain, 50.0, 23000.0);
-    INFO ("shift " << st << ": energy above " << edge << " Hz with preservation " << outKept << " dB, without " << outPlain << " dB");
+    INFO ("shift " << st << ": energy above 9400 Hz with preservation " << outKept << " dB, above " << edge << " Hz without " << outPlain << " dB");
     CHECK (outKept < -60.0);
     CHECK (outKept < std::max (outPlain + 6.0, -100.0));
 }
@@ -462,6 +464,138 @@ TEST_CASE ("Formant shift without pitch shift keeps the fundamental and moves th
                                                                   << errSame << " dB, estimator floor " << floor << " dB");
     CHECK (errMoved < floor + 1.0);
     CHECK (errSame > errMoved + 3.0);
+}
+
+TEST_CASE ("The default mode applies the formant controls to a voice", "[zipta][formant]")
+{
+    // Up to 0.3.0 Auto gave a voice to PSOLA, which knew only the formant shift: F1-F4, tilt and intensity changed nothing.
+    const double f0 = 150.0, r = semitonesToRatio (3.0);
+    const auto x = toFloat (vowel (kFs, 2.0, f0, kVowelA, 0.4));
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = 3.0;
+    p.autoLevel = false;
+    const auto plain = harmonicLevelsDb (toDouble (render ({ x }, p)[0]), f0 * r);
+    p.formantGain[0] = 9.0;
+    const auto louder = harmonicLevelsDb (toDouble (render ({ x }, p)[0]), f0 * r);
+    double nearF1 = -100.0, far = 0.0;
+    for (std::size_t k = 1; k < std::min (plain.size(), louder.size()); ++k)
+    {
+        const double f = (double) k * f0 * r, d = louder[k] - plain[k];
+        if (std::abs (f - 730.0) < 160.0)
+            nearF1 = std::max (nearF1, d);
+        if (f > 2000.0)
+            far = std::max (far, std::abs (d));
+    }
+    INFO ("F1 gain +9 dB: largest change near F1 " << nearF1 << " dB, above 2 kHz " << far << " dB");
+    CHECK (nearF1 > 5.0);
+    CHECK (far < 1.5);
+}
+
+TEST_CASE ("Shifted a long way, the harmonics keep the level of the vocal tract", "[zipta][formant]")
+{
+    // The envelope of an output harmonic comes from the input at the same frequency. Until 0.3.0 harmonic m came from
+    // harmonic m of the input and its level was corrected by gain: an octave down, 4 kHz was made of the 8 kHz of the
+    // input, 40-60 dB weaker, and the correction ran into its limit.
+    const double f0 = 220.0, st = GENERATE (-12.0, 12.0);
+    const double r = semitonesToRatio (st);
+    const auto x = toFloat (vowel (kFs, 2.5, f0, kVowelA, 0.4));
+    auto p = transparent (st);
+    p.preserve = 1.0;
+    const auto levels = harmonicLevelsDb (toDouble (render ({ x }, p)[0]), f0 * r);
+    std::vector<double> d;
+    for (std::size_t k = 1; k < levels.size(); ++k)
+    {
+        const double f = (double) k * f0 * r;
+        if (f >= 300.0 && f <= 3900.0)
+            d.push_back (levels[k] - 20.0 * std::log10 (envelopeAt (f, kVowelA)));
+    }
+    INFO ("shift " << st << ": harmonic-level error " << rmsAboutMean (d) << " dB over " << d.size() << " harmonics");
+    CHECK (rmsAboutMean (d) < 2.5);
+}
+
+TEST_CASE ("A voice whose periods alternate keeps the alternation, whatever octave the pitch is read in", "[zipta][formant]")
+{
+    // Every second pulse weaker (creaky voice): on the grid of the lower octave the odd harmonics lie 14 dB below the
+    // even ones. The ideal transposition keeps that. Moved as one series at the higher octave they would vanish, moved
+    // as one at the lower octave they would take the level of the even ones.
+    const double low = 105.0, st = GENERATE (-5.0, 5.0);
+    const double r = semitonesToRatio (st);
+    const auto x = toFloat (harmonicSignal (kFs, 2.5, low, 0.4, [&] (double f) {
+        const int k = (int) std::lround (f / low);
+        return envelopeAt (f, kVowelA) * ((k & 1) != 0 ? 0.2 : 1.0);
+    }));
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = st;
+    p.autoLevel = false;
+    const auto levels = harmonicLevelsDb (toDouble (render ({ x }, p)[0]), low * r);
+    std::vector<double> d;
+    for (std::size_t k = 3; k + 1 < levels.size(); k += 2)
+        if ((double) k * low * r < 2500.0)
+            d.push_back (levels[k] - 0.5 * (levels[k - 1] + levels[k + 1]));
+    double mean = 0.0;
+    for (double v : d)
+        mean += v / (double) d.size();
+    INFO ("shift " << st << ": odd harmonics " << mean << " dB against their neighbours (input -14 dB)");
+    CHECK (std::abs (mean + 14.0) < 3.0);
+}
+
+TEST_CASE ("Breath between the harmonics keeps its level", "[zipta][formant]")
+{
+    // Harmonics with a flat envelope and white noise 35 dB below them. Until 0.3.0 the noise moved with the nearest
+    // harmonic: shifted up, the new gaps stayed empty (-20 dB at +5 st, -55 dB at +12). An octave up the breath is kept
+    // lower on purpose: the gaps then fall on the old odd harmonics, and breath there would bring the old pitch back.
+    const double f0 = 180.0, st = GENERATE (-5.0, 5.0, 12.0);
+    const double r = semitonesToRatio (st);
+    auto v = harmonicSignal (kFs, 2.5, f0, 0.4, [] (double f) { return 1.0 / std::sqrt (f / 180.0); });
+    const auto n = noise (kFs, 2.5, 0.4 * 0.0178, 3);
+    for (std::size_t i = 0; i < v.size(); ++i)
+        v[i] += n[i];
+    auto p = transparent (st);
+    p.preserve = 1.0;
+    const auto y = toDouble (render ({ toFloat (v) }, p)[0]);
+    auto middle = [&] (const Signal& s, double spacing) {
+        // Mean power half-way between the harmonics, 1-3 kHz, against the mean power of the harmonics there; frames of
+        // 8192 points, averaged.
+        constexpr int order = 13, size = 1 << order;
+        RealFft fft;
+        fft.prepare (order);
+        std::vector<double> frame (size), acc (size / 2 + 1, 0.0);
+        std::vector<RealFft::Complex> spec (size / 2 + 1);
+        for (std::size_t start = (std::size_t) (0.6 * kFs); start + size < s.size(); start += size / 2)
+        {
+            for (int i = 0; i < size; ++i)
+                frame[(std::size_t) i] = s[start + (std::size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / size));
+            fft.forward (frame.data(), spec.data());
+            for (int k = 0; k <= size / 2; ++k)
+                acc[(std::size_t) k] += std::norm (spec[(std::size_t) k]);
+        }
+        const double bin = kFs / size;
+        double between = 0.0, at = 0.0;
+        int nb = 0, na = 0;
+        for (int k = 1; (k + 1) * spacing < 3000.0; ++k)
+        {
+            if (k * spacing < 1000.0)
+                continue;
+            const int c = (int) std::lround (k * spacing / bin), m = (int) std::lround ((k + 0.5) * spacing / bin);
+            double peak = 0.0;
+            for (int q = c - 3; q <= c + 3; ++q)
+                peak = std::max (peak, acc[(std::size_t) q]);
+            at += peak;
+            ++na;
+            for (int q = m - 2; q <= m + 2; ++q, ++nb)
+                between += acc[(std::size_t) q];
+        }
+        return 10.0 * std::log10 ((between / nb) / (at / na));
+    };
+    const double in = middle (v, f0), out = middle (y, f0 * r);
+    INFO ("shift " << st << ": breath against the harmonics, input " << in << " dB, output " << out << " dB");
+    if (st < 7.0)
+        CHECK (std::abs (out - in) < 6.0);
+    else
+    {
+        CHECK (out - in > -15.0);
+        CHECK (out - in < 3.0);
+    }
 }
 
 TEST_CASE ("Linked stereo keeps identical channels identical and preserves level differences", "[zipta][stereo]")

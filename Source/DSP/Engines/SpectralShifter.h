@@ -77,6 +77,12 @@ public:
         double f0Confidence = 0.0;            // written by the callback
         long long f0Time = 0;                 // written by the callback: the input time f0Hz describes
         double residualGainLimit = 0.0;       // written by the callback: largest gain of what is not a harmonic (0 = none)
+        // Written by the callback together with gain, on the main grid: the source bin whose envelope belongs at an
+        // output bin, and what is added to that envelope (natural log). With them the harmonics of a voice are
+        // rebuilt from the envelope instead of being moved and corrected with gain.
+        const double* sourceMap = nullptr;
+        const double* tone = nullptr;
+        bool formantsFollow = true;           // the formants move with the pitch: nothing to rebuild
     };
     using FrameCallback = std::function<void (FrameView&)>;
 
@@ -128,6 +134,7 @@ private:
         int n = 0, past = 0, ahead = 0;      // N, A, B
         double centre = 0.0;                 // centre of gravity of wa^2 (samples from the reference)
         double sum = 1.0;                    // sum of wa (amplitude scale)
+        double incoherent = 1.0;             // amplitude gain that brings a spectrum with fresh phases to its power
         std::vector<double> analysis;        // wa, index 0 = reference - A
         std::vector<double> synthesis;       // p / wa over the span
         std::vector<double> re, im;          // W on the 1 / kTableStep grid
@@ -164,6 +171,15 @@ private:
         double reference = 0.0;              // f0 at the reference
         double previousReference = 0.0;
         double rotation = 0.0;               // D
+        double turn = 0.0;                   // phase of the input's fundamental, advanced with f0
+        double lean = 0.0;                   // linear phase of the tract against turn (radians per harmonic), continuous
+        bool leanValid = false;
+        // Alternating periods (creaky voice, or a pitch read an octave too low): level (ln) and phase of every odd
+        // harmonic against its even neighbours. 0 for a plain voice; the entries of the even harmonics stay 0.
+        std::array<double, kMaxPartials> oddLevel {}, oddPhase {};
+        bool alternates = false, lowered = false; // the grid lies an octave below the tracker's pitch
+        double evidence = 0.0;               // 0..1: the odd harmonics lie lower throughout, not here and there
+        int weakOdd = 0, strongMiddle = 0;   // consecutive frames that ask for the higher / the lower octave
         int order = 0, count = 0, mismatch = 0, doubt = 0;
         std::array<double, kMaxPartials> phase {}, level {};
         std::array<std::pair<long long, double>, kVoiceHistory> history {}; // (reference, f0) of the last frames
@@ -196,6 +212,20 @@ private:
     bool harmonicFrame (int channels, double ratio, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept;
     [[nodiscard]] double refineF0 (double hz, int bins) const noexcept;
     [[nodiscard]] bool tracksHarmonic (double hz) const noexcept;
+    void describeTract (int count, int channels, double f0Hz) noexcept;
+    struct OddStats { double mean = 0.0, spread = 0.0, present = 1.0; };
+    [[nodiscard]] OddStats oddAgainstEven (int count, double f0Hz) const noexcept;
+    [[nodiscard]] double middleAgainstHarmonics (const WindowSet& w, int count, double f0Hz) const noexcept;
+    [[nodiscard]] double alternationAt (long long c, double period, int channels) const noexcept;
+    void changeOctave (double factor) noexcept;
+    [[nodiscard]] static double at (const std::array<double, kMaxPartials>& v, int h, int count) noexcept
+    {
+        return (h & 1) == 0 ? 0.0 : v[(std::size_t) (h <= count ? h : (count & 1) != 0 ? count : std::max (1, count - 1)) - 1];
+    }
+    [[nodiscard]] double tractLevel (double u, int count) const noexcept;
+    [[nodiscard]] double tractPhase (double u, int count, double f0Hz) const noexcept;
+    [[nodiscard]] double onMainGrid (const std::vector<double>& v, double bin) const noexcept;
+    void rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated) noexcept;
     void genericFrame (int channels, double ratio, double harmonicHz, bool gated, bool fresh) noexcept;
     int chooseOrder (int channels, long long c, long long room) noexcept;
     [[nodiscard]] double gainAt (double hz) const noexcept;
@@ -238,6 +268,14 @@ private:
     std::array<Complex, kMaxTracks> peakAmplitude {};
     std::array<double, kMaxTracks> peakGain {};
     double residualLimit = 0.0;
+    // Rebuilding the harmonics of a voice (docs/MATHEMATICS.md 3.1.5).
+    bool rebuild = false;
+    std::vector<double> formantMap, formantTone;         // from the frame callback, main grid
+    int tractOrder = 11;                                 // grid of the envelope: 2^order points up to fs
+    std::vector<double> tractLog, tractMinimumPhase, tractCepstrum;
+    std::vector<Complex> tractSpectrum;
+    std::array<double, kMaxPartials> harmonicLog {}, harmonicExtra {}; // ln level; phase beyond minimum phase and lean
+    std::vector<double> gapFloor;                        // noise between the harmonics (mean power per gap)
     int mainBins = 0;
     int gainFrames = 1, gainAge = 0;         // frames per renewal of the gain
 
