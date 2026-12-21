@@ -115,7 +115,7 @@ private:
 };
 
 /** Formant trajectories with continuity (docs/MATHEMATICS.md 4.3): each new estimate is matched to
-    the previous trajectory in log frequency; matched values are smoothed (tau 15 ms per frame rate),
+    one previous trajectory, the nearest in log frequency; matched values are smoothed (tau 15 ms per frame rate),
     jumps of more than a third of an octave are accepted only after two consistent frames, and the
     confidence decays when a formant is not seen. */
 class FormantTracker

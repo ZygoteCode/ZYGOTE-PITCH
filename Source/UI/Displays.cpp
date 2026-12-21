@@ -88,7 +88,8 @@ SpectrumView::SpectrumView()
     setTooltip ("Formant monitor. Input spectrum (grey), output spectrum (blue), and the spectral envelopes: "
                 "input (violet), target (white, dashed) and output (green). Markers show the tracked formants "
                 "F1-F4 of input (top) and output (bottom); their opacity follows the tracker's confidence. "
-                "Envelope error: RMS difference between target and output envelopes, 150 Hz - 6 kHz.");
+                "Envelope error: RMS difference between target and output envelopes, 150 Hz - 6 kHz, "
+                "without the gain of AUTO LEVEL.");
     setOpaque (false);
     for (int i = 0; i < pitch::MonitorSnapshot::kPoints; ++i)
         gridHz[(std::size_t) i] = 40.0f * std::pow (16000.0f / 40.0f, (float) i / (pitch::MonitorSnapshot::kPoints - 1));

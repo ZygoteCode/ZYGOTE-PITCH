@@ -320,11 +320,14 @@ Scelte misurate (docs/DEVELOPMENT_LOG.md):
 
 ### 4.3 Traiettorie dei formanti
 
-Ogni stima viene associata alla traccia più vicina in log-frequenza.
+Le stime vengono associate alle tracce una a una, dalla coppia più vicina in log-frequenza in poi. Una stima serve una sola
+traccia: fino alla 0.2.0 ogni traccia cercava la propria, e una formante mancata per due frame portava la sua traccia su
+quella vicina, dove le due restavano unite.
 
 - **Levigatura:** costante di 15 ms alla frequenza dei frame.
 - **Salti oltre 1/3 di ottava:** accettati solo dopo due frame coerenti.
 - **Formante non vista:** la confidenza decade con costante di 150 ms.
+- **Stima che nessuna traccia segue:** apre una traccia libera, o ne sostituisce una con confidenza sotto il 5 %.
 
 ### 4.4 Inviluppo obiettivo
 
@@ -492,7 +495,10 @@ envelope, LPC) ogni 8 hop. Indicatori, ciascuno mappato con `smoothstep`:
 | Grains | discontinuità alle giunzioni dei motori nel tempo, relativa all'RMS | 0.05–0.3 |
 | Stereo | variazione della correlazione tra canali | 0.05–0.3 |
 
-Errore d'inviluppo: RMS tra inviluppo obiettivo e d'uscita, 150 Hz – 6 kHz.
+Errore d'inviluppo: RMS tra inviluppo obiettivo e d'uscita, 150 Hz – 6 kHz, tolto il guadagno di AUTO LEVEL.
+
+L'indicatore Formants non serve solo al display: in modalità Adaptive, sopra 0.05 ottave la costante di tempo
+dell'inviluppo cresce di 12 ms (`smoothness` +0.3; con il valore predefinito da 12 a 24 ms).
 
 ## Fonti
 

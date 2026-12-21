@@ -538,6 +538,10 @@ TEST_CASE ("Processing never allocates and stays finite on pathological input", 
         for (std::size_t off = 0; off + 480 <= l.size(); off += 480)
         {
             float* ptr[2] = { l.data() + off, r.data() + off };
+            // Every quality and engine in turn: the windows were computed in prepare().
+            const int step = (int) (off / 480) / 8;
+            p.quality = (QualityMode) (step % kNumQualities);
+            p.algorithm = step % 2 == 0 ? Algorithm::Hybrid : Algorithm::PhaseVocoder;
             z.setParameters (p);
             z.process (ptr, 2, 480);
         }

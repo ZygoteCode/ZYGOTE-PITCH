@@ -41,7 +41,7 @@ struct MonitorSnapshot
     std::array<float, kPoints> inputEnvelopeDb {}, outputEnvelopeDb {}, targetEnvelopeDb {};
     std::array<float, 4> inputFormantHz {}, inputFormantConf {}, outputFormantHz {}, outputFormantConf {};
     float inputF0 = 0.0f, inputConfidence = 0.0f, outputF0 = 0.0f, targetF0 = 0.0f, pitchErrorCents = 0.0f;
-    float envelopeErrorDb = 0.0f;   // RMS (dB) between target and output envelopes, 150 Hz - 6 kHz
+    float envelopeErrorDb = 0.0f;   // RMS (dB) between target and output envelopes, 150 Hz - 6 kHz, without AUTO LEVEL's gain
     float centroidShiftOct = 0.0f;  // output vs input spectral centroid (octaves)
     float risk = 0.0f;              // Artifact Risk Estimate of the active configuration
     std::array<float, 6> riskParts {}; // shift, confidence, polyphony, transients, formants, noise

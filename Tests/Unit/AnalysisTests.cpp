@@ -119,6 +119,33 @@ TEST_CASE ("LPC-10 estimates the first formants of synthetic vowels", "[analysis
     CHECK (std::abs (f[2].frequencyHz / kVowelA[2].f - 1.0) < 0.10);
 }
 
+TEST_CASE ("A formant missing for a few frames does not merge two trajectories", "[analysis][formants]")
+{
+    FormantTracker t;
+    t.prepare (90.0);
+    auto set = [] (std::initializer_list<double> hz) {
+        FormantEstimator::Set s {};
+        std::size_t i = 0;
+        for (double f : hz)
+            s[i++] = { f, 100.0, -20.0, 0.9 };
+        return s;
+    };
+    for (int i = 0; i < 20; ++i)
+        t.update (set ({ 720.0, 1100.0, 2430.0 }), true);
+    for (int i = 0; i < 5; ++i)
+        t.update (set ({ 1100.0, 2430.0 }), true); // F1 not found
+    const auto during = t.current();
+    CHECK (std::abs (during[0].frequencyHz - 720.0) < 1.0); // held, with falling confidence
+    CHECK (during[0].confidence < 0.7);
+    for (int i = 0; i < 10; ++i)
+        t.update (set ({ 720.0, 1100.0, 2430.0 }), true);
+    const auto& f = t.current();
+    CHECK (std::abs (f[0].frequencyHz - 720.0) < 1.0);
+    CHECK (std::abs (f[1].frequencyHz - 1100.0) < 1.0);
+    CHECK (std::abs (f[2].frequencyHz - 2430.0) < 1.0);
+    CHECK (f[3].frequencyHz == 0.0);
+}
+
 TEST_CASE ("YIN finds the period when one upper harmonic dominates", "[analysis][pitch]")
 {
     // Belt voice with F1 near the third harmonic: the dips at T/3 and 2T/3 fell below the YIN

@@ -22,7 +22,8 @@ namespace zygote::pitch
     Partials. The amplitudes of the partials are the least-squares fit of window transforms W (k - w_p) to the
     spectrum (coordinate descent, strongest first); each partial is written again as W around r w_p, i.e. moved
     by its exact, fractional shift. What the model does not explain (noise, modulation) stays in the residual,
-    whose regions of influence are translated by the nearest integer and rotated like their partial.
+    whose regions of influence are translated by the nearest integer and rotated like their partial. In harmonic
+    mode, downwards, the band half-way between two harmonics moves as (h + 1/2) f0 instead.
 
     Rotation. Partial p is rotated by theta_p, the accumulated difference between synthesis and analysis phase:
     d theta_p = (r - 1) (measured phase advance of p between two references).

@@ -41,6 +41,10 @@ work started; the final validation is not complete yet.
   which combed when mixed with the dry signal.
 - **Low voices.** Fundamentals from 55 to 90 Hz lost their formants in Balanced (errors of 14–23 dB); now 0.7–1.4 dB in
   every quality. The old hint to use High Quality for low voices is gone.
+- **Formant controls on recorded voices.** A formant missed for two frames sent its track onto the neighbour's, and the
+  two stayed together: on 25 recordings of singing F3 GAIN and F4 GAIN shared 87 % of their effect. Each estimate now
+  serves one track (16 % shared), and the four gains centre on 675, 1320, 2750 and 3800 Hz. The formant monitor showed
+  the same fault as two output formants at one frequency.
 - **Automation timing.** Pitch changes reached the content 28 ms early in High Quality and 71 ms early in Offline Master;
   now within 7 ms in every quality of the phase vocoder.
 

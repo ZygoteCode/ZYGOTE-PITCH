@@ -828,6 +828,7 @@ void ZiptaProcessor::runMonitor() noexcept
     constexpr double kDbPerNeper = 8.685889638065035;
     double envErr = 0.0;
     int envCount = 0;
+    const double levelDb = loudness.gainDb(); // AUTO LEVEL raises or lowers the whole output envelope: not a formant error
     double fluxIn = 0.0, fluxOut = 0.0;
     for (int i = 0; i < MonitorSnapshot::kPoints; ++i)
     {
@@ -858,7 +859,8 @@ void ZiptaProcessor::runMonitor() noexcept
         snap.targetEnvelopeDb[(std::size_t) i] = (float) envTgt;
         if (f >= 150.0 && f <= 6000.0 && envIn > -90.0)
         {
-            envErr += (envOut - envTgt) * (envOut - envTgt);
+            const double e = envOut - levelDb - envTgt;
+            envErr += e * e;
             ++envCount;
         }
         fluxIn += std::max (0.0, dbIn - prevGridIn[(std::size_t) i]);

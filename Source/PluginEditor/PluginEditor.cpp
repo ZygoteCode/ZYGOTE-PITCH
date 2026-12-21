@@ -464,7 +464,9 @@ void ZygotePitchEditor::updateReadouts()
         juce::String fr;
         for (int i = 0; i < 4; ++i)
         {
-            const float fi = s.inputFormantHz[(std::size_t) i], fo = s.outputFormantHz[(std::size_t) i];
+            // As in the display: a formant is shown while its confidence is above 5 %.
+            const float fi = s.inputFormantConf[(std::size_t) i] > 0.05f ? s.inputFormantHz[(std::size_t) i] : 0.0f;
+            const float fo = s.outputFormantConf[(std::size_t) i] > 0.05f ? s.outputFormantHz[(std::size_t) i] : 0.0f;
             fr << "F" << (i + 1) << "  in " << (fi > 0.0f ? juce::String (juce::roundToInt (fi)) + " Hz" : juce::String ("--"))
                << " (" << juce::roundToInt (s.inputFormantConf[(std::size_t) i] * 100.0f) << " %)   out "
                << (fo > 0.0f ? juce::String (juce::roundToInt (fo)) + " Hz" : juce::String ("--")) << "\n";

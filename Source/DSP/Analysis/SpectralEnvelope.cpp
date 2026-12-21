@@ -343,56 +343,82 @@ void FormantTracker::reset() noexcept
 
 const FormantEstimator::Set& FormantTracker::update (const FormantEstimator::Set& est, bool voiced) noexcept
 {
-    for (std::size_t i = 0; i < tracks.size(); ++i)
+    constexpr std::size_t count = FormantEstimator::kMaxFormants;
+    // Assignment, nearest pairs first (log frequency), every estimate to one trajectory at most: when each
+    // trajectory looked for its nearest estimate on its own, a formant missing for two frames sent its
+    // trajectory onto the neighbour's, and the two stayed together.
+    std::array<const FormantEstimator::Formant*, count> match {};
+    std::array<double, count> distance {};
+    std::array<bool, count> taken {};
+    if (voiced)
+        for (std::size_t round = 0; round < count; ++round)
+        {
+            std::size_t bestTrack = count, bestEst = count;
+            double best = 1.0e9;
+            for (std::size_t i = 0; i < count; ++i)
+                for (std::size_t j = 0; j < count; ++j)
+                {
+                    if (match[i] != nullptr || taken[j] || tracks[i].frequencyHz <= 0.0 || est[j].frequencyHz <= 0.0)
+                        continue;
+                    const double d = std::abs (std::log2 (est[j].frequencyHz / tracks[i].frequencyHz));
+                    if (d < best)
+                    {
+                        best = d;
+                        bestTrack = i;
+                        bestEst = j;
+                    }
+                }
+            if (bestTrack == count)
+                break;
+            match[bestTrack] = &est[bestEst];
+            distance[bestTrack] = best;
+            taken[bestEst] = true;
+        }
+    for (std::size_t i = 0; i < count; ++i)
     {
         auto& t = tracks[i];
-        // Candidate: the estimate closest (in log frequency) to the track, else the same index.
-        const FormantEstimator::Formant* best = nullptr;
-        double bestDist = 1.0e9;
-        for (const auto& f : est)
-        {
-            if (f.frequencyHz <= 0.0)
-                continue;
-            const double d = (t.frequencyHz > 0.0) ? std::abs (std::log2 (f.frequencyHz / t.frequencyHz)) : 0.0;
-            if (t.frequencyHz <= 0.0)
-            {
-                best = &est[i];
-                break;
-            }
-            if (d < bestDist)
-            {
-                bestDist = d;
-                best = &f;
-            }
-        }
-        if (! voiced || best == nullptr || best->frequencyHz <= 0.0)
+        if (match[i] == nullptr)
         {
             t.confidence *= decay;
             continue;
         }
-        if (t.frequencyHz <= 0.0)
-        {
-            t = *best;
-            continue;
-        }
-        if (bestDist > 1.0 / 3.0 && ++pendingJump[i] < 2)
+        const auto& e = *match[i];
+        if (distance[i] > 1.0 / 3.0 && ++pendingJump[i] < 2)
         {
             t.confidence *= decay; // wait for a second consistent frame before jumping
             continue;
         }
         pendingJump[i] = 0;
-        const double lf = std::log2 (best->frequencyHz) + a * (std::log2 (t.frequencyHz) - std::log2 (best->frequencyHz));
-        t.frequencyHz = std::exp2 (lf);
-        t.bandwidthHz = best->bandwidthHz + a * (t.bandwidthHz - best->bandwidthHz);
-        t.levelDb = best->levelDb + a * (t.levelDb - best->levelDb);
-        t.confidence = best->confidence + a * (t.confidence - best->confidence);
+        t.frequencyHz = std::exp2 (std::log2 (e.frequencyHz) + a * (std::log2 (t.frequencyHz) - std::log2 (e.frequencyHz)));
+        t.bandwidthHz = e.bandwidthHz + a * (t.bandwidthHz - e.bandwidthHz);
+        t.levelDb = e.levelDb + a * (t.levelDb - e.levelDb);
+        t.confidence = e.confidence + a * (t.confidence - e.confidence);
     }
-    // Keep the tracks ordered by frequency.
-    std::sort (tracks.begin(), tracks.end(), [] (const auto& x, const auto& y) {
-        if (x.frequencyHz <= 0.0) return false;
-        if (y.frequencyHz <= 0.0) return true;
-        return x.frequencyHz < y.frequencyHz;
-    });
+    // An estimate nobody follows starts a free trajectory, or replaces one that has faded.
+    if (voiced)
+        for (std::size_t j = 0; j < count; ++j)
+        {
+            if (taken[j] || est[j].frequencyHz <= 0.0)
+                continue;
+            for (std::size_t i = 0; i < count; ++i)
+                if (match[i] == nullptr && (tracks[i].frequencyHz <= 0.0 || tracks[i].confidence < 0.05))
+                {
+                    tracks[i] = est[j];
+                    match[i] = &est[j];
+                    pendingJump[i] = 0;
+                    break;
+                }
+        }
+    // Keep the trajectories ordered by frequency (free ones last), each with its own jump counter.
+    for (std::size_t i = 1; i < count; ++i)
+        for (std::size_t k = i; k > 0; --k)
+        {
+            const double x = tracks[k - 1].frequencyHz, y = tracks[k].frequencyHz;
+            if (y <= 0.0 || (x > 0.0 && x <= y))
+                break;
+            std::swap (tracks[k - 1], tracks[k]);
+            std::swap (pendingJump[k - 1], pendingJump[k]);
+        }
     return tracks;
 }
 
