@@ -629,9 +629,9 @@ L'errore d'inviluppo del monitor contava anche il guadagno di AUTO LEVEL: tolto.
 
 Criteri e tolleranze fissati sulla 0.2.0 e mai cambiati. Tutto misurato sul binario pubblicato.
 
-**Materiali non vocali, fase, volume** (`material_eval.py`, 783 confronti): @@MAT@@ La segnalazione è il
-livello delle parziali di una quinta grave a +12 st in High Quality (1.92 → 2.46 dB): due parziali deboli a 5.8 Hz l'una
-dall'altra vicino a 10 kHz. L'energia fuori posto dello stesso accordo è scesa da −51 a −62 dB.
+**Materiali non vocali, fase, volume** (`material_eval.py`, 783 confronti): 576 migliorano, 206 restano nella tolleranza, 1 ne
+esce. È il livello delle parziali di una quinta grave a +12 st in High Quality (1.92 → 2.46 dB): due parziali deboli a 5.8 Hz
+l'una dall'altra vicino a 10 kHz. L'energia fuori posto dello stesso accordo è scesa da −51 a −62 dB.
 
 **Segnali sintetici** (`validate.py`): solo miglioramenti. Vocoder in Balanced: 108 casi su 108 entro 0.003 cents, 55 Hz compresi
 (prima 101 entro 1 cent e 3 senza periodicità misurabile).
@@ -647,9 +647,14 @@ dall'altra vicino a 10 kHz. L'energia fuori posto dello stesso accordo è scesa 
 | Click, vocoder a −12 st | 0 → 5 in 200 render | Impulsi glottici di voci ruvide, prima spalmati, a pochi ms da quelli dell'ingresso |
 | Errore fine, lip trill in Auto a −5 st | 10.7 → 12.0 cents | Sugli stessi frame 10.87 → 10.93 |
 | Errori grossolani, lip trill in Auto a −12 st | 51.0 → 52.2 % | In entrambe lo stimatore aggancia il ritmo del trillo (32–37 Hz), non la nota |
-| Errori grossolani ed errore fine, lip trill con il vocoder a −12 st (2) | 8 → 40 %; 9.9 → 11.8 cents | Idem: cercando da 45 Hz in su gli errori sono 4.9 → 1.8 % |
+| Errori grossolani ed errore fine, lip trill con il vocoder a −12 st (2) | 8 → 40 %; 9.9 → 11.8 cents | Idem: cercando da 45 Hz in su gli errori sono 4.9 → 2.0 %. L'errore fine resta sotto quello di una trasposizione perfetta (16.9) |
 | Errore fine, parlato con il vocoder a −12 st | 6.7 → 8.2 cents | Una trasposizione perfetta (ricampionamento) ne misura 11.6: sotto quella soglia vince chi liscia di più |
 
 **Errori grossolani in Auto e PSOLA a ±5 st**, dentro la tolleranza ma sempre nello stesso verso (0.80 → 0.92 % in PSOLA a −5):
 un confronto appaiato su 100 file dà frame giusti dal 75.5 al 76.1 % e frame rimasti alla nota d'ingresso dallo 0.70 allo
 0.42 %. Quattro su cinque dei nuovi frame sbagliati prima non erano nemmeno periodici, quindi non contavano.
+
+**CPU.** Le due versioni a turni sullo stesso PC, il valore più basso di sei: la 0.2.0 ridà i numeri pubblicati, quindi la misura
+regge anche con altri programmi aperti. In quota di un core a 48 kHz: vocoder in Balanced 10.2 → 5.3 %, High Quality
+10.3 → 7.4, Ultra 17.7 → 8.3, Offline Master 18.6 → 14.6; ibrido in Balanced 10.9 → 6.1. Low Latency costa 7.3 % invece del 3.2
+del granulare che sostituisce. PSOLA e granulare: 3.1 e 2.9 % (prima 3.3 e 3.1).

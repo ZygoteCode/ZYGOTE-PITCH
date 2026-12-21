@@ -10,6 +10,23 @@ A new phase vocoder, clean chords from Balanced quality up, formants at 10.6 ms 
 compensation and a pitch tracker with fewer octave errors. Metrics and tolerances were fixed on 0.2.0 before the
 work started and did not change since.
 
+### Measured against 0.2.0
+
+Means over the shifts −12, −5, +5 and +12 semitones, unless stated.
+
+| Measure | 0.2.0 | 0.3.0 |
+|---|---|---|
+| Chords, default settings: energy away from the notes | −5 dB | −43 dB |
+| Chords, Polyphonic, Balanced / High Quality | −10 / −29 dB | −44 / −50 dB |
+| Instruments against an ideal transposition (log-spectral distance), Balanced / High Quality | 4.6 / 3.7 dB | 3.5 / 3.2 dB |
+| Drum attack at ±5 (2 ms at the input), Balanced / High Quality | 6 / 10 ms | 3 / 3 ms |
+| The same in Transient Preserve | 2 / 12 ms | 2 / 2 ms |
+| Pre-echo before the attack at ±5, Balanced / High Quality | −29 / −23 dB | −85 / −97 dB |
+| Phase relations of the harmonics, recorded singing at −5, +5 and +12, Balanced / High Quality | 41 / 75° | 3 / 3° |
+| Loudness an octave up, Auto / phase vocoder | −3.3 / −6.3 LU | −0.1 / −0.1 LU |
+| Low Latency: latency and formant error | 12.5 ms, 11.9 dB | 10.6 ms, 2.5 dB |
+| Octave errors, held-out speech (women / men) | 4.98 / 1.05 % | 4.54 / 0.42 % |
+
 ### Added
 
 - **New spectral engine** (`SpectralShifter`, replaces the peak-based phase vocoder). Partials are fitted by least
@@ -53,8 +70,9 @@ work started and did not change since.
 
 - Quality profiles set how far the engine looks ahead, not the FFT size: see the table in the README. Latencies are
   unchanged except Low Latency (600 → 511 samples at 48 kHz).
-- CPU roughly halved in the phase vocoder and the hybrid: radix-4 SSE2 FFT, formant envelope shared by overlapping
-  frames. Low Latency costs more than the granular engine it replaces.
+- Less CPU: the phase vocoder goes from 10.2 to 5.3 % of a core in Balanced, 10.3 to 7.4 in High Quality, 17.7 to 8.3 in
+  Ultra and 18.6 to 14.6 in Offline Master (radix-4 SSE2 FFT, formant envelope shared by overlapping frames). Low Latency
+  costs more than the granular engine it replaces (7.3 against 3.2 %).
 - Changing the quality no longer computes windows in the audio callback.
 
 ### Evaluated, not adopted

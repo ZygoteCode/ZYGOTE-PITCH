@@ -78,76 +78,85 @@ pays when partials are close to each other. PSOLA and Hybrid (what Auto uses in 
 
 ## Measured results
 
-From the C++ test suites and the Python validation ([`docs/VALIDATION.md`](docs/VALIDATION.md), Italian) on synthetic
-signals with known ground truth, at 48 kHz.
+From the C++ test suites and the Python validation ([`docs/VALIDATION.md`](docs/VALIDATION.md), Italian), at 48 kHz.
+
+**What changed since 0.2.0.** Same measurements on both versions, criteria fixed before the work started. Means over the
+shifts −12, −5, +5 and +12 semitones, unless stated.
+
+| Measure | 0.2.0 | 0.3.0 |
+|---|---|---|
+| Chords, default settings: energy away from the notes | −5 dB | −43 dB |
+| Chords, Polyphonic, Balanced / High Quality | −10 / −29 dB | −44 / −50 dB |
+| Instruments against an ideal transposition (log-spectral distance), Balanced / High Quality | 4.6 / 3.7 dB | 3.5 / 3.2 dB |
+| Drum attack at ±5 (2 ms at the input), Balanced / High Quality | 6 / 10 ms | 3 / 3 ms |
+| The same in Transient Preserve | 2 / 12 ms | 2 / 2 ms |
+| Pre-echo before the attack at ±5, Balanced / High Quality | −29 / −23 dB | −85 / −97 dB |
+| Phase relations of the harmonics, recorded singing at −5, +5 and +12, Balanced / High Quality | 41 / 75° | 3 / 3° |
+| Loudness an octave up, Auto / phase vocoder | −3.3 / −6.3 LU | −0.1 / −0.1 LU |
+| Low Latency: latency and formant error | 12.5 ms, 11.9 dB | 10.6 ms, 2.5 dB |
+| Octave errors, held-out speech (women / men) | 4.98 / 1.05 % | 4.54 / 0.42 % |
 
 **Pitch accuracy.** Specification matrix: 9 fundamentals from 55 to 1760 Hz × ±1, 2, 5, 7, 12, 24 semitones (108
 cases per configuration). Measured as periodicity on the latency-aligned output.
 
 | Configuration | Result |
 |---|---|
-| Phase vocoder, High Quality | all 108 cases within 0.005 cents |
-| Phase vocoder, Balanced | 101 cases within 1 cent; the transposed fundamental is exact everywhere, but at 55 Hz the 2048-point frame cannot resolve the harmonics and the output turns partly inharmonic (up to 6.3 cents, 3 cases without measurable periodicity): use High Quality for very low fundamentals |
-| PSOLA | within 1.6 cents from 60 Hz up; below 60 Hz the input passes untransposed by design, and Auto / Hybrid use the phase vocoder there |
+| Phase vocoder, Balanced and High Quality | all 108 cases within 0.003 cents, 55 Hz included |
+| PSOLA | within 1.5 cents from 60 Hz up; below 60 Hz the input passes untransposed by design, and Auto / Hybrid use the phase vocoder there |
 | Granular | all 108 cases within 3.1 cents |
 
 **Formant preservation.** Synthetic /a/ vowel, output harmonic levels against the analytic envelope.
 
 | Shift | With preservation | Without |
 |---|---|---|
-| up to ±7 semitones, f0 110–220 Hz | 1.8–5.0 dB RMS | 7.1–10.9 dB |
-| ±12 semitones, f0 110–220 Hz | 2.2–4.9 dB (0.1.1: 6.4–7.4 dB) | 13.5–15.1 dB |
-| ±5 and ±12 semitones, f0 330–587 Hz (high voice, falsetto) | 0.5–3.5 dB (0.1.1: 4.2–10.0 dB) | 7.2–15.9 dB |
-
-**Phasiness.** Source-filter vowel with natural phase, phase relations between harmonics against the input's (exact
-resampling: 0°): 0.0–0.4° on steady vowels (0.1.1: 62–128°), 14–48° with ±50-cent vibrato (0.1.1: 70–97°); pulse
-sharpness in 1.5–5 kHz within 0.2 dB of exact resampling on steady vowels (0.1.1: up to 6.1 dB lower).
-
+| up to ±7 semitones, f0 110–220 Hz | 1.7–4.7 dB RMS | 7.1–10.6 dB |
+| ±12 semitones, f0 110–220 Hz | 2.1–4.5 dB | 13.2–15.0 dB |
+| ±5 and ±12 semitones, f0 330–587 Hz (high voice, falsetto) | 0.6–3.6 dB | 7.1–15.6 dB |
 
 **Integrity.**
 
-- Neutral settings return the input exactly (null test error 0).
+- With nothing to change the output is the delayed input (null test error 0), in every mode and engine.
 - An impulse comes out exactly at the reported latency.
 - The output is identical for any host block size.
-- No allocation in the audio path.
+- No allocation in the audio path, quality and engine changes included.
 - The built VST3 loads and processes correctly in a VST3 host at 44.1, 48, 96 and 192 kHz.
 
 **Real singing (VocalSet).** 200 recordings from VocalSet (20 singers × 10 techniques: belt, breathy, vocal fry,
 lip trill, vibrato, straight and fast scales, messa di voce, speech; Wilkins et al., ISMIR 2018, CC BY 4.0, not
 distributed here), 3200 renders. Details in [`docs/VALIDATION_VOCALSET.md`](docs/VALIDATION_VOCALSET.md) (Italian).
 
-- **Pitch:** at ±5 semitones every engine's gross error rate (0.3–0.9 % of frames off by more than 50 cents, pooled
-  over frames) matches the measurement floor (0.7–1.0 %, the same estimator on exactly resampled input). At
-  ±12 semitones the engines stay below the floor (0.9–1.5 % against 2.6–4.5 %).
-- **Formants:** with preservation, the long-term spectral envelope stays about twice as close to the input
-  (5.2–6.5 dB against 10.7–11.2 dB without). Phase vocoder at −12 / +12 semitones: 5.5 / 11.1 dB (0.1.1: 7.3 /
-  12.0 dB).
-- **Forced PSOLA on lip trills and vocal fry:** frames left at their own pitch from 6–8 % to 3–5 % (lip trill) and from
-  19–27 % to 15–20 % (fry; part of what remains is the estimator jumping between pulse rate and formant ringing).
-- **Glitches:** no click in the phase vocoder; at most about one every 75 s of audio in the other engines (onsets
-  after silence, lip trills and vocal fry). No non-finite output in 3200 renders.
-- **Regression check:** against the frozen 0.1.1 results, 30 measures improve and 4 move beyond tolerance, each
-  explained in [`docs/DEVELOPMENT_LOG.md`](docs/DEVELOPMENT_LOG.md) (measurement effects of the larger formant
-  corrections, cleaner output on long tones, and click counts moving between techniques with the same total).
+- **Pitch:** at ±5 semitones 0.3–0.9 % of the frames are off by more than 50 cents, as many as on exactly resampled input
+  (0.7–0.9 %, the floor of the measurement). At ±12 semitones 1.0–1.3 % against 2.6–4.5 %. The fine error of the phase vocoder
+  at ±5 semitones went from 5.1 / 5.0 to 3.3 / 3.1 cents.
+- **Formants:** with preservation the long-term spectral envelope stays about twice as close to the input (5.2–6.6 dB
+  against 10.7–11.2 dB). On recorded voices PSOLA keeps the formants better than the phase vocoder (about 1.2 against 3 dB,
+  measured on the harmonics), so Auto uses it for a voice.
+- **Glitches:** 8 short clicks in 800 phase vocoder renders, 5 of them an octave down, where the glottal pulses of rough voices
+  are no longer smeared. No non-finite output in 3200 renders.
 
-**CPU.** One core of the development machine, stereo, +5 semitones, fastest of three runs, measured on version
-0.1.1 with an idle machine; 0.2.0 adds about 0.4 % of a core for the probabilistic pitch tracker (1.5 → 1.9 % per
-tracker at 48 kHz) and 0.02 % for the harmonic phase locking, both measured interleaved in one process.
+**Speech (PTDB-TUG).** The pitch tracker was tuned on ten speakers and judged on ten others, against the pitch of a
+laryngograph (Pirker et al., Interspeech 2011, ODbL, not distributed here). Octave errors on the held-out speakers went from 3.16
+to 2.63 % of the voiced frames: downwards 1.64 → 0.47 %, upwards 1.52 → 2.16 %. What is left is mostly upwards, in a few creaky
+voices whose vocal folds alternate long and short periods.
 
-| Engine | Quality | CPU (0.1.1 + measured 0.2.0 increment) |
-|---|---|---|
-| Phase vocoder | Balanced / High Quality / Ultra | 10.4 / 10.5 / 18.0 % |
-| Hybrid | Balanced | 10.9 % |
-| PSOLA | — | 3.4 % |
-| Granular | — | 3.3 % |
+**CPU.** Share of one core of the development machine (3.6 GHz), stereo, 48 kHz, +5 semitones, fastest of six runs, the two
+versions measured in turns:
 
-The validation uses synthetic signals and recorded singing (VocalSet). No listening test has been run yet, and low
-measured errors do not rule
-out audible artifacts. Large shifts (beyond about ±7 semitones) remain audible with any method.
+| Engine | Quality | 0.2.0 | 0.3.0 |
+|---|---|---|---|
+| Phase vocoder | Balanced / High Quality / Ultra / Offline Master | 10.2 / 10.3 / 17.7 / 18.6 % | 5.3 / 7.4 / 8.3 / 14.6 % |
+| Hybrid (Auto on a voice) | Balanced / High Quality / Ultra / Offline Master | 10.9 / 11.0 / 18.7 / 19.4 % | 6.1 / 7.8 / 9.2 / 15.2 % |
+| Phase vocoder | Eco | 6.5 % | 5.1 % |
+| Auto in Low Latency | Low Latency | 3.2 % (granular) | 7.3 % (phase vocoder) |
+| PSOLA | Balanced | 3.3 % | 3.1 % |
+| Granular | Balanced | 3.1 % | 2.9 % |
+
+**Limits.** No listening test has been run yet, and low measured errors do not rule out audible artifacts. Eco and Low Latency
+are too short-sighted for chords. Large shifts (beyond about ±7 semitones) remain audible with any method.
 
 ## Installation (Windows 10/11 x64)
 
-1. Download `ZYGOTE-PITCH-v0.2.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-PITCH-v0.3.0-windows-x64-VST3.zip` from the
    [releases](https://github.com/ZygoteCode/ZYGOTE-PITCH/releases).
 2. Copy the `ZYGOTE PITCH.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 3. Rescan plug-ins in your host. The plug-in appears as **ZYGOTE PITCH** by ZygoteCode, category Fx | Pitch Shift.

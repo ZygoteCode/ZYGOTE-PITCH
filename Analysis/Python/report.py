@@ -204,7 +204,7 @@ def main() -> None:
         L += ["## 4. Costo CPU", "",
               "`zpitch_perf`: stereo, +5 semitoni, preservazione attiva, blocchi da 512, build Release, un core. "
               "Il fattore tempo reale è tempo di calcolo / durata dell'audio; la quota di core è lo stesso numero in "
-              "percento. Ogni valore è il più veloce di tre run, perché altri processi possono solo rallentarne uno. "
+              "percento. Ogni valore è il più veloce di almeno tre run, perché altri processi possono solo rallentarne uno. "
               "Valori della macchina di sviluppo: indicativi, non garantiti.", "",
               "| fs | Profilo | Motore | Latenza | Fattore RT | Core |", "|---|---|---|---|---|---|"]
         for line in r["perf"].splitlines():

@@ -167,7 +167,9 @@ def main() -> None:
           "un'ottava sotto i frame con il pitch giusto passano dal 72 al 77 % dell'ingresso periodico.",
           "3. **Guadagno dei formanti sotto vibrato.** Ciò che il vibrato sparge attorno a un'armonica riceve il guadagno "
           "dell'armonica, non il limite pensato per il rumore.",
-          "4. **Ibrido.** PSOLA cede al phase vocoder solo dopo 0,15 s di prove che le note sono più d'una.", "",
+          "4. **Ibrido.** PSOLA cede al phase vocoder solo dopo 0,15 s di prove che le note sono più d'una.",
+          "5. **Tracce dei formanti.** Una stima serve una sola traccia: con quella vecchia F3 GAIN e F4 GAIN agivano quasi sullo "
+          "stesso punto (87 % dell'effetto in comune su 25 file, ora 16 %).", "",
           "**0.2.0**", "",
           "1. **Phase vocoder, rilevatore di transienti.** La soglia di 60 dB si riferisce ora al massimo dell'intero "
           "spettro. Riferita al massimo sopra 1 kHz contava come transienti le oscillazioni della dispersione della "
