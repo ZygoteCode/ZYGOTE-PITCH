@@ -10,14 +10,15 @@ campionamento, `N` lunghezza della FFT, `H` hop, `r = 2^(s/12)` rapporto di tras
 
 ### 1.1 FFT reale
 
-FFT radix-2 complessa di lunghezza N/2 sui campioni pari/dispari interlacciati, seguita dal passo di separazione
-standard (`Source/DSP/Core/Fft.cpp`). Diretta non scalata, inversa scalata 1/N. I test la confrontano con una DFT
-diretta (errore < 1e-9).
+FFT complessa radix-4 (con un passo radix-2 quando `log2(N/2)` è dispari) di lunghezza N/2 sui campioni pari/dispari
+interlacciati, seguita dal passo di separazione standard (`Source/DSP/Core/Fft.cpp`, istruzioni SSE2 su x64). Diretta
+non scalata, inversa scalata 1/N. I test la confrontano con una DFT diretta (errore < 1e-9).
 
 ### 1.2 Finestre e overlap-add
 
-Analisi e sintesi con finestra di Hann `w[n] = 0.5 − 0.5 cos(2πn/N)`. Con sovrapposizione `O = N/H ≥ 4`, il fattore di
-normalizzazione dell'overlap-add è `1 / Σ_m w²[n − mH]`, costante per ogni `n` (verificato nei test per O = 4, 8, 16).
+Il prodotto tra finestra d'analisi e di sintesi è sempre `p = Hann²` (sezione 3.1), la cui somma `Σ_m p[n − mH]` è
+costante con sovrapposizione almeno 3 (verificato nei test per 4, 8 e 16). L'uscita è divisa per la somma effettiva,
+che vicino a un attacco non è costante perché i frame sono tagliati.
 
 ## 2. Source Characterization Engine (SCE)
 
@@ -52,6 +53,19 @@ Questa è la **modalità classica**. Dalla 0.2.0 la modalità predefinita è **p
    - il pitch si muove al più di 12 celle (2.4 semitoni) per hop con nucleo triangolare, più un termine uniforme
      dello 0.5 % per i salti (arpeggi d'ottava); pYIN usa 2.5 semitoni e nessun termine di salto;
    - la sonorità resta con probabilità 0.99 (come pYIN).
+2b. **Decisione d'ottava (dalla 0.3.0).** Un candidato `τ` e quello a `2τ` sono spesso entrambi profondi: voce con periodi
+   leggermente alternati, o voce le cui armoniche pari dominano. La loro massa comune viene divisa con
+   `P(acuto) = 1 / (1 + e^{−z})`,
+
+   `z = 6 ln[(d'(2τ) + 0.02) / (d'(τ) + 0.02)] − 4.4 ρ + 5 (|R − log2 g| − |R − log2 2g|)`, `g = fs / 2τ`,
+
+   - `ρ = log2` del rapporto tra la media di `√|X|` alle armoniche dispari di `g` e a quelle pari, fino a 2 kHz
+     (spettro del frame con finestra di Hann): se la lettura giusta è `2g`, alle dispari non c'è nulla;
+   - `R` = registro corrente della voce (media di `log2 f0` dei frame con confidenza > 0.7, costante 2.5 s); finché non
+     c'è un registro il terzo termine vale 0.3.
+
+   Le proporzioni vengono da una regressione logistica su frame di dieci parlanti PTDB-TUG con riferimento
+   laringografico; scala e valori finali dagli errori misurati su quei parlanti e sul canto di VocalSet.
 4. **Uscita:** `P(vocalizzato)`; f0 del candidato più vicino alla cella vocalizzata più probabile; vocalizzato se
    `P > 0.5`; confidenza `P · (1 − d')`. Il candidato resta disponibile anche quando il frame non è vocalizzato (serve
    al mantenimento del periodo in PSOLA, 3.2).
@@ -61,7 +75,10 @@ Misure (Tests/Unit/AnalysisTests.cpp e VocalSet, docs/DEVELOPMENT_LOG.md):
 - arpeggio sintetico con salti d'ottava 110–440 Hz: 0 errori su 140 frame lontani dai cambi di nota;
 - voce contro rumore alternati: `P(vocalizzato)` medio 1.00 sulla voce, 0.0001 sul rumore;
 - voce soffiata con fondamentale debole: errori d'ottava non superiori al classico (0 per entrambi a 98, 196, 330 Hz);
-- lip trill su VocalSet: frame vocalizzati dall'82.6 % al 91.3 % (la tecnica è vocalizzata per tutta la durata).
+- lip trill su VocalSet: frame vocalizzati dall'82.6 % al 91.3 % (la tecnica è vocalizzata per tutta la durata);
+- parlato con riferimento laringografico (PTDB-TUG, 4718 frasi): errori oltre 600 cents, 0.2.0 → 0.3.0, dall'1.41 allo
+  0.80 % sui dieci parlanti di sviluppo e dal 3.16 al 2.63 % sui dieci mai usati (uomini 1.05 → 0.42, donne
+  4.98 → 4.54); riconoscimento e falsi allarmi invariati (docs/VALIDATION.md).
 
 Le stime vengono calcolate ogni 256 campioni (a 48 kHz, scalati con fs). Ogni stima porta due tempi:
 `computedAt` (ultimo campione usato) e `describes = computedAt − W − hop` (centro del frame, un hop prima per la
@@ -80,58 +97,105 @@ a 2000 campioni: differenza 0).
 
 ## 3. Pitch Transformation Engine (PTE)
 
-### 3.1 Phase vocoder a picchi (Laroche & Dolson 1999)
+### 3.1 Vocoder a sinusoidi e residuo (dalla 0.3.0)
 
-Per ogni frame (analisi con Hann, N = 2^11…2^13 a 48 kHz secondo la qualità, sovrapposizione 4…16), con
-**inquadratura a fase zero**: il frame finestrato è ruotato di N/2 prima della FFT, e ruotato indietro dopo la
-IFFT, così ogni fase si riferisce al centro del frame (sezione 3.1.1):
+`Source/DSP/Engines/SpectralShifter`. Discende dallo spostamento di regioni di Laroche & Dolson 1999 (0.1.0–0.2.0), con
+i parziali modellati come sinusoidi (McAulay & Quatieri 1986; Serra & Smith 1990) e una lunghezza d'analisi libera. La
+notazione: `c` istante di riferimento del frame, `Ls` durata di sintesi (*span*), `B` campioni guardati oltre `c`
+(*reach*), `N` lunghezza d'analisi, `A = N − B`.
 
-1. **Picchi:** bin `k` con modulo maggiore dei vicini entro ±2 bin e sopra −80 dB rispetto al massimo del frame.
-2. **Regioni d'influenza:** confine nel minimo spettrale tra due picchi consecutivi.
-3. **Frequenza istantanea del picco** (in bin): `ŵ = k + princarg(φ_k − φ'_k − ω_k H) / (2πH/N)` con `ω_k = 2πk/N`,
-   cioè `ω̂ = ω_k + princarg(φ − φ_prev − ω_k H) / H` in radianti per campione.
-4. **Bin di destinazione:** `k' = round(r ŵ)`. Spostamento intero `d = k' − k` applicato a tutta la regione.
-5. **Fase di sintesi del picco:** `ψ = ψ_prev + 2πH r ŵ / N`. `ψ_prev` è la fase del picco del frame precedente con
-   destinazione entro ±1 bin; se non esiste, o il frame è un transiente, `ψ = φ_k` (ripartenza).
-5b. **Phase locking armonico (forma invariata, dalla 0.2.0).** Un segnale armonico `Σ A_h cos(h θ + δ_h)` conserva
-   la forma d'onda se ogni armonica riceve `ψ_h = φ_h + h D`, con `φ_h` la sua fase d'analisi e `D` la differenza
-   accumulata tra fase di sintesi e fase d'analisi della fondamentale: `D ← D + 2πH (r − 1) ŵ_0 / N` a ogni hop
-   (ridotto modulo 2π, perché `h` è intero; resta continuo anche se `r` cambia).
-   - `ŵ_0` è la fondamentale ai minimi quadrati dei picchi armonici del frame, `Σ m h ŵ_h / Σ m h²` (`m` modulo;
-     armoniche assegnate prima con la f0 del tracker fino a `h = 6`, poi con la stima). La prima versione legava le
-     armoniche alla fase propagata del picco della fondamentale: il suo errore di frequenza tornava moltiplicato per
-     `h` in ogni armonica (VocalSet, lip trill a −12 st: errori grossolani dall'8 al 48 %; 55 Hz in Balanced:
-     39 cents).
-   - Condizioni: armoniche risolte (spaziatura ≥ 4 bin, il lobo principale di Hann), almeno 3, residuo pesato del fit
-     < 0.15 bin, confidenza > 0.8, `|d ln f0/dt| < 0.8` al secondo tra frame consecutivi.
-   - Aggiornamento morbido: `ψ_h ← ψ_h + 0.5·princarg(φ_h + h D − ψ_h)`. All'aggancio `D` è scelto tra 64 valori come
-     quello che le fasi correnti seguono già meglio (massimo di `Σ m cos(ψ_h − φ_h − h D)`), così agganciarsi non
-     sposta le fasi. Senza questa scelta, con vibrato ±1 st, ogni riaggancio tirava le fasi e il livello a +5 st
-     scendeva a −1.81 dB (senza locking −1.32 dB, ora −1.40 dB).
-   Propagate ciascuna per conto suo, le fasi delle armoniche perdevano ogni relazione: 60–130° dalle relazioni
-   dell'ingresso su una vocale sorgente-filtro (sezione 3.1.2).
-6. **Phase locking a identità:** tutti i bin della regione ruotano di `θ = ψ − φ_k`, conservando le relazioni di fase
-   attorno al picco.
-7. **Guadagno di correzione** (sezione 4): letto al bin di destinazione e applicato a tutta la regione, così lobo
-   principale e lobi laterali di una sinusoide sono scalati insieme. Le regioni il cui picco non è un'armonica della
-   f0 del frame (entro `0.2 ŵ_0`) non superano il limite base della correzione (24 dB, sezione 4.6).
-8. **Transienti:** nei frame con flusso spettrale sopra soglia la fase riparte e una quota `b` dello spettro non
-   trasposto viene mantenuta (`b` dipende da Transient Preserve e dalla modalità). Il flusso è la salita media (dB)
-   del modulo sopra 1 kHz sui bin entro 60 dB dal massimo **dell'intero frame** (almeno 4 bin). Fino alla 0.1.1 il
-   riferimento era il massimo sopra 1 kHz: su un tono basso quei bin contengono solo dispersione della finestra, il
-   cui livello oscilla di molti dB da un frame all'altro con la fase del parziale. Il 24 % dei frame di un tono
-   stazionario a 220 Hz era preso per transiente e ripartiva di fase, spezzando il parziale trasposto in componenti a
-   pochi hertz l'una dall'altra (energia fuori dai parziali −1.8 dB; ora −77 dB).
+#### 3.1.1 Durata fissa, risoluzione libera
 
-#### 3.1.1 Perché la fase va riferita al centro del frame
+Con una finestra sola, la risoluzione in frequenza e la dispersione nel tempo sono legate: 2048 punti non separano i
+parziali di un accordo, 8192 allungano ogni attacco e la latenza. Qui il **prodotto** tra finestra d'analisi `w_a` e di
+sintesi `w_s` è lo stesso `p = Hann²(Ls)` attorno a `c` per ogni frame, qualunque sia `N`:
 
-Spostare una regione di `d` bin interi lascia, dentro il frame, un errore di frequenza `δ = ŵ + d − rŵ` fino a
-±1 bin. Con la fase riferita all'inizio del frame, al centro (dove la finestra pesa di più) diventa uno sfasamento
-`πδ`. Per un parziale stazionario resta costante e si compensa. Sotto vibrato `δ` cambia da frame a frame, e i frame
-sovrapposti si cancellano in parte: misurato −3,2…−6,5 dB con vibrato di 5 Hz a N = 4096, preservazione disattivata.
-Con la fase al centro l'errore è nullo dove la finestra è massima: −0,4…−1,3 dB (docs/DEVELOPMENT_LOG.md).
+- `w_a` su `[c − A, c + B)`: due metà di coseno rialzato con il massimo in `c` se `N = 2B`, in `c − B/2` se `N > 2B`
+  (finestra asimmetrica, più lunga nel passato);
+- `w_s = p / w_a` per `|i| < Ls/2`.
 
-#### 3.1.2 Phasiness e valutazione di PGHI
+La latenza è `B + Ls/2 − 1` e la dispersione di un frame è `Ls`; `N` può cambiare da un frame all'altro. I frame lunghi
+guardano solo più indietro.
+
+**Scelta di `N`** (modo generico): concentrazione dello spettro `C_N = Σ|X|⁴ / (Σ|X|²)²`, media di `log2 C_N` tra
+60 Hz–1 kHz e 1–4 kHz. Raddoppiando `N` resta uguale per parziali stazionari, si dimezza per il rumore, sta in mezzo per
+il vibrato. Si usa la `N` più lunga che perde meno di 0.4 per raddoppio, in media e nell'ultimo raddoppio (isteresi
+±0.06), letta ogni quattro frame e levigata su circa 0.15 s, tra quelle che stanno dopo l'ultimo attacco.
+
+#### 3.1.2 Modello di un frame
+
+`W(ν) = Σ_i w_a[i] e^{−j2πνi/N}` in forma chiusa (tre somme geometriche per metà), tabulata a 1/64 di bin.
+
+1. Picchi (massimi su ±2 bin, sopra −80 dB) e regioni d'influenza con i confini nei minimi tra i picchi.
+2. Ampiezze complesse `A_p` dei parziali sopra −60 dB ai minimi quadrati, `X[k] ≈ Σ_p A_p W(k − ν_p)`: discesa per
+   coordinate sul residuo, dal più forte, tre passate, ±16 bin. L'aggiornamento simultaneo di tutti i parziali
+   divergeva; per coordinate ogni passo riduce l'energia del residuo.
+3. Uscita: `Y[k] = Σ_p A_p e^{jθ_p} g_p W(k − r ν_p)` (posizione **esatta**, frazionaria) più il residuo, le cui regioni
+   si spostano di un numero intero di bin `round((r − 1) ν_p)` e ruotano di `θ_p`. Anche l'immagine a frequenza negativa
+   viene sommata (serve ai parziali più bassi).
+4. Rotazione: `θ_p` accumula la differenza tra fase di sintesi e d'analisi, `Δθ_p = (r − 1) Δφ_p`, con `Δφ_p` l'avanzamento
+   misurato tra due riferimenti.
+5. Guadagno dei formanti `g` (sezione 4) alla frequenza d'arrivo di ogni parziale; bin per bin sul residuo, dove non
+   supera il limite base. È rinnovato ogni 10.7 ms e agli attacchi: i frame sovrapposti condividono la stessa curva.
+
+I canali collegati (Linked) hanno in comune frequenze, rotazioni e guadagni; il modello del riferimento è la media dei
+modelli dei canali, perché la stima è lineare. Con `r = 1` e guadagno unitario il frame somma `x·p`: l'uscita è l'ingresso
+ritardato (test: differenza sotto 1e-12).
+
+#### 3.1.3 Modo generico: ogni parziale per conto suo
+
+Accordi, più note, rumore, strumenti inarmonici. Ogni picco continua la traccia più vicina entro un bin + 3 Hz. La
+frequenza della traccia è corretta con l'errore di avanzamento di fase misurato nel baricentro di `w_a²` (dove un errore
+di frequenza non sposta la fase), con guadagno `max(1/(età + 1), 0.08)`, che sale fino a 1 per errori tra 0.05 e 0.5 bin:
+le piccole oscillazioni dovute ai parziali vicini vengono mediate, vibrati e glissati seguiti subito. Un parziale nuovo
+entro 0.2 s da un attacco parte con la fase che aveva all'attacco (3.1.5); più tardi eredita la rotazione della traccia
+più vicina, di cui era parte.
+
+#### 3.1.4 Modo armonico: una voce
+
+Un segnale `Σ A_h cos(hΦ + δ_h)` conserva la forma d'onda se l'armonica `h` ruota di `h D`, con `ΔD = (r − 1) ΔΦ`
+(invarianza di forma, Quatieri & McAulay 1992). I parziali sono fissati a `h f0`; regioni e residuo seguono l'armonica
+più vicina. La `f0` viene dal tracker solo all'aggancio; poi il vocoder la segue da sé: l'avanzamento di fase di tutte le
+armoniche, prima le basse (4, 12, 40: l'ambiguità cresce con `h`), pesato con `|A_h||A'_h| h`, dà la frequenza media tra due
+frame; la pendenza (levigata su 12 ms) la porta all'istante di riferimento. Il tracker la sostituisce se i due differiscono
+di oltre un semitono per 30 ms, confrontati nell'istante che la stima del tracker descrive.
+
+- `N` è la più corta che lascia almeno 2.2 bin tra le armoniche.
+- All'aggancio `D` è, tra 64 valori, quello che le rotazioni dei parziali già seguono meglio.
+- **Una voce o più note?** Si lascia il modo armonico quando i parziali si scostano in media (energia, 0.15 s) di oltre
+  5 cents da `h f0` per 0.15 s con l'altezza ferma (la terza temperata di un accordo dista 14 cents); quando tra le prime
+  armoniche c'è un parziale sopra −14 dB per 30 ms (sottoarmoniche del fry, un'altra nota); quando mancano armoniche sotto
+  quelle forti; durante i trilli labiali. Non vi si entra se i parziali stabili da 0.1 s non stanno su una serie armonica.
+- **Trilli:** livello in dB (finestre di Hann di 21 ms, ogni 5.3 ms) filtrato a 15–40 Hz; sei semionde consecutive di 10–45 ms
+  oltre 1.2 dB. Su VocalSet: 82 % dei lip trill, 0.2–0.6 % del canto normale, 3.5 % del parlato. La f0 oscilla con le
+  labbra dentro il frame e il modo generico la segue meglio (errore di pitch 17 → 9.5 cents).
+
+#### 3.1.5 Attacchi
+
+Attacco: energia del segnale preenfatizzato in blocchi di 1.3 ms oltre `10^{0.1(9 − 6s)}` volte il massimo dei 24 blocchi
+precedenti (`s` sensibilità), istante `t0` rifinito al campione. I frame con `c < t0` vedono e scrivono solo prima, quelli
+con `c ≥ t0` solo dopo (dissolvenza di 1 ms), e l'uscita è divisa per la somma delle finestre rimaste. I parziali nati
+all'attacco partono con `θ = (r − 1) 2πf (c − t0)`: in `t0` le fasi coincidono con quelle dell'ingresso, quindi l'attacco
+resta un attacco. Nelle modalità che ne conservano una quota, i primi 6 ms non trasposti si dissolvono in 8 ms.
+
+#### 3.1.6 Misure
+
+Vecchio vocoder (0.2.0) contro nuovo, stessi segnali e stessi criteri (`Analysis/Python/material_eval.py`):
+
+| Misura | 0.2.0 | 0.3.0 |
+|---|---|---|
+| Accordi, energia fuori dai parziali (10 cents), Balanced / High | −9.8 / −28.9 dB | −44.0 / −49.8 dB |
+| Accordi nella modalità predefinita (Vocal, Balanced, Auto) | −5.4 dB | −42.7 dB |
+| Relazioni di fase tra armoniche, canto registrato, Balanced / High | 41 / 75° | 3.2 / 3.1° |
+| Lo stesso, vocale sintetica con vibrato ±50 cents (tutti i casi) | 0–53° | 0–4.3° |
+| Attacco (ingresso 2 ms), Polyphonic Balanced / High | 6.3 / 9.9 ms | 3 / 3 ms |
+| Pre-eco | −29 / −23 dB | −85 / −97 dB |
+
+La proposta iniziale, finestre lunghe sui bassi e corte sugli acuti, è stata provata e scartata: una sola lunghezza
+adattiva per tutto lo spettro dà lo stesso risultato sugli accordi e uno migliore sugli arpeggi (distanza
+log-spettrale 2.3 contro 3.2 dB).
+
+#### 3.1.7 Phasiness e valutazione di PGHI (0.2.0)
 
 La "phasiness" è la perdita delle relazioni di fase tra i parziali (coerenza verticale): la forma del periodo cambia e
 gli impulsi si spalmano. Misura (`Analysis/Python/pghi_eval.py`, vocale sorgente-filtro a fase naturale, f0 110 e
@@ -143,27 +207,11 @@ gli impulsi si spalmano. Misura (`Analysis/Python/pghi_eval.py`, vocale sorgente
 - **deriva:** deviazione standard circolare di `δ_h` nel tempo;
 - **picco degli impulsi:** fattore di cresta per periodo nella banda 1.5–5 kHz, contro il ricampionamento esatto.
 
-PGHI è stato provato nella forma pubblicata (Průša & Holighaus 2017, "Phase vocoder done right", con la versione in
-tempo reale RTPGHI): modifica della durata di `r` con integrazione a heap del gradiente di fase, poi
-ricampionamento di `1/r`. Due varianti per la derivata temporale della fase: dal modulo (relazioni della finestra
-gaussiana, Hann con `γ = 0.25645 L²`) e dalla fase d'analisi (frequenza istantanea).
-
-Esito, prima del phase locking armonico:
-
-| Metodo | Errore di forma | Deriva (stazionario / vibrato) | Cresta impulsi vs ricampionamento |
-|---|---|---|---|
-| PV del plugin (Balanced, High) | 62–128° | 0° / 24–125° | −0.3…−6.1 dB |
-| PGHI, gradiente temporale dal modulo | 68–100° | 95–150° / 25–93° | −0.2…−2.8 dB |
-| PGHI, gradiente temporale dalla fase | 32–98° | 0–1° / 10–20° | −2.3…+1.7 dB |
-
-PGHI ricostruisce la fase dal modulo: è coerente, ma non può recuperare le relazioni di fase della voce, perché il
-modulo di armoniche risolte non le contiene. Per la voce la soluzione mirata è il phase locking armonico (punto 5b):
-nel test unitario l'errore delle relazioni di fase passa da 75–132° a 0.0007–0.07°. PGHI non è stato adottato; i
-valori dopo il locking sono in docs/DEVELOPMENT_LOG.md.
-
-Con `r = 1` e guadagno unitario il frame passa invariato. Il motore diventa allora un ritardo esatto di `N − 1`
-campioni (test: identità bit a bit). In stereo Linked, picchi, regioni e rotazioni vengono dal segnale di
-riferimento (somma dei canali) e sono identici per entrambi i canali, così l'immagine stereo è conservata.
+PGHI (Průša & Holighaus 2017, "Phase vocoder done right", con la versione in tempo reale RTPGHI) è stato provato nella
+forma pubblicata: modifica della durata di `r` con integrazione a heap del gradiente di fase, poi ricampionamento di
+`1/r`. Errore di forma 68–100° con il gradiente temporale dal modulo e 32–98° dalla fase, come il vocoder della 0.1.1
+(62–128°): ricostruisce la fase dal modulo, e il modulo di armoniche risolte non contiene le relazioni di fase della
+voce. Non è stato adottato.
 
 ### 3.2 TD-PSOLA
 
@@ -202,7 +250,9 @@ Moulines & Charpentier 1990, nella forma con marcatori sincroni al periodo:
 
 ### 3.4 Ibrido
 
-Peso PSOLA obiettivo: `w* = smoothstep(c; 0.55, 0.85) · [|s| ≤ 12] · [f0 ≥ 70 Hz]`, con `c` la confidenza YIN.
+Peso PSOLA obiettivo: `w* = u · smoothstep(c; 0.55, 0.85) · [|s| ≤ 12] · [f0 ≥ 70 Hz]`, con `c` la confidenza del tracker
+e `u = 0` dove il vocoder trova più note (3.1.4): un accordo ha spesso un periodo comune che il tracker segue con
+confidenza alta, e PSOLA lo trasporrebbe come una voce.
 
 - Il peso viene levigato con una costante di 50 ms. La confidenza è quella dell'istante d'ingresso da cui proviene il
   campione d'uscita (`t − latenza`): letta all'istante d'ingresso più recente, anticipava il contenuto di circa
@@ -312,18 +362,38 @@ di `r` con le loro ampiezze. Regolarizzazione:
   sul suo fondo;
 - con `p = 1`, `α = 1`, `r = 1` e impostazioni neutre `G = 0` esattamente.
 
+### 4.7 Accordi
+
+Sui parziali stabili di più note l'inviluppo è mediato su 0.2 s: i parziali vicini battono, l'inviluppo di ogni frame li
+seguirebbe e la correzione modulerebbe i parziali fermi. La f0 comune trovata dal tracker non viene usata.
+
+### 4.8 Livello automatico (AUTO LEVEL)
+
+Con le formanti ferme, salire di pitch lascia meno armoniche sotto ogni risonanza e il suono perde volume. Ingresso
+ritardato e segnale trasposto passano per la ponderazione K di ITU-R BS.1770 e per lo stesso integratore (0.5 s);
+il guadagno è `√(E_in / E_out)`, entro ±12 dB, levigato in 30 ms (`Source/DSP/ZIPTA/LoudnessMatcher.h`).
+
+- Gli integratori avanzano solo quando l'ingresso è entro 20 dB dal suo livello recente: nelle pause il guadagno resta.
+- All'inizio parte da 0 dB e raggiunge la misura in circa 0.2 s di segnale.
+- Ingresso e uscita uguali danno esattamente 0 dB.
+
+Con tutto a zero (pitch, formanti, LFO) l'uscita è l'ingresso ritardato in ogni modalità e motore. Fino alla 0.2.0 PSOLA, e
+con essa la modalità predefinita, restituiva la stessa forma d'onda spostata di una frazione di periodo.
+
 ## 5. Identity Preservation (IPE) e Temporal Continuity (TCE)
 
 - **Consonanti e respiri:**
   - `u = (1 − c) · smoothstep(piattezza; 0.06, 0.25)` misura quanto il frame è non vocalizzato;
   - respiro `b = u · smoothstep(L_voc − L; 10, 20)` dB, consonante `u − b`;
   - `k_orig = preserve_consonants · consonante + preserve_breath · respiro`.
-- **Transienti:** ripartenza della fase e quota non trasposta (3.1); in PSOLA i grani non vocalizzati passano con
+- **Transienti:** frame separati prima e dopo l'attacco, quota non trasposta (3.1.5); in PSOLA i grani non vocalizzati passano con
   `r = 1`.
 - **Continuità:**
-  - tracce di fase dei picchi (3.1) e traiettorie dei formanti (4.3);
+  - tracce dei parziali (3.1.3, 3.1.4) e traiettorie dei formanti (4.3);
   - levigatura temporale dell'inviluppo;
-  - parametri levigati a frequenza di controllo (256 campioni);
+  - pitch e formanti levigati con costante di 20 ms (12 ms in Low Latency). Ogni frame li legge 21 ms dopo il suo
+    riferimento, qualunque sia lo sguardo in avanti, per compensare la levigatura: l'automazione incontra il contenuto
+    entro 7 ms (0.2.0: 28 ms d'anticipo in High Quality, 71 in Offline Master);
   - peso ibrido levigato in 50 ms;
   - bypass con dissolvenza di 20 ms.
 
@@ -347,18 +417,25 @@ risoluzione e latenza, non la strategia.
 
 ## 7. Profili di qualità e latenza
 
-| Profilo | N (48 kHz) | Overlap | Latenza PV a 48 kHz |
-|---|---|---|---|
-| Eco | 2048 | 4 | 2047 campioni (42.6 ms) |
-| Low Latency | 2048 | 4 | con motore Auto: granulare, 600 campioni (12.5 ms) |
-| Balanced | 2048 | 8 | 2047 (42.6 ms) |
-| High Quality | 4096 | 8 | 4095 (85.3 ms) |
-| Ultra | 4096 | 16 | 4095 (85.3 ms) |
-| Offline Master | 8192 | 16 | 8191 (170.6 ms) |
+Vocoder a 48 kHz (`layoutFor` in `ZiptaProcessor.cpp`):
 
-N scala con fs: un ordine in più da 96 kHz in su, uno in meno a 24 kHz. La latenza dichiarata è il massimo tra i motori
-attivi: PSOLA e Hybrid 3944 campioni (82.2 ms), granulare 600. Il plugin la calcola dai parametri e la comunica
-all'host.
+| Profilo | Span | Reach | Overlap | N (formanti) | N (analisi) | Latenza |
+|---|---|---|---|---|---|---|
+| Eco | 2048 | 1024 | 4 | 2048 | 2048–4096 | 2047 campioni (42.6 ms) |
+| Low Latency | 512 | 256 | 4 | 2048 | 1024–8192 | 511 (10.6 ms) |
+| Balanced | 2048 | 1024 | 4 | 2048 | 2048–16384 | 2047 (42.6 ms) |
+| High Quality | 2048 | 3072 | 4 | 4096 | 2048–16384 | 4095 (85.3 ms) |
+| Ultra | 2048 | 3072 | 8 | 4096 | 2048–16384 | 4095 (85.3 ms) |
+| Offline Master | 3072 | 6656 | 8 | 8192 | 4096–16384 | 8191 (170.6 ms) |
+
+Le lunghezze raddoppiano a 88.2/96 kHz e quadruplicano a 176.4/192. La latenza dichiarata è il massimo tra i motori attivi:
+PSOLA e Hybrid 3944 campioni (82.2 ms), granulare 600 (12.5 ms). Low Latency con motore Auto usa il vocoder; solo la
+modalità Creative resta sul granulare. Il plugin calcola la latenza dai parametri e la comunica all'host.
+
+**Suggerimento di High Quality:** Eco e Low Latency non separano i parziali vicini. Se il 60 % degli ultimi 2 s di suono
+contiene più note (parziali stabili fuori dal modo armonico e non periodici, o fuori dalla serie armonica del periodo
+trovato), l'interfaccia propone High Quality. Su 100 registrazioni di VocalSet compare in 4 (fry e lip trill), per lo
+0.5 % del tempo.
 
 ## 8. Artifact Prediction (APE), Artifact Suppression (ASE), Reconstruction & Verification (RVE)
 
@@ -395,7 +472,7 @@ Solo in modalità Adaptive:
 | Correction limit | correzione spesso al limite | G_max ridotto |
 | Consonant guard | frame non vocalizzati | inviluppo originale |
 | PSOLA for voice / PV fallback | voce monofonica confidente / incertezza | scelta del motore ibrido |
-| Low-latency path | profilo Low Latency | motore granulare |
+| Low-latency path | motore granulare attivo | percorso a due testine |
 
 In Assisted il motore raccomandato è quello col rischio minore, mostrato senza applicarlo.
 
@@ -419,6 +496,17 @@ Errore d'inviluppo: RMS tra inviluppo obiettivo e d'uscita, 150 Hz – 6 kHz.
 ## Fonti
 
 - A. de Cheveigné, H. Kawahara, "YIN, a fundamental frequency estimator for speech and music", JASA 111(4), 2002.
+- M. Mauch, S. Dixon, "pYIN: a fundamental frequency estimator using probabilistic threshold distributions", ICASSP
+  2014.
+- R. J. McAulay, T. F. Quatieri, "Speech analysis/synthesis based on a sinusoidal representation", IEEE Trans. ASSP 34(4),
+  1986.
+- X. Serra, J. O. Smith, "Spectral modeling synthesis: a sound analysis/synthesis system based on a deterministic plus
+  stochastic decomposition", Computer Music Journal 14(4), 1990.
+- T. F. Quatieri, R. J. McAulay, "Shape invariant time-scale and pitch modification of speech", IEEE Trans. Signal
+  Processing 40(3), 1992.
+- G. Pirker, M. Wohlmayr, S. Petrik, F. Pernkopf, "A pitch tracking corpus with evaluation on multipitch tracking
+  scenario", Interspeech 2011 (PTDB-TUG, ODbL 1.0).
+- ITU-R BS.1770, "Algorithms to measure audio programme loudness and true-peak audio level".
 - J. Laroche, M. Dolson, "New phase-vocoder techniques for pitch-shifting, harmonizing and other exotic effects",
   IEEE WASPAA 1999.
 - E. Moulines, F. Charpentier, "Pitch-synchronous waveform processing techniques for text-to-speech synthesis using
