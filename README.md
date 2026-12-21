@@ -12,12 +12,13 @@ claim below comes from a test or a measurement in this repository.
 ## Features
 
 - **Five engines.**
-  - Peak-based **phase vocoder** (Laroche & Dolson) with identity phase locking and transient handling, for any
-    material including chords and mixes. On voiced sounds the harmonics' phases stay locked to the fundamental, so
-    each period keeps its original waveform (shape-invariant: no phasiness on sustained vowels).
+  - **Phase vocoder** for any material, chords and mixes included. It models each frame as sinusoids plus a residual
+    and chooses the analysis length by itself: long on steady chords, short after attacks and under vibrato, always
+    with the same latency. The harmonics of one voice turn together, so each period keeps its original waveform (no
+    phasiness, with vibrato too); the partials of a chord are moved one by one.
   - Pitch-synchronous **TD-PSOLA** for monophonic voice. Vocal fry, lip trills and rough onsets that the tracker
     cannot call voiced keep the last valid period and are transposed instead of passing through.
-  - Low-latency **granular** shifter (12.5 ms).
+  - **Granular** shifter: 12.5 ms and little CPU, formants follow the pitch.
   - **Hybrid** blend that uses PSOLA where a voice is confidently monophonic and the phase vocoder elsewhere.
   - **Auto**, which follows the mode.
 - **Formant control.**
@@ -27,12 +28,17 @@ claim below comes from a test or a measurement in this repository.
   - **Link** formants to the pitch.
   - Individual **F1–F4 shift and gain**, scaled by the tracker's confidence.
   - Formant **intensity**, spectral **tilt** and **brightness compensation**.
+- **Low latency with formants:** 10.6 ms, vowels stay in place.
+- **AUTO LEVEL:** the transposed signal keeps the loudness of the input (K-weighted, up to 12 dB). With the formants held
+  a shift up loses level; the button shows the gain in use.
 - **Probabilistic pitch tracking.** YIN candidates weighted over a range of thresholds and followed by a causal
-  hidden Markov model (after pYIN), with no added latency: fewer octave errors and a calibrated voicing probability.
-- **Identity protection.** Unvoiced consonants and breaths keep their original envelope; attacks keep their shape.
-  High voices and falsetto, whose harmonics are few, use an envelope through the harmonic peaks.
-- **Low-voice hint.** When the voice stays below 70 Hz on a 2048-point profile, a **USE HIGH QUALITY** button
-  appears (at 55 Hz Balanced errs by up to 6 cents, High Quality by 0.01).
+  hidden Markov model (after pYIN), with no added latency. Octaves are decided by the harmonics themselves and by the
+  register of the voice; measured against laryngograph recordings.
+- **Identity protection.** Unvoiced consonants and breaths keep their original envelope. Attacks keep their shape: frames
+  never mix the sound before and after one. High voices and falsetto, whose harmonics are few, use an envelope through
+  the harmonic peaks.
+- **Chord hint.** Eco and Low Latency are too short-sighted for chords; when you play one, a **USE HIGH QUALITY** button
+  appears.
 - **ZAIC integrity control.**
   - Manual: nothing changes on its own.
   - Assisted: recommends an engine.
@@ -57,17 +63,18 @@ claim below comes from a test or a measurement in this repository.
 
 The latency is reported to the host, which compensates it. Presets never change the quality profile.
 
-| Quality | Phase vocoder frame | Phase vocoder latency | Notes |
+| Quality | Phase vocoder latency | Longest analysis | Notes |
 |---|---|---|---|
-| Eco | 2048 | 42.6 ms | Lowest CPU |
-| Low Latency | 2048 | 12.5 ms with engine Auto (granular path) | Live use |
-| Balanced | 2048 | 42.6 ms | Default |
-| High Quality | 4096 | 85.3 ms | Recommended for fundamentals below ~70 Hz |
-| Ultra | 4096 | 85.3 ms | More overlap |
-| Offline Master | 8192 | 170.6 ms | Mixdown |
+| Low Latency | 10.6 ms | 8192 | Live use, formants preserved; not for chords |
+| Eco | 42.6 ms | 4096 | Less resolution on chords |
+| Balanced | 42.6 ms | 16384 | Default |
+| High Quality | 85.3 ms | 16384 | Dense chords, strings, polyphonic instruments |
+| Ultra | 85.3 ms | 16384 | More overlap |
+| Offline Master | 170.6 ms | 16384 | Mixdown |
 
-PSOLA and Hybrid run at 82.2 ms and the granular engine at 12.5 ms. The reported latency is the largest of the active
-engines.
+The quality sets how far the engine looks ahead. On synthetic vowels a single voice measures the same from Low Latency up; the look-ahead
+pays when partials are close to each other. PSOLA and Hybrid (what Auto uses in the Vocal and Monophonic modes) run at
+82.2 ms and the granular engine at 12.5 ms. The reported latency is the largest of the active engines.
 
 ## Measured results
 

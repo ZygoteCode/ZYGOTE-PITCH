@@ -4,6 +4,68 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — 0.3.0
+
+A new phase vocoder, chords that stay clean in every mode, formants at 10.6 ms of latency, automatic level
+compensation and a pitch tracker with far fewer octave errors. Metrics and tolerances were fixed on 0.2.0 before the
+work started; the final validation is not complete yet.
+
+### Added
+
+- **New spectral engine** (`SpectralShifter`, replaces the peak-based phase vocoder). Partials are fitted by least
+  squares and moved by their exact, fractional shift; the rest (noise, modulation) moves with its region.
+  - **The analysis length is free.** Every frame has the same time span and latency whatever its length, so the engine
+    uses long windows on steady chords (up to 16384 points) and short ones after onsets, on vibrato and on noise.
+  - **One voice or several notes?** The harmonics of one voice turn together, so each period keeps its waveform, with
+    vibrato too; the engine follows the fundamental by itself. Partials that do not fit one harmonic series (chords,
+    subharmonics of vocal fry, lip trills, inharmonic instruments) are moved one by one.
+  - **Attacks** split the frames: nothing from after an attack leaks before it.
+- **Low Latency keeps the formants:** 10.6 ms with the engine on Auto (was the granular engine: 12.5 ms, formants
+  following the pitch).
+- **AUTO LEVEL:** keeps the loudness of the transposed signal at that of the input (K-weighted as in ITU-R BS.1770,
+  half a second, up to 12 dB). On in new instances, off in sessions saved before 0.3.0, never touched by presets.
+- **Octave decision in the pitch tracker:** two candidates an octave apart are weighed by the depth of their dips, by
+  the odd against the even harmonics of the lower one and by the running register of the voice.
+- **High Quality hint for chords** in Eco and Low Latency, whose frames are too short for them.
+- Tools: `material_eval.py` (chords, instruments with a known ideal, attacks, phase relations, loudness),
+  `tracker_eval.py` with `zpitch_trackbench` (tracker against the laryngograph pitch of PTDB-TUG; the dataset is not
+  included).
+
+### Fixed
+
+- **Chords in the default mode.** Vocal / Balanced / Auto turned a minor triad at +5 semitones into notes with spurious
+  energy only 5 dB below them. The hybrid engine now also notices when the period the tracker found belongs to a
+  chord, and leaves it to the phase vocoder.
+- **Nothing to change, nothing changed.** With pitch and formants at zero the output is now the delayed input in every
+  mode and engine. PSOLA, and with it the default mode, returned the same waveform moved by a fraction of a period,
+  which combed when mixed with the dry signal.
+- **Low voices.** Fundamentals from 55 to 90 Hz lost their formants in Balanced (errors of 14–23 dB); now 0.7–1.4 dB in
+  every quality. The old hint to use High Quality for low voices is gone.
+- **Automation timing.** Pitch changes reached the content 28 ms early in High Quality and 71 ms early in Offline Master;
+  now within 7 ms in every quality of the phase vocoder.
+
+### Changed
+
+- Quality profiles set how far the engine looks ahead, not the FFT size: see the table in the README. Latencies are
+  unchanged except Low Latency (600 → 511 samples at 48 kHz).
+- CPU roughly halved in the phase vocoder and the hybrid: radix-4 SSE2 FFT, formant envelope shared by overlapping
+  frames. Low Latency costs more than the granular engine it replaces.
+- Changing the quality no longer computes windows in the audio callback.
+
+### Evaluated, not adopted
+
+- **Long windows for the lows and short ones for the highs** in the same frame. One adaptive length for the whole
+  spectrum measured the same on chords and better on arpeggios (log-spectral distance 2.3 against 3.2 dB).
+- Time-warping each frame to a constant pitch before the analysis: no gain once the partials are fitted.
+
+### Corrected
+
+- The 0.2.0 notes said its probabilistic tracker makes "fewer octave errors". A check on 200 recordings of singing did not
+  support it: 0.59 % of clearly periodic frames against 0.64 % for classic YIN, and in the frames where the two
+  disagreed each was right as often as the other. Since
+  0.3.0 the octave errors on speech with a laryngograph reference are 0.80 % (1.41 % in 0.2.0) on ten development
+  speakers and 2.63 % (3.16 %) on ten held-out ones.
+
 ## [0.2.0] — 2026-12-20
 
 Probabilistic pitch tracking, shape-invariant phase vocoder, formants at ±12 semitones, dedicated handling of vocal

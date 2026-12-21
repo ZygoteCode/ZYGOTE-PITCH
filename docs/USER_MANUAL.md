@@ -107,7 +107,7 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 | Ultra | 85.3 ms | Come High, più sovrapposizione |
 | Offline Master | 170.6 ms | Mixdown |
 
-Una voce sola suona allo stesso modo da Low Latency in su: la qualità conta quando i parziali sono fitti. PSOLA e Hybrid
+Sulle vocali sintetiche una voce sola misura allo stesso modo da Low Latency in su: la qualità conta quando i parziali sono fitti. PSOLA e Hybrid
 (il motore Auto di VOCAL e MONOPHONIC) hanno 82.2 ms di latenza, il granulare 12.5 ms. La latenza effettiva è il massimo
 dei motori attivi.
 

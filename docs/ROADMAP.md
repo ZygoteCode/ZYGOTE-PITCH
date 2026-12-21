@@ -2,7 +2,7 @@
 
 Stato per area di lavoro della specifica. "Fatto" significa implementato e coperto da test o misure nel repository.
 
-| Area | Contenuto | Stato v0.3.0 |
+| Area | Contenuto | Stato v0.3.0 (in validazione) |
 |---|---|---|
 | Ricerca | Prodotti, letteratura, matrice delle lamentele | Fatto (`docs/RESEARCH.md`, rapporto completo e note) |
 | Infrastruttura | CMake, JUCE, test, build | Fatto |
@@ -20,7 +20,7 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
 | Interfaccia nello stile di ZYGOTE COMP | | Fatto |
 | Preset (250+) con descrizioni | | Fatto (257) |
 | Validazione | matrice di accuratezza, benchmark, voce reale | Fatto su segnali sintetici (`docs/VALIDATION.md`) e su VocalSet (`docs/VALIDATION_VOCALSET.md`), con confronto automatico contro la versione precedente (`Analysis/Python/compare_runs.py`); test d'ascolto da fare |
-| Documentazione e rilascio | | Fatto per v0.3.0 |
+| Documentazione e rilascio | | Fatto per v0.2.0; v0.3.0 in corso |
 
 ## Prossimi passi
 
@@ -28,8 +28,8 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
    confrontando i motori e baseline esterne usate solo per A/B.
 2. **Misura del fry:** l'NCCF di riferimento salta tra impulsi, anelli dei formanti e sottoarmoniche; serve uno
    stimatore del ritmo degli impulsi per giudicare la trasposizione dei tratti creaky.
-3. **Phase vocoder al posto di PSOLA nella modalità Vocal:** dalla v0.3.0 il vocoder da solo misura come l'ibrido o
-   meglio, con metà latenza (42.6 ms contro 82.2). Prima di cambiare il motore predefinito serve un confronto
-   d'ascolto.
+3. **Formanti del phase vocoder su voce vera:** l'inviluppo misurato sui picchi armonici di VocalSet si scosta di circa
+   3 dB dall'ingresso, con PSOLA di 1.2. Migliorarlo renderebbe possibile usare il vocoder, che ha metà latenza
+   (42.6 ms contro 82.2), anche come motore predefinito della modalità Vocal.
 4. **Formati:** AU e CLAP, build macOS.
 5. **Test nei DAW** e con pluginval (da scaricare con approvazione esplicita).
