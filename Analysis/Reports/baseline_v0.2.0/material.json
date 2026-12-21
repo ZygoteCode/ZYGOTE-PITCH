@@ -1,0 +1,4614 @@
+{
+ "generated": "2026-12-21",
+ "version": "0.2.0",
+ "rows": [
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "off5": -15.684692971132339,
+   "off10c": -16.05930064028594,
+   "level_rms": 10.315795562295266
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "off5": -14.894852247845837,
+   "off10c": -16.86589233599834,
+   "level_rms": 11.039532669881819
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "off5": -13.29592557447089,
+   "off10c": -17.13959507546342,
+   "level_rms": 8.959081448717336
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "off5": -12.106381167007015,
+   "off10c": -19.099304122473903,
+   "level_rms": 10.724372746333133
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "off5": -18.36261351890149,
+   "off10c": -18.64181287215032,
+   "level_rms": 16.038817077115187
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "off5": -19.237695929987822,
+   "off10c": -28.396182254069547,
+   "level_rms": 10.412989817193946
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "off5": -22.228526627702472,
+   "off10c": -38.4594776426096,
+   "level_rms": 13.832830349872891
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "off5": -14.38399226270473,
+   "off10c": -38.46451295216966,
+   "level_rms": 14.101495152347852
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": -12,
+   "off5": -12.133034577546283,
+   "off10c": -12.677156654620267,
+   "level_rms": 13.26932148084396
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": -5,
+   "off5": -14.045255545790178,
+   "off10c": -15.378063450958948,
+   "level_rms": 10.780113782397464
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": 5,
+   "off5": -13.3236167061418,
+   "off10c": -14.879064667741165,
+   "level_rms": 13.73016610450634
+  },
+  {
+   "suite": "chords",
+   "material": "major triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": 12,
+   "off5": -12.903524085685351,
+   "off10c": -16.700729548260334,
+   "level_rms": 15.254089479664438
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "off5": -2.2708069452788293,
+   "off10c": -2.2983162511795103,
+   "level_rms": 12.666537673571181
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "off5": -1.095888820158066,
+   "off10c": -1.2046167313679936,
+   "level_rms": 13.19618921895724
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "off5": -5.279400762936927,
+   "off10c": -5.854217388367056,
+   "level_rms": 14.107692820719297
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "off5": -5.049727938095656,
+   "off10c": -6.289660549127779,
+   "level_rms": 13.094508556446451
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "off5": -20.552616827373896,
+   "off10c": -21.07792248046071,
+   "level_rms": 10.270004197037565
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "off5": -22.46366672075711,
+   "off10c": -26.247357602337896,
+   "level_rms": 7.6079394629497985
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "off5": -22.41040717182964,
+   "off10c": -35.23840367758341,
+   "level_rms": 7.873904722327725
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "off5": -16.947209683368143,
+   "off10c": -25.8341566974085,
+   "level_rms": 8.511721639166764
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": -12,
+   "off5": -12.803096087827008,
+   "off10c": -13.21999620387571,
+   "level_rms": 13.39265803025472
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": -5,
+   "off5": -7.085996388532245,
+   "off10c": -7.395066954654327,
+   "level_rms": 10.881930399543792
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": 5,
+   "off5": -2.354629139118824,
+   "off10c": -2.690139826201464,
+   "level_rms": 17.314706211854578
+  },
+  {
+   "suite": "chords",
+   "material": "minor triad",
+   "config": "Vocal / Balanced (default)",
+   "shift": 12,
+   "off5": -3.8360719873421933,
+   "off10c": -4.370609685548679,
+   "level_rms": 15.244992159864351
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "off5": 0.9632194176440502,
+   "off10c": 0.9607597717502937,
+   "level_rms": 19.448304548942065
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "off5": -2.4565378872644974,
+   "off10c": -2.5706704716180413,
+   "level_rms": 23.369232897808196
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "off5": -1.9483149968208302,
+   "off10c": -2.202056116139249,
+   "level_rms": 29.31920768363863
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "off5": 2.143885305934283,
+   "off10c": 2.0927078989620314,
+   "level_rms": 20.286453158689692
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "off5": -33.75878044022346,
+   "off10c": -37.14814237320615,
+   "level_rms": 2.20104557419611
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "off5": -41.66081620728903,
+   "off10c": -45.400855862088896,
+   "level_rms": 1.2429359018253463
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "off5": -42.54602769371821,
+   "off10c": -53.498146795880686,
+   "level_rms": 1.1841923787356265
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "off5": -31.18191345040546,
+   "off10c": -51.11250496906548,
+   "level_rms": 1.923156804227225
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Vocal / Balanced (default)",
+   "shift": -12,
+   "off5": -1.5021253086673527,
+   "off10c": -1.5161082377078658,
+   "level_rms": 19.57029713327045
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Vocal / Balanced (default)",
+   "shift": -5,
+   "off5": -2.84180132199484,
+   "off10c": -3.0583099969375422,
+   "level_rms": 19.938151670917247
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Vocal / Balanced (default)",
+   "shift": 5,
+   "off5": -1.1778481698595802,
+   "off10c": -1.2905579874487247,
+   "level_rms": 23.006197071784356
+  },
+  {
+   "suite": "chords",
+   "material": "low fifth",
+   "config": "Vocal / Balanced (default)",
+   "shift": 12,
+   "off5": 4.918387954673015,
+   "off10c": 4.9156548004358935,
+   "level_rms": 22.021511856195207
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "off5": -21.12102542944678,
+   "off10c": -21.122616726651056,
+   "level_rms": 15.10953023221301
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "off5": -25.415496377255632,
+   "off10c": -29.30518549417687,
+   "level_rms": 12.337529868691961
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "off5": -20.025953306116687,
+   "off10c": -22.02832504989918,
+   "level_rms": 16.377417813246648
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "off5": -12.580667632987243,
+   "off10c": -29.990965757519813,
+   "level_rms": 9.166921958298094
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "off5": -19.53951868973703,
+   "off10c": -19.539798931697874,
+   "level_rms": 16.12920107112395
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "off5": -22.50733229244726,
+   "off10c": -24.869563124490718,
+   "level_rms": 14.249547029359945
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "off5": -22.469233212068012,
+   "off10c": -35.425102510882255,
+   "level_rms": 18.052593322617817
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "off5": -13.18795375165971,
+   "off10c": -27.522761194071105,
+   "level_rms": 21.496635556011327
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Vocal / Balanced (default)",
+   "shift": -12,
+   "off5": -2.398122386562326,
+   "off10c": -2.9662396120777297,
+   "level_rms": 5.948946886341541
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Vocal / Balanced (default)",
+   "shift": -5,
+   "off5": -0.6394914714286958,
+   "off10c": -1.4840702540258404,
+   "level_rms": 7.738366416839367
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Vocal / Balanced (default)",
+   "shift": 5,
+   "off5": -1.4681269489389508,
+   "off10c": -2.2708635529179615,
+   "level_rms": 34.98270527137439
+  },
+  {
+   "suite": "chords",
+   "material": "wide tenth",
+   "config": "Vocal / Balanced (default)",
+   "shift": 12,
+   "off5": -2.6807527769647344,
+   "off10c": -4.098447184928918,
+   "level_rms": 52.22334180077568
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "off5": -2.7240490107452335,
+   "off10c": -2.768268328383317,
+   "level_rms": 6.333528979535266
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "off5": -1.5672652417546151,
+   "off10c": -1.7127988565889232,
+   "level_rms": 5.701250050353552
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "off5": -1.661242199807373,
+   "off10c": -2.2135134013348714,
+   "level_rms": 7.350564062740276
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "off5": -0.04152964372096092,
+   "off10c": -0.9783635959683122,
+   "level_rms": 8.183574970534673
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "off5": -12.021812445701315,
+   "off10c": -12.10664282325099,
+   "level_rms": 14.98094852314901
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "off5": -13.595656958422994,
+   "off10c": -14.160873548565585,
+   "level_rms": 8.409481576531439
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "off5": -12.35645127694222,
+   "off10c": -12.926346732201532,
+   "level_rms": 12.854389020843652
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "off5": -10.707352989985795,
+   "off10c": -12.475931124392227,
+   "level_rms": 17.39594041762379
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Vocal / Balanced (default)",
+   "shift": -12,
+   "off5": -5.890489221861871,
+   "off10c": -6.111006117823442,
+   "level_rms": 6.253253032627668
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Vocal / Balanced (default)",
+   "shift": -5,
+   "off5": -3.2391754328470967,
+   "off10c": -3.525389372227554,
+   "level_rms": 5.084441893531193
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Vocal / Balanced (default)",
+   "shift": 5,
+   "off5": 0.07194860370369369,
+   "off10c": -0.345983689671214,
+   "level_rms": 10.675912852037994
+  },
+  {
+   "suite": "chords",
+   "material": "major seventh",
+   "config": "Vocal / Balanced (default)",
+   "shift": 12,
+   "off5": 2.4233156116990866,
+   "off10c": 1.9491671269735233,
+   "level_rms": 13.099722235861837
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "attack_ms": 5.5,
+   "peak_change": -0.17133828671852927,
+   "pre_echo": -30.071486072996557
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "attack_ms": 7.5,
+   "peak_change": -2.034626180493598,
+   "pre_echo": -28.289612146216612
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "attack_ms": 9.0,
+   "peak_change": -0.04449326669719185,
+   "pre_echo": -22.551834296005016
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "attack_ms": 10.0,
+   "peak_change": -1.3740694300019745,
+   "pre_echo": -23.582215875234052
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Transient Preserve / Balanced",
+   "shift": -5,
+   "attack_ms": 2.0,
+   "peak_change": -0.6026847603130076,
+   "pre_echo": -38.72266333475096
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Transient Preserve / Balanced",
+   "shift": 5,
+   "attack_ms": 2.0,
+   "peak_change": -2.268500456392423,
+   "pre_echo": -38.069715438560614
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Transient Preserve / High",
+   "shift": -5,
+   "attack_ms": 13.5,
+   "peak_change": -1.353602631826406,
+   "pre_echo": -30.446658369706217
+  },
+  {
+   "suite": "attacks",
+   "material": "hits",
+   "config": "Transient Preserve / High",
+   "shift": 5,
+   "attack_ms": 12.0,
+   "peak_change": -1.1186202360532305,
+   "pre_echo": -29.316320261885437
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "attack_ms": 5.5,
+   "peak_change": -0.5961595513898601
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "attack_ms": 6.5,
+   "peak_change": -2.5865187473717244
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "attack_ms": 9.5,
+   "peak_change": -0.12911236479879565
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "attack_ms": 11.0,
+   "peak_change": -1.0779553170831846
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Transient Preserve / Balanced",
+   "shift": -5,
+   "attack_ms": 2.0,
+   "peak_change": -0.44364573476612046
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Transient Preserve / Balanced",
+   "shift": 5,
+   "attack_ms": 2.0,
+   "peak_change": -2.1360918991319227
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Transient Preserve / High",
+   "shift": -5,
+   "attack_ms": 11.5,
+   "peak_change": -2.097132605022998
+  },
+  {
+   "suite": "attacks",
+   "material": "hits over chord",
+   "config": "Transient Preserve / High",
+   "shift": 5,
+   "attack_ms": 11.0,
+   "peak_change": -1.478663911991168
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 110 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": -12,
+   "latency": 600,
+   "formant_error": 14.591406627342362,
+   "pitch_cents": 0.5416194130083692,
+   "shape_error": 0.4338823166014285,
+   "crest": 0.004186368433225951
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 110 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": -5,
+   "latency": 600,
+   "formant_error": 9.339452904035287,
+   "pitch_cents": 0.09006814396973602,
+   "shape_error": 0.111095123812368,
+   "crest": 0.009080195880239117
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 110 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": 5,
+   "latency": 600,
+   "formant_error": 9.476391628818487,
+   "pitch_cents": -0.09902546152906852,
+   "shape_error": 0.11917576693005442,
+   "crest": 0.012295568468845275
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 110 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": 12,
+   "latency": 600,
+   "formant_error": 14.93853217592339,
+   "pitch_cents": -0.27051808413605893,
+   "shape_error": 0.47025057653969604,
+   "crest": -0.00026797520992438706
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 150 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": -12,
+   "latency": 600,
+   "formant_error": 14.823076399891077,
+   "pitch_cents": 0.00035249624279316117,
+   "shape_error": 0.3056034849556433,
+   "crest": -0.009339022894144122
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 150 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": -5,
+   "latency": 600,
+   "formant_error": 9.367899139546122,
+   "pitch_cents": 0.031450183593767965,
+   "shape_error": 0.021251700618915254,
+   "crest": 0.0027754335671712482
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 150 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": 5,
+   "latency": 600,
+   "formant_error": 9.037990287806457,
+   "pitch_cents": -0.031399348368046,
+   "shape_error": 0.023923233228706948,
+   "crest": 0.00826792922337738
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 150 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": 12,
+   "latency": 600,
+   "formant_error": 14.261858111208499,
+   "pitch_cents": 0.00016998069533709253,
+   "shape_error": 0.7493048326822247,
+   "crest": 0.015967547836527984
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 220 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": -12,
+   "latency": 600,
+   "formant_error": 15.054001632352481,
+   "pitch_cents": 0.5417477910097486,
+   "shape_error": 0.28243958247592915,
+   "crest": 0.001537918892486445
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 220 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": -5,
+   "latency": 600,
+   "formant_error": 9.331473161387104,
+   "pitch_cents": 0.08995397336332801,
+   "shape_error": 0.08974171392911826,
+   "crest": 0.00027059232846937675
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 220 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": 5,
+   "latency": 600,
+   "formant_error": 9.240181114967404,
+   "pitch_cents": -0.09953564509427966,
+   "shape_error": 0.07516168511252139,
+   "crest": 0.003489943643166349
+  },
+  {
+   "suite": "lowlatency",
+   "material": "vowel 220 Hz",
+   "config": "Vocal / Low Latency / Auto",
+   "shift": 12,
+   "latency": 600,
+   "formant_error": 13.191356340749048,
+   "pitch_cents": -0.2705393771793311,
+   "shape_error": 0.6254297144128372,
+   "crest": 0.005520519686401215
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": -12,
+   "shape_error": 0.06318551462246794,
+   "crest": -0.042410867101095207
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "shape_error": 0.0026627168718402995,
+   "crest": -0.1424849839774076
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "shape_error": 0.02950798117813183,
+   "crest": -0.046331881402089437
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "shape_error": 0.34009897501652764,
+   "crest": -0.09897687781299247
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "shape_error": 0.00313773080781932,
+   "crest": -0.20151825868291162
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "shape_error": 0.002509482283177702,
+   "crest": -0.13838006796184388
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "shape_error": 0.003873826735865199,
+   "crest": 0.04386067613408251
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 110 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "shape_error": 0.01600856880340284,
+   "crest": -0.05316550833672373
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": -12,
+   "shape_error": 0.0008913933377110529,
+   "crest": 0.030147936360833683
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "shape_error": 0.0011081242432810345,
+   "crest": -0.18641762135597872
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "shape_error": 0.002362072854730806,
+   "crest": -0.02802120772288408
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "shape_error": 0.010821223288791234,
+   "crest": -0.06529707046301336
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "shape_error": 0.0021736489448489042,
+   "crest": -0.08126161963488698
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "shape_error": 0.0007394668644575358,
+   "crest": -0.12954750777270618
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "shape_error": 0.0019115169535735012,
+   "crest": 0.00639726777806171
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 0",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "shape_error": 0.011469877673998746,
+   "crest": -0.12649444452888048
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": -12,
+   "shape_error": 19.332170918406703,
+   "crest": -0.37406715018985537
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "shape_error": 22.343254686568535,
+   "crest": -0.1891327802444387
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "shape_error": 34.355056927329876,
+   "crest": -0.26333769899460435
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "shape_error": 28.39983648972821,
+   "crest": -0.1481225347467756
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "shape_error": 52.05907692867976,
+   "crest": -1.7880454065515856
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "shape_error": 35.942159956060046,
+   "crest": -1.5147655515689422
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "shape_error": 40.75686215630098,
+   "crest": -0.5469872234162629
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 130 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "shape_error": 53.352933064648376,
+   "crest": -0.8567002288717074
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": -12,
+   "shape_error": 12.759457550233215,
+   "crest": -0.2817667293388997
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "shape_error": 14.822081186899966,
+   "crest": -0.16143208325929947
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "shape_error": 22.107067310490166,
+   "crest": -0.26755912670518445
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "shape_error": 28.708432589760747,
+   "crest": -0.08393576200209729
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "shape_error": 39.027229363850424,
+   "crest": -1.3011714341946785
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "shape_error": 24.66708811961202,
+   "crest": -1.1744828297834937
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "shape_error": 39.51941750650287,
+   "crest": -0.6486991064068439
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 220 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "shape_error": 47.232918458386386,
+   "crest": -0.15118888793390894
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": -12,
+   "shape_error": 7.845238537497196,
+   "crest": -0.26838051552773834
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "shape_error": 15.863242039574766,
+   "crest": -0.2541475236028301
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "shape_error": 16.045565328425045,
+   "crest": 0.03127900097090386
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "shape_error": 21.773282958332903,
+   "crest": -0.07776741051045377
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "shape_error": 15.171127683032871,
+   "crest": -0.9442799717200892
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "shape_error": 19.408203402671756,
+   "crest": -0.42659321340733936
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "shape_error": 30.152627055478046,
+   "crest": -0.15776330923232074
+  },
+  {
+   "suite": "phase",
+   "material": "vowel 330 Hz, vibrato 50",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "shape_error": 42.12579388181101,
+   "crest": -0.06778768377721889
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 294,
+   "voice_shape_error": 46.784347851074145
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 294,
+   "voice_shape_error": 58.830445695436815
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 294,
+   "voice_shape_error": 58.18823949324918
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 294,
+   "voice_shape_error": 79.86162157655289
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 294,
+   "voice_shape_error": 82.79441814339333
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 294,
+   "voice_shape_error": 96.73338887684633
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 294,
+   "voice_shape_error": 2.1303652708167045
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 294,
+   "voice_shape_error": 1.578864549690245
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 294,
+   "voice_shape_error": 1.6786116590205862
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 152,
+   "voice_shape_error": 80.16445969357804
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 152,
+   "voice_shape_error": 103.15542579759747
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 152,
+   "voice_shape_error": 87.45145738200216
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 152,
+   "voice_shape_error": 79.62207539568101
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 152,
+   "voice_shape_error": 96.04759253750609
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 152,
+   "voice_shape_error": 86.34161292121064
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 152,
+   "voice_shape_error": 3.7187525370123033
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 152,
+   "voice_shape_error": 3.064129141523005
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 152,
+   "voice_shape_error": 2.5739914721720005
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 138,
+   "voice_shape_error": 113.18361567983759
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 138,
+   "voice_shape_error": 99.89639818784738
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 138,
+   "voice_shape_error": 105.06610105858809
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 138,
+   "voice_shape_error": 103.91069890284241
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 138,
+   "voice_shape_error": 102.57314459683683
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 138,
+   "voice_shape_error": 97.69801876829106
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 138,
+   "voice_shape_error": 4.020502072921267
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 138,
+   "voice_shape_error": 2.9643780986323067
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 138,
+   "voice_shape_error": 3.4161576704797953
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 291,
+   "voice_shape_error": 79.74800381887442
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 291,
+   "voice_shape_error": 67.92627254929647
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 291,
+   "voice_shape_error": 95.36308194719265
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 291,
+   "voice_shape_error": 99.47391232876478
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 291,
+   "voice_shape_error": 78.52498713483305
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 291,
+   "voice_shape_error": 79.79152995370968
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 291,
+   "voice_shape_error": 2.2260722547063834
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 291,
+   "voice_shape_error": 1.696705908377701
+  },
+  {
+   "suite": "voicephase",
+   "material": "female2 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 291,
+   "voice_shape_error": 1.316130533519091
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 313,
+   "voice_shape_error": 24.096567449852564
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 313,
+   "voice_shape_error": 37.85832037973504
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 313,
+   "voice_shape_error": 61.94132646146822
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 313,
+   "voice_shape_error": 94.60595929805359
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 313,
+   "voice_shape_error": 102.3876631724335
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 313,
+   "voice_shape_error": 70.0121487954468
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 313,
+   "voice_shape_error": 1.264460839221012
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 313,
+   "voice_shape_error": 0.9131729753308698
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 313,
+   "voice_shape_error": 0.8551730125073351
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 81,
+   "voice_shape_error": 84.59836384179727
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 81,
+   "voice_shape_error": 106.65239476330137
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 81,
+   "voice_shape_error": 78.40087457801748
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 81,
+   "voice_shape_error": 60.92282325307668
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 81,
+   "voice_shape_error": 79.8124698628083
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 81,
+   "voice_shape_error": 75.68781483236481
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 81,
+   "voice_shape_error": 2.9421289364616987
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 81,
+   "voice_shape_error": 2.5955985780753807
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 81,
+   "voice_shape_error": 2.1989064016279642
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 285,
+   "voice_shape_error": 33.36815351990087
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 285,
+   "voice_shape_error": 53.23085562502821
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 285,
+   "voice_shape_error": 80.82306914972854
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 285,
+   "voice_shape_error": 77.61521013747667
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 285,
+   "voice_shape_error": 92.55181214835349
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 285,
+   "voice_shape_error": 85.83994250624617
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 285,
+   "voice_shape_error": 2.2738367640715507
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 285,
+   "voice_shape_error": 1.5985641515799498
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 285,
+   "voice_shape_error": 1.847166134947393
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 141,
+   "voice_shape_error": 88.45896020049015
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 141,
+   "voice_shape_error": 106.15461699151825
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 141,
+   "voice_shape_error": 91.60187236336697
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 141,
+   "voice_shape_error": 84.03971122812341
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 141,
+   "voice_shape_error": 62.86435749070494
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 141,
+   "voice_shape_error": 87.74412363079566
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 141,
+   "voice_shape_error": 2.3492602209146596
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 141,
+   "voice_shape_error": 2.0579457236911067
+  },
+  {
+   "suite": "voicephase",
+   "material": "female5 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 141,
+   "voice_shape_error": 1.573802713169775
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 330,
+   "voice_shape_error": 11.307466663294434
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 330,
+   "voice_shape_error": 12.677729030889488
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 330,
+   "voice_shape_error": 18.82088633931901
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 330,
+   "voice_shape_error": 80.42703438898539
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 330,
+   "voice_shape_error": 85.37556510465164
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 330,
+   "voice_shape_error": 103.255144456421
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 330,
+   "voice_shape_error": 1.7986233459235461
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 330,
+   "voice_shape_error": 1.1845542649265055
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 330,
+   "voice_shape_error": 1.179080499099114
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 28,
+   "voice_shape_error": 84.4021854511752
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 28,
+   "voice_shape_error": 102.76721998414666
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 28,
+   "voice_shape_error": 85.8133971761607
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 28,
+   "voice_shape_error": 111.73427149086183
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 28,
+   "voice_shape_error": 68.56723245194536
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 28,
+   "voice_shape_error": 59.77023156356931
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 28,
+   "voice_shape_error": 2.712652651568172
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 28,
+   "voice_shape_error": 1.3932735151430857
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 28,
+   "voice_shape_error": 1.2923595036106204
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 309,
+   "voice_shape_error": 7.841675428889265
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 309,
+   "voice_shape_error": 11.62668268476111
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 309,
+   "voice_shape_error": 14.37199040922112
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 309,
+   "voice_shape_error": 96.2357720282797
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 309,
+   "voice_shape_error": 57.75593622974088
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 309,
+   "voice_shape_error": 69.64851478138382
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 309,
+   "voice_shape_error": 1.564106404070416
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 309,
+   "voice_shape_error": 1.0528930776388086
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 309,
+   "voice_shape_error": 1.185166965112403
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 303,
+   "voice_shape_error": 72.17524567021282
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 303,
+   "voice_shape_error": 63.02852910296296
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 303,
+   "voice_shape_error": 94.96373592747726
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 303,
+   "voice_shape_error": 87.54181755715207
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 303,
+   "voice_shape_error": 83.05963363330117
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 303,
+   "voice_shape_error": 82.81938794827899
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 303,
+   "voice_shape_error": 2.3522678099634637
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 303,
+   "voice_shape_error": 1.7657067527083197
+  },
+  {
+   "suite": "voicephase",
+   "material": "female8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 303,
+   "voice_shape_error": 1.3618306963338898
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 299,
+   "voice_shape_error": 7.654037420550597
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 299,
+   "voice_shape_error": 6.805803096703337
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 299,
+   "voice_shape_error": 7.5267825331531615
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 299,
+   "voice_shape_error": 17.406544707340156
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 299,
+   "voice_shape_error": 13.193474767301767
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 299,
+   "voice_shape_error": 23.00362734671865
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 299,
+   "voice_shape_error": 5.262185345899352
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 299,
+   "voice_shape_error": 2.9842147959308782
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 299,
+   "voice_shape_error": 2.6035900628628244
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 29,
+   "voice_shape_error": 19.13516270681962
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 29,
+   "voice_shape_error": 10.966949203092256
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 29,
+   "voice_shape_error": 9.797508755448312
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 29,
+   "voice_shape_error": 31.349914822730273
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 29,
+   "voice_shape_error": 35.49374439327856
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 29,
+   "voice_shape_error": 27.03462627160793
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 29,
+   "voice_shape_error": 12.105242944239025
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 29,
+   "voice_shape_error": 5.318207670386577
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 29,
+   "voice_shape_error": 3.380442996807888
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 330,
+   "voice_shape_error": 4.932952710392758
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 330,
+   "voice_shape_error": 3.2779622613130766
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 330,
+   "voice_shape_error": 4.309870536957565
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 330,
+   "voice_shape_error": 8.232644472607825
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 330,
+   "voice_shape_error": 6.626420076918641
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 330,
+   "voice_shape_error": 10.826778369275473
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 330,
+   "voice_shape_error": 3.106491180332081
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 330,
+   "voice_shape_error": 2.1738525999115463
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 330,
+   "voice_shape_error": 2.145833864865153
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 200,
+   "voice_shape_error": 22.08724777025006
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 200,
+   "voice_shape_error": 20.108692408800454
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 200,
+   "voice_shape_error": 23.927861488629567
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 200,
+   "voice_shape_error": 78.72921287771447
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 200,
+   "voice_shape_error": 87.88140290059323
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 200,
+   "voice_shape_error": 110.96927617444092
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 200,
+   "voice_shape_error": 5.1236429209904575
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 200,
+   "voice_shape_error": 3.5783052037341827
+  },
+  {
+   "suite": "voicephase",
+   "material": "male3 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 199,
+   "voice_shape_error": 3.3341873934254327
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 268,
+   "voice_shape_error": 7.252997771585025
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 268,
+   "voice_shape_error": 6.08073506145116
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 268,
+   "voice_shape_error": 9.130693047309487
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 268,
+   "voice_shape_error": 113.0045790271222
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 268,
+   "voice_shape_error": 83.77366042765527
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 268,
+   "voice_shape_error": 105.8519115212545
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 268,
+   "voice_shape_error": 3.217369379183843
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 268,
+   "voice_shape_error": 2.289035857421002
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 268,
+   "voice_shape_error": 2.458504102485754
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 69,
+   "voice_shape_error": 14.931436818071596
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 69,
+   "voice_shape_error": 10.115383836562065
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 69,
+   "voice_shape_error": 13.89198150654129
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 69,
+   "voice_shape_error": 98.13603751769351
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 69,
+   "voice_shape_error": 65.55041406387146
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 69,
+   "voice_shape_error": 88.2229197731113
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 69,
+   "voice_shape_error": 8.777010337176508
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 69,
+   "voice_shape_error": 6.453468940495731
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 69,
+   "voice_shape_error": 6.6664157029950655
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 229,
+   "voice_shape_error": 7.116451615270632
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 229,
+   "voice_shape_error": 7.273089871697423
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 229,
+   "voice_shape_error": 9.411772763973806
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 229,
+   "voice_shape_error": 110.45902859451124
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 229,
+   "voice_shape_error": 75.9197451318013
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 229,
+   "voice_shape_error": 71.37648204333652
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 229,
+   "voice_shape_error": 5.285943861958335
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 229,
+   "voice_shape_error": 5.060837516805156
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 229,
+   "voice_shape_error": 5.779221344149541
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 168,
+   "voice_shape_error": 32.98886733175602
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 168,
+   "voice_shape_error": 37.814025332556305
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 168,
+   "voice_shape_error": 29.433848742685875
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 168,
+   "voice_shape_error": 86.40754912372807
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 168,
+   "voice_shape_error": 106.71147500924499
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 168,
+   "voice_shape_error": 82.7871516099222
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 168,
+   "voice_shape_error": 4.501965876708992
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 168,
+   "voice_shape_error": 3.4500558390043228
+  },
+  {
+   "suite": "voicephase",
+   "material": "male6 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 168,
+   "voice_shape_error": 2.681693072606704
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 201,
+   "voice_shape_error": 9.813650143488939
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 201,
+   "voice_shape_error": 8.591744520806861
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 201,
+   "voice_shape_error": 10.258474439806868
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 201,
+   "voice_shape_error": 74.31448409548574
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 201,
+   "voice_shape_error": 95.5604294573365
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 201,
+   "voice_shape_error": 89.14957484598203
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 201,
+   "voice_shape_error": 5.4067747526368475
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 201,
+   "voice_shape_error": 4.1980335339720565
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale straight",
+   "technique": "Scale straight",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 201,
+   "voice_shape_error": 3.9877989671605376
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Scale vibrato",
+   "technique": "Scale vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 16,
+   "voice_shape_error": NaN
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 245,
+   "voice_shape_error": 9.724428444485572
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 245,
+   "voice_shape_error": 6.695174093949896
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 245,
+   "voice_shape_error": 8.011358295758784
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 245,
+   "voice_shape_error": 25.48942421299534
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 245,
+   "voice_shape_error": 34.12473803258691
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 245,
+   "voice_shape_error": 36.46480282878877
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 245,
+   "voice_shape_error": 6.355405487162625
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 245,
+   "voice_shape_error": 5.5000964162293915
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Long tone messa di voce",
+   "technique": "Long tone messa di voce",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 245,
+   "voice_shape_error": 4.305669812913256
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": -5,
+   "windows": 200,
+   "voice_shape_error": 15.525809353248338
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 5,
+   "windows": 200,
+   "voice_shape_error": 13.352997515072937
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / Balanced / PV",
+   "shift": 12,
+   "windows": 200,
+   "voice_shape_error": 13.034195710042813
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "windows": 200,
+   "voice_shape_error": 65.28521944149233
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "windows": 200,
+   "voice_shape_error": 82.45230256165823
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "windows": 200,
+   "voice_shape_error": 96.17736287799889
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": -5,
+   "windows": 200,
+   "voice_shape_error": 9.386339701729849
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 5,
+   "windows": 200,
+   "voice_shape_error": 6.778013503678728
+  },
+  {
+   "suite": "voicephase",
+   "material": "male8 Excerpt vibrato",
+   "technique": "Excerpt vibrato",
+   "config": "PSOLA (reference)",
+   "shift": 12,
+   "windows": 200,
+   "voice_shape_error": 3.657657534972742
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.5006406960176264
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.7828825944361952
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -3.12525570998838
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -2.9294134483164314
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.3017059882342856
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -0.15842843381985006
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -2.396949374234012
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -5.1224356812010114
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.4817861329406696
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.7631688314023961
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -3.5634049711980182
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -1.5404389288985776
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": -0.37746934126047904
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.2144508910296459
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.14937811852997
+  },
+  {
+   "suite": "level",
+   "material": "female2 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -6.844816960054423
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.3504402108129483
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.8004731008501302
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -1.7497531774293478
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -9.07396712634652
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.3082486434153928
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.703293424411747
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.618390218154698
+  },
+  {
+   "suite": "level",
+   "material": "female2 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -7.2988628187101305
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.376424978345483
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.6321896840702834
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.654649274572506
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -5.362225346526312
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 1.127707617615556
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -0.5877593784401682
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.130221443701263
+  },
+  {
+   "suite": "level",
+   "material": "female2 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -6.93273663063227
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.255751184645643
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.6121003601133914
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -5.034223377216161
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -1.1142013584867634
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": -1.8834445942363587
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.0288700290676402
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.5677255600166617
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -4.19753188476469
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.2439131974434474
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.6255338711645919
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -6.272163598190037
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": 0.2922788792805697
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": -4.443307252050367
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -3.3922203261458
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -7.074027440903485
+  },
+  {
+   "suite": "level",
+   "material": "female5 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -9.120308351080723
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.4425495824552783
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -1.099634359218598
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -1.4355724854385983
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -1.6383679894685415
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 1.8594681916358908
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -0.4017560426344957
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.0278049408135956
+  },
+  {
+   "suite": "level",
+   "material": "female5 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -3.851927825471222
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.387113162255865
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.682909797022436
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -5.026707218854106
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -0.8262498697971523
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": -2.2501474282314256
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -2.332526223895762
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -5.449662057865076
+  },
+  {
+   "suite": "level",
+   "material": "female5 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -7.542135768429077
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.4543228204268352
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.7514751485740412
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -3.2614065546631537
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -2.2008788664776446
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.3777958969702304
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.1341906592176443
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.3649030957746007
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -5.344452789426221
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.3326834967943384
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.746508138409343
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.59105783646471
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -6.066421880084832
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.8356712141518408
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.5254609088275792
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.044297440964662
+  },
+  {
+   "suite": "level",
+   "material": "female8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -8.077900829971831
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.600265689254499
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -1.0946358163059458
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.3188488453124165
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -5.382794617115337
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 1.9812655140061324
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": 0.06740328057185963
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -2.4613180417132483
+  },
+  {
+   "suite": "level",
+   "material": "female8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -5.7982383066575025
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.241714546430643
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.6745227939239733
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.4905931506577232
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -4.252174334469128
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 1.460423495796153
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -0.3324039005082966
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -2.8279997812079927
+  },
+  {
+   "suite": "level",
+   "material": "female8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -6.8121533941616725
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.411033547971435
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.7973412982201324
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -1.5112241403767754
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -3.6253024967613
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 1.2232975122500278
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -0.6393995871835472
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -2.7335240312874944
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -5.351905773531968
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.4704472830777533
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.9126072122189548
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -1.106852376477665
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -2.3730943959475432
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.596877789026685
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.8218894891403572
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.6226866921350833
+  },
+  {
+   "suite": "level",
+   "material": "male3 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -6.719348061455076
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.2699855260869057
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.826258646793093
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -0.3445613784662953
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -0.5225901647735043
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 1.08042341375889
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -2.286041037105747
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.448591817687689
+  },
+  {
+   "suite": "level",
+   "material": "male3 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -3.27376201073141
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.287557970148228
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.8131667148259858
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -4.360756248706611
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -0.6925864338942276
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.37413935381276175
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.1891732031124995
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.6398742148580716
+  },
+  {
+   "suite": "level",
+   "material": "male3 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -6.825085369513882
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.5617875716849206
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.8623326217953426
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -1.8174697092960734
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -5.098507113849653
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 1.6414168651003322
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": 0.09331920248634873
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -2.621196581231839
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -5.706526128975408
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.4773045631253225
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.6624741399561067
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -1.9192777405763017
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -5.211964411165425
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": -0.4373180433775268
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.8092273466531985
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.482482208765074
+  },
+  {
+   "suite": "level",
+   "material": "male6 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -9.333085613327775
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.536182445881039
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -1.1399292695127272
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.6952135494657625
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -4.953301235344739
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.923417116411855
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -0.14114115508749592
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.4981037043631105
+  },
+  {
+   "suite": "level",
+   "material": "male6 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -5.943283987040843
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.2050737343469926
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.3087814495431225
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.669286762249829
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -5.64954730269298
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.5311651912639839
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -2.3527476378779575
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.988445658954827
+  },
+  {
+   "suite": "level",
+   "material": "male6 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -8.567090031312969
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.360815731871341
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.7212508244955984
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.488083064447789
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -3.7112401321032067
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": -0.4416127446095821
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -2.1713135645105375
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.873370261549635
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale straight",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -7.774961284492083
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.485207521884245
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -1.011496144429799
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.0228213165352003
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -1.772095313254411
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.481178443180049
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.9291083224397525
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.292671847047927
+  },
+  {
+   "suite": "level",
+   "material": "male8 Scale vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -6.027262931396919
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -1.9104477534393283
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.591309941373467
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -1.970933723020277
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": 0.1471825857006941
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.3123864842282593
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -2.9899568477055745
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -4.141967470505325
+  },
+  {
+   "suite": "level",
+   "material": "male8 Long tone messa di voce",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -1.7266886937878176
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -12,
+   "loudness_change": -2.414133989403677
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": -5,
+   "loudness_change": -0.6412324557348761
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 5,
+   "loudness_change": -2.26605418901514
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Vocal / Balanced / Auto",
+   "shift": 12,
+   "loudness_change": -5.629626414849504
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -12,
+   "loudness_change": 0.2803486607926793
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": -5,
+   "loudness_change": -1.3319325576659935
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 5,
+   "loudness_change": -3.9660045927379066
+  },
+  {
+   "suite": "level",
+   "material": "male8 Excerpt vibrato",
+   "config": "Transparent / High / PV",
+   "shift": 12,
+   "loudness_change": -7.57273277735062
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "lsd": 4.549038469592858,
+   "floor": 2.814679652425135
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "lsd": 3.851159397113503,
+   "floor": 2.4151888360768483
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "lsd": 3.6702963581750137,
+   "floor": 1.8932358573356918
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "lsd": 5.151946521225497,
+   "floor": 1.418270834015043
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "lsd": 3.7180236851011257,
+   "floor": 2.814679652425135
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "lsd": 3.3395118005873816,
+   "floor": 2.4151888360768483
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "lsd": 3.3307188412132107,
+   "floor": 1.8932358573356918
+  },
+  {
+   "suite": "reference",
+   "material": "strings",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "lsd": 4.424599321129864,
+   "floor": 1.418270834015043
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "lsd": 4.769401517208965,
+   "floor": 3.6841650998165036
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "lsd": 4.345803114311732,
+   "floor": 3.713343457326922
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "lsd": 4.9056718786274205,
+   "floor": 3.1033311833079353
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "lsd": 7.768190814718631,
+   "floor": 2.3756695848723055
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "lsd": 4.007282881752237,
+   "floor": 3.6841650998165036
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "lsd": 3.513962568646633,
+   "floor": 3.713343457326922
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "lsd": 3.5543819997745736,
+   "floor": 3.1033311833079353
+  },
+  {
+   "suite": "reference",
+   "material": "piano chords",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "lsd": 5.122533470760364,
+   "floor": 2.3756695848723055
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / Balanced",
+   "shift": -12,
+   "lsd": 3.3242366108336245,
+   "floor": 2.2395410444695307
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / Balanced",
+   "shift": -5,
+   "lsd": 3.127387810870621,
+   "floor": 2.7098345332436287
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / Balanced",
+   "shift": 5,
+   "lsd": 3.6033357055749686,
+   "floor": 1.3681008303810471
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / Balanced",
+   "shift": 12,
+   "lsd": 5.977002754622221,
+   "floor": 1.2465331053373605
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / High",
+   "shift": -12,
+   "lsd": 3.038647041366218,
+   "floor": 2.2395410444695307
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / High",
+   "shift": -5,
+   "lsd": 2.7829335812074163,
+   "floor": 2.7098345332436287
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / High",
+   "shift": 5,
+   "lsd": 2.9298990903190636,
+   "floor": 1.3681008303810471
+  },
+  {
+   "suite": "reference",
+   "material": "plucked arpeggio",
+   "config": "Polyphonic / High",
+   "shift": 12,
+   "lsd": 4.718909413264557,
+   "floor": 1.2465331053373605
+  }
+ ]
+}
