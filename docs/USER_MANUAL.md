@@ -51,7 +51,7 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 | LINK | Le formanti seguono la trasposizione, MIDI inclusa; FORMANT diventa uno scostamento rispetto a essa. |
 | MIX | Bilanciamento dry/wet; il segnale dry è ritardato della stessa latenza, quindi il mix è allineato. |
 | OUTPUT | Guadagno finale. |
-| AUTO LEVEL | Tiene il volume del suono trasposto uguale a quello d'ingresso (misura K come nello standard BS.1770, mezzo secondo di media, al massimo 12 dB). Salendo di pitch con le formanti ferme il suono perde volume: a +12 semitoni in media 3.5 dB, fino a 9; un'ottava sotto ne guadagna circa 2. L'interruttore mostra il guadagno applicato, che resta fermo nelle pause. Acceso nelle istanze nuove, spento nei progetti salvati con versioni precedenti; i preset non lo toccano. |
+| AUTO LEVEL | Tiene il volume del suono trasposto uguale a quello d'ingresso (misura K come nello standard BS.1770, mezzo secondo di media, 0.2 s su una voce, al massimo 12 dB). Salendo di pitch con le formanti ferme il suono perde volume: a +12 semitoni in media 3.5 dB, fino a 9; un'ottava sotto ne guadagna circa 2. L'interruttore mostra il guadagno applicato, che resta fermo nelle pause. Acceso nelle istanze nuove, spento nei progetti salvati con versioni precedenti; i preset non lo toccano. |
 
 ## Monitor
 
@@ -120,8 +120,8 @@ l'host compensa da solo la nuova latenza.
 
 - **Voce naturale:** VOCAL, PRESERVE 100 %, trasposizioni entro ±5 semitoni.
 - **Trasposizioni grandi:** PRESERVE tra 40 e 65 % (le formanti seguono in parte). Con
-  PRESERVE al 100 % le vocali restano al loro posto anche a ±12 semitoni (errore misurato 2,2–2,3 dB sulla vocale di
-  prova, prima 6–7 dB).
+  PRESERVE al 100 % le vocali restano al loro posto anche a ±12 semitoni (errore misurato fino a 1.6 dB sulla vocale di
+  prova, 13–15 dB senza preservazione).
 - **Voci acute e falsetto:** la preservazione usa un inviluppo che passa per i picchi delle armoniche, adatto alle
   armoniche rade delle voci sopra 200–300 Hz.
 - **Accordi, mix, strumenti:** POLYPHONIC o Phase Vocoder, da Balanced in su. Anche VOCAL riconosce un accordo e lo passa
@@ -139,12 +139,11 @@ l'host compensa da solo la nuova latenza.
 - Low Latency ed Eco non separano i parziali vicini di un accordo; due parziali a meno di 5–6 Hz l'uno dall'altro restano
   uniti in ogni qualità.
 - Voce molto roca (fry): l'altezza che il tracciamento legge può essere un'ottava sopra quella delle corde vocali. Il phase
-  vocoder ricostruisce la voce nell'ottava in cui i periodi alternano, qualunque ottava legga il tracciamento; sul fry di
-  VocalSet però una parte dei frame esce ancora letta all'ottava sbagliata (a +12 semitoni il 4.4 % dei frame vocalizzati,
-  con la 0.3.0 il 2.6 %).
-- Un'ottava sopra PSOLA (o Hybrid) tiene ancora un po' meglio l'inviluppo del canto registrato (1.5 contro 2.3 dB), e tra le
-  armoniche resta meno respiro (−8.5 contro −6.0 dB rispetto all'ingresso).
-- Lip trill: più frame con il pitch giusto della 0.3.0, ma anche più frame sbagliati (a +5 semitoni 2.4 contro 0.6 %).
+  vocoder ricostruisce la voce nell'ottava in cui i periodi alternano, qualunque ottava legga il tracciamento. Sul fry di
+  VocalSet a +12 semitoni il 4.5 % dei frame si legge a un'altra altezza; la stessa registrazione trasposta esattamente ne
+  misura il 5.1 %, quindi oltre questo punto la misura non distingue più.
+- Un'ottava sopra PSOLA (o Hybrid) tiene ancora un po' meglio l'inviluppo del canto registrato (1.5 contro 1.9 dB).
+- Low Latency un'ottava sotto lascia tra le armoniche 4–5 dB di rumore più dell'ideale: i frame durano 10.7 ms.
 - Le etichette di genere o età nei nomi dei timbri descrivono un carattere, non una conversione affidabile.
 - Le misure pubblicate usano segnali sintetici (`docs/VALIDATION.md`) e registrazioni di canto VocalSet
   (`docs/VALIDATION_VOCALSET.md`); non ci sono ancora test d'ascolto.

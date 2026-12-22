@@ -779,3 +779,142 @@ validi, frame giusti 91.7 → 96.3 % dell'ingresso), sul fry a +12 e sui trilli 
 AUTO LEVEL di tre file (punto 6). Accordi, strumenti, attacchi e relazioni di fase hanno gli stessi valori della 0.3.0.
 
 **Segnali sintetici** (`validate.py`): solo miglioramenti; preservazione dei formanti sulla vocale /a/ 0.0–1.9 dB fino a ±12 st.
+
+## 2026-12-22 — Release 0.4.1: le regressioni della 0.4.0
+
+Richiesta: nessuna regressione contro la 0.3.0. La 0.4.0 ne dichiarava 75 (26 di `voice_eval.py`, 46 di `compare_runs.py`, 3 di
+`material_eval.py`) e un vocoder più caro dell'8–15 % (un terzo in Low Latency). Stessi comparatori, stessi criteri, stesse
+tolleranze. Regola seguita: ogni segnalazione si corregge, oppure si dimostra che anche la **trasposizione ideale** viene
+segnalata allo stesso modo (`Analysis/Python/artefacts.py`, punto 8).
+
+### 1. Click un'ottava sotto
+
+Default 10 → 210 → 4 eventi su 200 registrazioni (0.3.0 → 0.4.0 → 0.4.1), vocoder High Quality 5 → 446 → 2. Nella 0.4.0
+erano stati attribuiti al rilevatore. Erano due difetti veri:
+
+- **Impulsi fuori posto.** La rotazione comune partiva dove capitava la fase della griglia: gli impulsi d'uscita stavano fino a
+  1.9 ms da quelli dell'ingresso, sempre dalla stessa parte. Ora all'aggancio partono dagli impulsi dell'ingresso: su una voce
+  sintetica a 100 Hz lo scarto è 0.00 ms e gli eventi passano da 254 a 0.
+- **Rumore reso coerente.** Un'armonica alta fatta per metà di respiro, ricostruita tutta con le fasi del tratto, diventa un
+  impulso nitido. La sua quota di rumore riceve ora fasi nuove (`docs/MATHEMATICS.md`, 3.1.5), con lo stesso fondo corretto del
+  riempimento: senza la correzione restavano 10 e 6 eventi.
+
+**Scartato:** fasi nuove anche al rumore tra le armoniche un'ottava sotto (tornavano raffiche nella banda alta, voce belt 1 → 5).
+Fino a −7.5 st invece servono (punto 3).
+
+### 2. Inviluppo del canto un'ottava sopra: otto frame per la voce, quattro per il resto
+
+Con otto frame per durata l'inviluppo del canto a +12 st passa da 2.30 a 1.86 dB (PSOLA 1.52). Applicati a tutto spostavano di
+2 dB una decima larga tra gli accordi. Ora li usa solo una voce ricostruita: accordi, rumore e consonanti restano sulla
+griglia di quattro (un hop sì e uno no) e danno gli stessi valori della 0.4.0.
+
+### 3. Respiro tra le armoniche
+
+- **In salita** le lacune erano riempite al 70 %, al 45 % sulle ottave. Il fondo è letto basso, e contro l'ideale delle voci sintetiche
+  il valore giusto è 1.25 in ampiezza (1.0 in Low Latency): da −3.1 a +0.2 dB a +5 st, da −9.6 a 0.3 a +12.
+- **A −5 st** otto frame toglievano 1.7 dB di respiro: copiato con la rotazione dell'armonica più vicina non è coerente da un
+  frame all'altro. Con fasi nuove torna a −0.5 dB sul canto.
+- **Un'ottava sopra il pieno riporta il pitch vecchio**, perché le lacune cadono sulle vecchie armoniche: su 30 trilli sintetici i
+  frame giusti scendevano dal 97 all'80 %. **Scartato:** metà riempimento su quelle armoniche a tutte le frequenze (respiro a +12 st
+  su vibrato e scale forti fino a −6.1 dB). Quello che si legge come vecchio pitch è solo il respiro sotto 1.5 kHz, tra armoniche
+  forti: sopra il riempimento è pieno, sotto il centro della lacuna ne riceve metà. La quota è stata scelta così:
+
+  | Respiro nel centro delle lacune basse, +12 st | Spettro a lungo termine dall'ideale | Fry, frame giusti | Lip trill, frame giusti |
+  |---|---|---|---|
+  | 0.3.0 | 4.4 dB | 87.4 % | 45.3 % |
+  | niente | 6.6 dB | 89.7 % | 77.1 % |
+  | **metà** | **2.0 dB** | **88.3 %** | **71.9 %** |
+  | 0.7 | 1.5 dB | 87.5 % | 68.1 % |
+  | tutto | 1.2 dB | 86.0 % | 62.1 % |
+
+  "Niente" era già stato valutato per intero prima di confrontarlo con l'ideale: la valutazione è servita a scartarlo.
+
+### 4. Trilli labiali
+
+- La lettura della `f0` nel vocoder seguiva le bande laterali del trillo e sbagliava fino a due semitoni: ora comanda il tracker,
+  e ogni armonica si sposta intera con le proprie bande laterali.
+- La guardia contro le armoniche spazzate dal vibrato usa la pendenza della `f0`, che nei trilli era tenuta a zero: la guardia era
+  spenta, e il "fondo" delle lacune erano bande laterali. Con una pendenza minima del 3 % per mezzo frame e il riempimento a tre
+  quarti i trilli sintetici tornano al 98.6 % di frame giusti (ideale 99.2), quelli registrati a +12 st dal 45.3 % della
+  0.3.0 al 71.9 %.
+
+### 5. Vocal fry un'ottava sopra
+
+I frame sbagliati sono stati classificati uno per uno (264 su 5600 circa): verso l'alto o verso il basso, tipo di frame, ottava
+della griglia, esito della 0.3.0 nello stesso punto.
+
+- **Causa trovata.** Quando la griglia sta sull'ottava bassa, una dispari quasi assente veniva alzata all'inviluppo con tutti i
+  dintorni, respiro compreso, fino a +26 dB: l'alternanza è una media su sette dispari, levigata nel tempo, e correggeva troppo
+  poco. Ora l'alternanza profonda vale dal primo frame e la valle che resta a una singola dispari è limitata a 6 dB.
+- Frame giusti 87.4 → 88.3 % (0.3.0 → 0.4.1).
+- **Scartati, tutti misurati:** fasi casuali in salita; tetto al guadagno sotto la fondamentale; alternanza senza soglia; meno
+  riempimento quando i periodi alternano; sottrazione spettrale sulle dispari; guadagni separati per lobo e respiro; livello
+  normalizzato con il rapporto d'energia (voci roche sintetiche 0.55 → 2.84 dB); decisione d'ottava più rapida (265 frame
+  sbagliati contro 260).
+
+### 6. AUTO LEVEL
+
+Tre registrazioni uscivano di oltre 0.5 LU. Con le formanti ferme il volume perso dipende dalla dinamica (soprano in messa di voce a
++12 st: −11 dB nel piano, −4 nel forte) e l'integratore da 0.5 s restava indietro. Con 0.2 s le segnalazioni spariscono; con
+0.2 s su tutto, però, i battimenti di una triade minore modulavano il guadagno (+1.2…2.3 dB di energia fuori dai parziali): i
+0.2 s valgono solo mentre il vocoder ricostruisce una voce.
+
+**Difetto introdotto e trovato dai test prima del rilascio:** lo stato "voce" era letto una volta per blocco dell'host, quindi
+l'uscita dipendeva dalla dimensione dei blocchi. Ora si legge ai tick di controllo; il test sulle cinque configurazioni è di nuovo
+esatto.
+
+### 7. CPU
+
+- FFT con parte reale e immaginaria separate, due farfalle per istruzione SSE2; finestra del cepstrum e parte della ricostruzione
+  comune ai canali calcolate una volta: uscita identica al bit su 308 render.
+- Inviluppo: uno spettro logaritmico e il suo cepstrum sono reali e simmetrici, quindi due trasformate coseno su FFT di N/2 punti
+  sostituiscono due FFT di N (Press et al., *Numerical Recipes*, 12.4.2). Scarto dalla definizione 7e-14; 296 render su 308
+  identici al bit, gli altri entro 9e-10. Era il 17 % del costo del vocoder in Balanced.
+- Fase minima del tratto rinnovata ogni 10.7 ms invece che a ogni frame.
+- Monitor dell'editor calcolati solo mentre l'editor li legge.
+- Cicli di thread contro la 0.3.0, stesso segnale, le due versioni a turni: a 48 kHz tra 0.95 (vocoder in Balanced) e 0.59; il
+  predefinito 0.81, Low Latency 0.83, Offline Master 0.73. Il caso più vicino è 0.93 a 44.1 kHz e 0.81 a 96. I cicli non
+  dipendono da ciò che gira accanto (`zpitch_perf --cycles`); le quote di core pubblicate per la 0.4.1 sono quelle della 0.3.0
+  per questi rapporti. PSOLA e granulare scendono perché con l'editor chiuso i monitor non si calcolano più.
+
+### 8. Segnalazioni che dipendono dalla misura
+
+L'ideale, misurato allo stesso modo: segnali sintetici di cui è nota la trasposizione, oppure le registrazioni trasposte esattamente.
+
+| Segnalazione contro la 0.3.0 | Prova |
+|---|---|
+| Lip trill a −12 st, errori grossolani | il ritmo delle labbra (20–35 Hz) non si traspone, e il lettore cerca da 30 Hz in su: sull'ideale con labbra a 28 Hz sbaglia il 99.7–100 % dei frame. La 0.3.0 in Transparent passa perché dimezza il ritmo |
+| Spettro a lungo termine | l'ideale dista 6–11 dB dal proprio ingresso. Dall'ideale: 0.8 / 1.2 / 1.6 / 2.0 dB contro 1.4 / 1.4 / 1.7 / 4.4 della 0.3.0. Sulle registrazioni: punto 10 |
+| Low Latency a −12 st, rumore | misurato contro le armoniche d'uscita, che nella 0.3.0 erano 15–48 dB fuori posto; ora sono entro 0.8 dB |
+| Vocal fry a +12 st, errori grossolani | 4.48 % contro 2.86 della 0.3.0. Le stesse registrazioni trasposte **esattamente** (ricampionate, formanti rimesse a posto, nessun pitch shifter) ne danno 5.06; su 40 fry sintetici l'ideale 31.7, il motore 23.5 |
+| Vocal fry a +12 st, inviluppo | 2.87 dB contro 1.85. Su fry sintetici l'ideale 6.85, il motore 4.71, la 0.3.0 4.30: la misura conta come errore l'alternanza dei periodi trasposta |
+| Parlato a +5 st, errore fine | il comparatore prende per vera la lettura dell'ingresso, che sul parlato sbaglia di 13.1 cents contro il laringografo. Su parlato sintetico, contro la lettura dell'ingresso: ideale 7.2 cents, 0.3.0 4.3, motore 6.4; contro l'altezza vera: 9.1, 9.2, **8.7**. Il vocoder della 0.3.0 copiava anche gli errori della lettura |
+
+**Il lettore di altezza ha un margine proprio:** la stessa registrazione di fry, riletta dopo un'equalizzazione lieve che non
+tocca l'altezza, cambia ottava nello 0.5–3.0 % dei frame (canto normale 0.1–2.5 %).
+
+### 9. Low Latency un'ottava sotto, contro la 0.4.0
+
+Rumore delle voci sintetiche a −12 st 3.55 → 4.61 dB, limite 4.55. Il comparatore usa una sola realizzazione del respiro; su otto, voce per voce, la media è 3.29 → 3.23: nessuna differenza. **Scartati:** levigare fasi o livelli misurati, tenere ferme le fasi casuali, limitare la modulazione alla
+spaziatura d'uscita, togliere il residuo: tutti peggio.
+
+### 10. Risultati finali
+
+| Confronto | Contro la 0.3.0 | Contro la 0.4.0 |
+|---|---|---|
+| Voce registrata (`compare_runs.py`, 200 file, 3200 render) | 108 migliorano, 20 segnalate | 45 migliorano, 0 segnalate |
+| Voce (`voice_eval.py`, 820 confronti) | 581 migliorano, 237 uguali, 2 segnalate | 131 migliorano, 688 uguali, 1 segnalata |
+| Materiali, fase, volume (`material_eval.py`, 783 confronti) | 15 migliorano, 768 uguali, 0 segnalate | 1 migliora, 782 uguali, 0 segnalate |
+| Segnali sintetici (`validate.py`) | 24 migliorano, 0 segnalate | 0 segnalate |
+
+Le 22 segnalazioni contro la 0.3.0 (75 nella 0.4.0) sono quelle del punto 8: 16 dello spettro a lungo termine, 2 dei trilli a −12 st, 2
+del fry a +12, 1 del parlato, 1 di Low Latency. Per lo spettro a lungo termine l'ideale è stato misurato anche sulle registrazioni:
+trasposte esattamente distano dal proprio ingresso 8.0 dB a +5 st e 9.7 a +12, il motore 7.9 e 8.6. In 15 casi su 16 anche la
+trasposizione esatta supera la tolleranza; nel sedicesimo (scale con vibrato, +12 st) no, ma lì il motore è più vicino a essa della
+0.3.0 (5.5 contro 6.0 dB, in 14 registrazioni su 20).
+
+**Come è stato misurato.** Le righe di PSOLA, del granulare e del ricampionamento vengono dalla 0.4.0: su 160 render di 20
+registrazioni l'uscita dei due motori è identica campione per campione. In Vocal, Auto è il phase vocoder (1300 righe su 1300
+uguali nella 0.4.0): una misura vale per entrambi. Gli shift verso l'alto sono stati misurati sul motore pubblicato; quelli verso il
+basso su quello prima delle ultime due modifiche, che non li toccano (metà respiro nelle lacune basse: 154 render su 154
+identici; trasformate coseno: scarto massimo 9e-10).

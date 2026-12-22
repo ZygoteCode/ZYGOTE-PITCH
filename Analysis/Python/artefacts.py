@@ -85,7 +85,8 @@ def pooled(rows: list[tuple]) -> str:
     return f"gross {100 * a[:, 1].sum() / max(1, a[:, 0].sum()):5.2f} % right {100 * a[:, 2].sum() / max(1, a[:, 3].sum()):4.1f} % rms {np.nanmedian(a[:, 4]):5.2f}"
 
 
-def trill(exes: dict[str, str]) -> None:
+def trill_job(a: tuple) -> str:
+    depth, f0, lip, exes = a
     fs = 44100
 
     def voice(f0: float, lip: float, depth: float, seconds: float = 3.0, seed: int = 1) -> np.ndarray:
@@ -96,45 +97,45 @@ def trill(exes: dict[str, str]) -> None:
         am = 1.0 - depth * (0.5 + 0.5 * np.sin(2 * np.pi * lip * t + 0.5 * np.sin(2 * np.pi * 0.7 * t)))
         return x * am * 0.2 + 0.002 * rng.normal(size=len(t))
 
-    configs = {"Vocal/Balanced/Auto": AUTO, "Transparent/High/PV": TRANSPARENT}
+    x, ideal = voice(f0, lip, depth), voice(f0 / 2, lip, depth)
+    line = f"  depth {depth} f0 {f0:.0f} Hz lips {lip:.0f} Hz | ideal (lip rate kept) %.1f / %.1f / %d" % gross(x, ideal, 0.5, fs)
+    for tag, exe in exes.items():
+        for cname, cfg in (("Vocal/Balanced/Auto", AUTO), ("Transparent/High/PV", TRANSPARENT)):
+            y = mono(M.render(x, dict(cfg, pitch=-12), fs=fs, exe=exe)[0])
+            line += f" | {tag} {cname} %.1f / %.1f / %d" % gross(x, y[: len(x)], 0.5, fs)
+    return line
+
+
+def trill(exes: dict[str, str]) -> None:
     print("Lip trill an octave down: gross error % / frames right % / valid frames")
-    for depth in (0.5, 0.8):
-        for f0, lip in ((220.0, 24.0), (180.0, 28.0)):
-            x, ideal = voice(f0, lip, depth), voice(f0 / 2, lip, depth)
-            line = f"  depth {depth} f0 {f0:.0f} Hz lips {lip:.0f} Hz | ideal (lip rate kept) %.1f / %.1f / %d" % gross(x, ideal, 0.5, fs)
-            for tag, exe in exes.items():
-                for cname, cfg in configs.items():
-                    y, _ = M.render(x, dict(cfg, pitch=-12), fs=fs, exe=exe)
-                    y = y if y.ndim == 1 else y[:, 0]
-                    line += f" | {tag} {cname} %.1f / %.1f / %d" % gross(x, y[: len(x)], 0.5, fs)
+    with ProcessPoolExecutor(WORKERS, initializer=M.low_priority) as ex:
+        for line in ex.map(trill_job, [(d, f, v, exes) for d in (0.5, 0.8) for f, v in ((220.0, 24.0), (180.0, 28.0))]):
             print(line, flush=True)
+
+
+def ltas_job(a: tuple) -> dict:
+    (name, f0, movement, first, last), st, exes = a
+    hop = int(0.01 * FS)
+    x = W.synthetic_voice(f0, movement, first, last, 1.0)[0]
+    g = 0.3 / np.abs(x).max()
+    outs = {"ideal": g * W.synthetic_voice(f0, movement, first, last, 2 ** (st / 12))[0]}
+    for tag, exe in exes.items():
+        outs[tag] = mono(M.render(g * x, dict(AUTO, pitch=st), exe=exe)[0])
+    n = min(len(x), *(len(y) for y in outs.values()))
+    mask = np.ones(n // hop - 30, bool)
+    refs = [V.third_octave_ltas(y[:n], FS, mask, hop) for y in (g * x, outs["ideal"])]
+    return {tag: [float(np.std(V.third_octave_ltas(y[:n], FS, mask, hop) - ref)) for ref in refs] for tag, y in outs.items()}
 
 
 def ltas(exes: dict[str, str]) -> None:
     """Long-term spectrum (third octaves 200 Hz - 5 kHz, voiced frames, as vocalset_eval.py): RMS distance of each output
     from the input (what the comparator measures) and from the ideal transposition (what it should measure)."""
     print("Long-term spectrum of synthetic voices, RMS over third octaves, dB: distance from the input | from the ideal")
-    hop = int(0.01 * FS)
-    for st in (-12, -5, 5, 12):
-        r = 2 ** (st / 12)
-        rows = {k: ([], []) for k in ["ideal"] + list(exes)}
-        for name, f0, movement, first, last in W.VOICES:
-            x, _, _ = W.synthetic_voice(f0, movement, first, last, 1.0)
-            ideal = W.synthetic_voice(f0, movement, first, last, r)[0]
-            g = 0.3 / np.abs(x).max()
-            outs = {"ideal": g * ideal}
-            for tag, exe in exes.items():
-                y, _ = M.render(g * x, dict(mode="Vocal", quality="Balanced", pitch=st, preserve=1.0, autolevel=0), exe=exe)
-                outs[tag] = y if y.ndim == 1 else y[:, 0]
-            n = min(len(x), *(len(y) for y in outs.values()))
-            mask = np.ones(n // hop - 30, bool)
-            lin, lid = V.third_octave_ltas(g * x[:n], FS, mask, hop), V.third_octave_ltas(outs["ideal"][:n], FS, mask, hop)
-            for tag, y in outs.items():
-                lo = V.third_octave_ltas(y[:n], FS, mask, hop)
-                for k, ref in enumerate((lin, lid)):
-                    d = (lo - ref) - np.mean(lo - ref)
-                    rows[tag][k].append(float(np.sqrt(np.mean(d ** 2))))
-        print(f"  {st:+3d} st | " + " | ".join(f"{k} {np.median(v[0]):5.1f} | {np.median(v[1]):5.1f}" for k, v in rows.items()))
+    with ProcessPoolExecutor(WORKERS, initializer=M.low_priority) as ex:
+        rows = list(ex.map(ltas_job, [(v, st, exes) for st in (-12, -5, 5, 12) for v in W.VOICES]))
+    for k, st in enumerate((-12, -5, 5, 12)):
+        part = rows[k * len(W.VOICES): (k + 1) * len(W.VOICES)]
+        print(f"  {st:+3d} st | " + " | ".join(f"{tag} {np.median([r[tag][0] for r in part]):5.1f} | {np.median([r[tag][1] for r in part]):5.1f}" for tag in part[0]), flush=True)
 
 
 def lowlatency(exes: dict[str, str]) -> None:
@@ -383,7 +384,8 @@ def recordings_job(a: tuple) -> tuple:
     n = 1 << int(np.ceil(np.log2(len(y) + fs)))
     g = np.fft.rfftfreq(n, 1 / fs)
     y = np.fft.irfft(np.fft.rfft(y, n) * np.exp(np.clip(np.interp(g, f, e) - np.interp(g / r, f, e), -4, 4)), n)[: len(y)]
-    return counts(x, y, r, fs, stretch=r)
+    d = V.third_octave_ltas(y, fs, s > 0.85, int(round(hop / r))) - V.third_octave_ltas(x, fs, s > 0.85, hop)
+    return counts(x, y, r, fs, stretch=r) + (float(np.std(d)),)
 
 
 def recordings(_: dict[str, str], root: str | None) -> None:
@@ -391,12 +393,14 @@ def recordings(_: dict[str, str], root: str | None) -> None:
         print("recordings: needs --vocalset ROOT")
         return
     items = V.find_files(Path(root), False)
-    print("Recorded singing transposed exactly (resampled, long-term formants put back): what the comparator reads")
+    print("Recorded singing transposed exactly (resampled, long-term formants put back): what the comparator reads; last figure:"
+          " distance of the long-term spectrum from the input, dB")
+    shifts = (-12, -5, 5, 12)
     with ProcessPoolExecutor(WORKERS, initializer=M.low_priority) as ex:
-        for word in ("fry", "lip", "spoken"):
-            paths = [i["path"] for i in items if word in i["technique"]]
-            rows = list(ex.map(recordings_job, [(p, st) for st in (-12, -5, 5, 12) for p in paths]))
-            print(f"  {word:7s}" + " | ".join(f"{st:+3d} {pooled(rows[k * len(paths): (k + 1) * len(paths)])}" for k, st in enumerate((-12, -5, 5, 12))), flush=True)
+        rows = dict(zip([(i["path"], st) for i in items for st in shifts], ex.map(recordings_job, [(i["path"], st) for i in items for st in shifts], chunksize=4)))
+    for word in ["all"] + sorted({i["technique"] for i in items}):
+        parts = [[rows[(i["path"], st)] for i in items if word in ("all", i["technique"])] for st in shifts]
+        print(f"  {word:24s}" + " | ".join(f"{st:+3d} {pooled([q[:5] for q in part])} ltas {np.nanmedian([q[5] for q in part]):4.1f}" for st, part in zip(shifts, parts)), flush=True)
 
 
 def main() -> int:

@@ -41,7 +41,8 @@ Le formule sono in `docs/MATHEMATICS.md`.
 ```
 ingresso ─► SourceTracker (f0, confidenza, livelli, onset)  ──┐ interrogazioni causali
    │                                                         │
-   ├─► Phase vocoder (analisi ─► FormantProcessor ─► una voce o più note? ─► armoniche ricostruite o parziali, e residuo ─► sintesi)
+   ├─► Phase vocoder (analisi ─► FormantProcessor ─► una voce o più note? ─► armoniche ricostruite o parziali, e residuo ─► sintesi;
+   │     una voce ricostruita usa otto frame per durata, il resto quattro: Vocal e Monophonic, Balanced e High Quality)
    ├─► PSOLA (mark ─► grani, fattore di formante α)          │
    └─► Granulare (due testine)                               │
          │ allineamento alla latenza comune (linee di ritardo)
@@ -63,6 +64,8 @@ e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensi
 - Denormali disattivati (FTZ/DAZ) nel callback; ingressi non finiti sanificati (test con NaN, infiniti e valori
   estremi).
 - Le finestre di ogni qualità sono calcolate in `prepare()`: cambiare qualità azzera lo stato e non costa altro.
+- Ciò che dipende dallo stato di un motore (pesi, strategie, integratore di AUTO LEVEL) si legge ai tick di controllo, mai una
+  volta per blocco dell'host: l'uscita è identica per qualsiasi dimensione dei blocchi (test su cinque configurazioni).
 - La latenza dipende da qualità, modalità, motore e integrità, ed è calcolata con la stessa funzione che il motore usa
   (`ZiptaProcessor::latencyFor`). Il plugin la comunica all'host dal thread dei messaggi (timer a 10 Hz) prima che il
   cambiamento raggiunga il thread audio.
@@ -85,7 +88,8 @@ e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensi
 ## 6. Interfaccia
 
 Stile condiviso con ZYGOTE COMP (`Source/UI/Theme.h`, `ZygoteLookAndFeel`). Monitor alimentati dallo snapshot del motore
-(circa 23 al secondo a 48 kHz):
+(circa 23 al secondo a 48 kHz). Dalla 0.4.1 il motore li calcola solo mentre qualcuno li legge: mezzo secondo dopo l'ultima
+lettura (editor chiuso) si ferma, e l'audio è lo stesso in entrambi i casi (test):
 
 - **Formant monitor:** spettri, inviluppi d'ingresso, obiettivo e uscita, F1–F4 con confidenza.
 - **Pitch monitor:** storia di f0 d'ingresso, obiettivo e uscita su scala di semitoni (A4 = 440 Hz).

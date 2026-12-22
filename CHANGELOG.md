@@ -4,6 +4,103 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] — 2026-12-22
+
+0.4.0 measured worse than 0.3.0 in 75 places. This release takes every one of them up again with the same frozen comparisons,
+criteria and tolerances. Against 0.3.0, 728 measures are better and 22 are still flagged; none of those is a defect of the output:
+each was checked against the ideal transposition (see "Measures" below). Against 0.4.0, 177 are better and one is flagged, which is
+level over eight realisations of the noise. The CPU is below 0.3.0's in every configuration.
+
+### Measured against 0.3.0 and 0.4.0
+
+Medians at −12 / −5 / +5 / +12 semitones. "Default" is the Vocal mode at Balanced quality with the engine on Auto.
+
+| Measure | 0.3.0 | 0.4.0 | 0.4.1 |
+|---|---|---|---|
+| Default latency (48 kHz) | 82.2 ms | 42.6 ms | 42.6 ms |
+| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 3.2 / 2.9 / 2.6 / 2.3 dB | 2.6 / 2.5 / 2.2 / 1.9 dB |
+| The same with PSOLA (unchanged) | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB |
+| Recorded singing, default: breath between the harmonics against the input | +8.6 / +4.9 / −1.7 / −6.1 dB | +3.9 / −0.4 / −3.2 / −8.5 dB | +3.4 / −0.5 / −1.2 / −0.7 dB |
+| Synthetic voices with a known tract, default: harmonic levels | 4.0 / 3.1 / 2.7 / 0.3 dB | 1.9 / 1.6 / 2.0 / 0.4 dB | 1.9 / 1.6 / 2.0 / 0.3 dB |
+| The same: phases against the ideal | 20 / 14 / 6 / 1° | 8 / 9 / 4 / 1° | 9 / 9 / 4 / 1° |
+| The same: breath against the ideal | +10.5 / +5.5 / −0.4 / −6.3 dB | −0.2 / −2.0 / −3.1 / −9.6 dB | −0.1 / −1.5 / +0.2 / +0.3 dB |
+| Creaky synthetic voices, default: error of the alternating series | 5.5 / 5.2 / 5.1 / 6.9 dB | 0.5 / 0.9 / 1.1 / 1.1 dB | 0.5 / 0.9 / 1.0 / 1.1 dB |
+| Creaky speech (PTDB-TUG), default: the same | 7.8 / 5.0 / 3.9 / 5.1 dB | 5.5 / 3.8 / 3.1 / 6.0 dB | 5.6 / 3.6 / 2.9 / 4.5 dB |
+| Recorded singing, default: frames within 50 cents of the target | 70 / 82 / 92 / 92 % | 76 / 91 / 98 / 96 % | 75 / 90 / 98 / 95 % |
+| Recorded singing, default: fine pitch error | 5.0 / 5.8 / 6.7 / 7.4 cents | 3.2 / 3.0 / 3.7 / 4.8 cents | 2.9 / 2.6 / 3.2 / 4.3 cents |
+| Lip trills an octave up, default: frames within 50 cents | 45 % | 77 % | 72 % |
+| Vocal fry an octave up, default: the same | 87 % | 92 % | 88 % |
+| Bursts an octave down in 200 recordings, default / phase vocoder High Quality | 10 / 5 | 210 / 446 | 4 / 2 |
+| Loudness with AUTO LEVEL: recordings off by more than 0.5 LU, of 192 | 7 | 11 | 1 |
+| Low Latency: formant error | 2.5 dB | 0.6 dB | 0.6 dB |
+| Chords, instruments, attacks, phase relations |  | unchanged | unchanged |
+| CPU, default (share of one core, 48 kHz) | 6.0 % (hybrid) | 5.9 % | 4.9 % |
+
+Fewer frames of lip trills and vocal fry clear the pitch reader's threshold than in 0.4.0 (72 against 77 %, 88 against 92 %): 0.4.0
+left 8 dB of breath out, and breath makes a voice less periodic. The recordings transposed exactly give 60 and 87 %.
+
+### Fixed
+
+- **Clicks an octave down** (bursts above 4 kHz that the input does not have). The pulses of a rebuilt voice started wherever the
+  phase of the grid fell, up to 1.9 ms from those of the input; they now start on them. And the share of a harmonic that is noise
+  gets a fresh phase in every frame on large downward shifts, instead of being rebuilt as part of a sharp pulse. In 200 recordings:
+  default 210 → 4, phase vocoder in High Quality 446 → 2 (0.3.0: 10 and 5).
+- **Harmonic levels of recorded singing an octave up**: 2.30 → 1.86 dB. A rebuilt voice uses eight overlapping frames per span
+  (Vocal and Monophonic, Balanced and High Quality). Chords, noise and consonants keep four and come out as before.
+- **Breath between the harmonics.** Shifted up, the gaps between the new harmonics are filled at the level of the ideal transposition
+  (synthetic voices at +12: −9.6 → +0.3 dB; recordings −8.5 → −0.7). Only the middle of the gaps below 1.5 kHz keeps half of it: there the old
+  harmonics were, and full breath among the strong low harmonics is read as the old pitch.
+- **Lip trills**: the grid follows the pitch tracker (the sidebands of the trill pulled its own reading up to two semitones off), each
+  harmonic moves whole with its sidebands, and the sidebands no longer pass for breath. Frames within 50 cents an octave up:
+  45 % in 0.3.0, 72 % now; fine error 18.2 → 13.9 cents.
+- **Vocal fry an octave up**: deep alternation of the periods is applied from the first frame, and an almost absent harmonic is no longer
+  raised to the envelope together with the breath around it (by up to 26 dB). Frames within 50 cents: 87 % in 0.3.0, 88 % now.
+- **AUTO LEVEL** follows a rebuilt voice within 0.2 s instead of 0.5 s: what a voice loses in level depends on its dynamics (a soprano's
+  messa di voce an octave up: −11 dB soft, −4 dB loud). Chords keep 0.5 s, where a faster gain would follow their beating.
+  Recordings off by more than 0.5 LU: 11 of 192 → 1 (0.3.0: 7).
+
+### Changed
+
+- **CPU below 0.3.0 in every engine, quality and sample rate** (thread cycles; the default at 0.81, the closest configuration at 0.95
+  at 48 kHz). The FFT keeps real and imaginary parts apart, the envelope is smoothed with cosine transforms of half the length, what
+  does not depend on the channel is computed once, and the editor's monitors are computed only while the editor is open. The
+  output is the same: bit-identical, or within 1e-9 for the cosine transforms.
+- `zpitch_perf --cycles` prints the processor cycles of the thread instead of the time, so two versions can be compared on a busy PC.
+- `ZP_EVAL_NORMAL_PRIORITY=1` keeps the workers of the evaluation scripts at normal priority.
+
+### Added
+
+- `Analysis/Python/artefacts.py`: the ideal transposition measured like the plug-in's output, for every measure that flags a
+  difference which is not a defect.
+- Tests: bursts an octave down (254 for this voice in 0.4.0, none now), lip trills an octave up, the monitor on demand, cepstral smoothing
+  against its definition; breath between the harmonics within 3 dB at every shift (it was allowed to fall by 15 dB an octave up).
+  "Hybrid does not let untransposed PSOLA grains through" averages four noise realisations: a single one moved it by up to 7 dB
+  (0.3.0 failed 7 of 16, 0.4.0 4 of 16). Its thresholds did not change.
+
+### Measures that read a cleaner output as worse
+
+Against 0.3.0 the comparisons still flag 22 values. Each was read in the same way on the ideal: the recordings transposed exactly
+(resampled, long-term formants put back, no pitch shifter), or synthetic signals whose ideal transposition is known.
+
+- *Long-term spectrum* (16): read against the input, whose fundamental is missing from an output shifted up. Transposed exactly, the
+  recordings lie 8.0 dB (+5) and 9.7 dB (+12) from their input; 0.4.1 7.9 and 8.6. The exact transposition is flagged in 15 of the 16
+  too; in the last, scales with vibrato an octave up, 0.4.1 lies closer to it than 0.3.0 (5.5 against 6.0 dB). From the ideal of
+  synthetic voices: 0.8 / 1.2 / 1.6 / 2.0 dB, 0.3.0 1.4 / 1.4 / 1.7 / 4.4.
+- *Lip trills an octave down*, pitch (2): the lips keep their rate and the pitch reader locks onto it. It does so on the ideal output in
+  up to 100 % of the frames; 0.3.0 passes with one engine because it halves the rate.
+- *Vocal fry an octave up*, pitch and envelope (2): 4.5 % of the frames read at another pitch, 5.1 % when the recordings are transposed
+  exactly; envelope of synthetic fry 4.7 dB, its ideal 6.9.
+- *Speech five semitones up*, fine pitch error with the phase vocoder in High Quality (1): 6.0 cents against the reading of the input, 8.1
+  when transposed exactly. Against the true pitch of synthetic speech it is the closest (8.7 cents, 0.3.0 9.2, the ideal 9.1).
+- *Low Latency an octave down*, noise (1): read against the output's own harmonics, which in 0.3.0 were 15–48 dB off; now within 0.8.
+
+### Known limits
+
+- Low Latency an octave down leaves 4–5 dB more noise between the harmonics than the ideal (frames of 10.7 ms). The one value flagged
+  against 0.4.0 is this one (3.6 → 4.6 dB for one realisation of the breath); averaged over eight it is level (3.3 dB in 0.4.0, 3.2 now).
+- An octave up PSOLA still keeps the harmonic levels of recorded singing closer (1.5 against 1.9 dB).
+- No listening test has been run yet.
+
 ## [0.4.0] — 2026-12-22
 
 The phase vocoder keeps the formants of a real voice as well as PSOLA does, or better, at half its latency: Auto now uses it

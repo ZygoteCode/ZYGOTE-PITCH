@@ -2,12 +2,12 @@
 
 Stato per area di lavoro della specifica. "Fatto" significa implementato e coperto da test o misure nel repository.
 
-| Area | Contenuto | Stato v0.4.0 |
+| Area | Contenuto | Stato v0.4.1 |
 |---|---|---|
 | Ricerca | Prodotti, letteratura, matrice delle lamentele | Fatto (`docs/RESEARCH.md`, rapporto completo e note) |
 | Infrastruttura | CMake, JUCE, test, build | Fatto |
 | Analisi della sorgente (SCE) | YIN, livelli, onset, polifonia | Fatto; tracciamento probabilistico in stile pYIN, causale (v0.2.0); decisione d'ottava da armoniche e registro, misurata contro un laringografo (v0.3.0) |
-| Phase vocoder (PTE) | | Fatto; riscritto nella v0.3.0: sinusoidi e residuo, lunghezza d'analisi libera a durata fissa, una voce o più note, attacchi separati. Vibrato, accordi e attacchi risolti; PGHI valutato e non adottato (v0.2.0). Armoniche di una voce ricostruite dall'inviluppo, ottava delle voci roche, Auto sul vocoder a 42.6 ms (v0.4.0) |
+| Phase vocoder (PTE) | | Fatto; riscritto nella v0.3.0: sinusoidi e residuo, lunghezza d'analisi libera a durata fissa, una voce o più note, attacchi separati. Vibrato, accordi e attacchi risolti; PGHI valutato e non adottato (v0.2.0). Armoniche di una voce ricostruite dall'inviluppo, ottava delle voci roche, Auto sul vocoder a 42.6 ms (v0.4.0); tolte le regressioni della 0.4.0: click, respiro, trilli, fry, volume, CPU (v0.4.1) |
 | Latenza bassa con formanti | | Fatto: 10.6 ms (v0.3.0) |
 | Compensazione del volume | | Fatto: AUTO LEVEL (v0.3.0) |
 | Inviluppo spettrale e preservazione dei formanti (FPE) | | Fatto (true envelope; inviluppo sui picchi armonici per voci acute; limite di correzione proporzionale allo spostamento, v0.2.0); nel vocoder le armoniche prendono il livello dell'inviluppo alla loro frequenza (v0.4.0) |
@@ -19,17 +19,18 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
 | Verifica e monitor (RVE) | | Fatto (7 indicatori, errore d'inviluppo, errore di pitch) |
 | Interfaccia nello stile di ZYGOTE COMP | | Fatto |
 | Preset (250+) con descrizioni | | Fatto (257) |
-| Validazione | matrice di accuratezza, benchmark, voce reale | Fatto su segnali sintetici (`docs/VALIDATION.md`), su VocalSet (`docs/VALIDATION_VOCALSET.md`) e su voci con ideale noto, voci roche e parlato roco (`voice_eval.py`, v0.4.0), con confronto automatico contro la versione precedente (`Analysis/Python/compare_runs.py`); test d'ascolto da fare |
-| Documentazione e rilascio | | Fatto (v0.4.0) |
+| Validazione | matrice di accuratezza, benchmark, voce reale | Fatto su segnali sintetici (`docs/VALIDATION.md`), su VocalSet (`docs/VALIDATION_VOCALSET.md`) e su voci con ideale noto, voci roche e parlato roco (`voice_eval.py`, v0.4.0), con confronto automatico contro le versioni precedenti (`Analysis/Python/compare_runs.py`) e prova contro la trasposizione ideale di ciò che il confronto segnala (`artefacts.py`, v0.4.1); test d'ascolto da fare |
+| Documentazione e rilascio | | Fatto (v0.4.1) |
 
 ## Prossimi passi
 
 1. **Test d'ascolto** MUSHRA su materiale reale con licenza permissiva (VocalSet, già usato per le misure),
    confrontando i motori e baseline esterne usate solo per A/B.
-2. **Un'ottava sopra:** PSOLA tiene ancora meglio l'inviluppo del canto registrato (1.5 contro 2.3 dB) e il respiro tra le
-   armoniche resta più basso (−8.5 contro −6.0 dB). Con otto frame sovrapposti l'inviluppo scende a 1.9 dB, ma il respiro
-   cala ancora: serve un riempimento che non riporti il pitch vecchio.
-3. **Fry e trilli:** più frame giusti ma anche più frame all'ottava sbagliata (fry a +12 st 2.6 → 4.4 %). Uno stimatore del
-   ritmo degli impulsi, indipendente dall'NCCF, direbbe quali sono errori veri.
-4. **Formati:** AU e CLAP, build macOS.
-5. **Test nei DAW** e con pluginval (da scaricare con approvazione esplicita).
+2. **Confronto con i concorrenti** sulle stesse misure (segnali con ideale noto, canto registrato, latenza, CPU): dice dove
+   ZYGOTE PITCH è già avanti e che cosa manca.
+3. **Latenza:** Low Latency è a 10.6 ms. Sotto, i periodi delle voci gravi non entrano più nel frame: da studiare un percorso
+   nel dominio del tempo per il monitoraggio dal vivo.
+4. **Un lettore di altezza a impulsi** per fry e trilli, indipendente dall'NCCF: con l'NCCF la trasposizione esatta di un fry
+   sbaglia già il 5.1 % dei frame, e sotto quel valore non si può più misurare un miglioramento.
+5. **Formati:** AU e CLAP, build macOS.
+6. **Test nei DAW** e con pluginval (da scaricare con approvazione esplicita).

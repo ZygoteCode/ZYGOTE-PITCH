@@ -14,7 +14,7 @@ SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "Analysis" / "Reports" 
 OUT = ROOT / "docs" / "VALIDATION.md"
 
 PSOLA_MIN_F0 = 60.0
-PREVIOUS, CURRENT = "0.3.0", "0.4.0"   # the frozen baseline the sections 5 and 6 compare with, and this release
+BEFORE, CURRENT = ("0.3.0", "0.4.0"), "0.4.1"   # the frozen baselines the sections 5 and 6 compare with, and this release
 
 
 def fmt(v: float, d: int = 2) -> str:
@@ -24,12 +24,17 @@ def fmt(v: float, d: int = 2) -> str:
     return s.replace("-0.00", "0.00").replace("+0.00", "0.00")
 
 
+def versions(name: str) -> list[list[dict]]:
+    """Rows of the frozen baselines and of this release, in the order of the columns; empty if one is missing."""
+    files = [ROOT / "Analysis" / "Reports" / f"baseline_v{v}" / name for v in BEFORE] + [SRC.parent / name]
+    return [json.loads(p.read_text())["rows"] for p in files] if all(p.exists() for p in files) else []
+
+
 def material_section() -> list[str]:
-    """Chords, instruments, attacks, phase relations, Low Latency and loudness against the previous release."""
-    new, old = SRC.parent / "material.json", ROOT / "Analysis" / "Reports" / f"baseline_v{PREVIOUS}" / "material.json"
-    if not new.exists():
+    """Chords, instruments, attacks, phase relations, Low Latency and loudness against the previous releases."""
+    every = versions("material.json")
+    if not every:
         return []
-    N, O = (json.loads(p.read_text())["rows"] for p in (new, old))
 
     def val(rows, suite, config, key, material=None, shifts=None):
         v = [x[key] for x in rows if x["suite"] == suite and x["config"] == config and x.get(key) == x.get(key) and x.get(key) is not None
@@ -42,12 +47,12 @@ def material_section() -> list[str]:
         return f"{sum(v) / len(v):.{d}f}{unit} [{min(v):.{d}f} … {max(v):.{d}f}]"
 
     def row(label, suite, config, key, d=1, unit="", **k):
-        return f"| {label} | {cell(val(O, suite, config, key, **k), d, unit)} | {cell(val(N, suite, config, key, **k), d, unit)} |"
+        return f"| {label} | " + " | ".join(cell(val(rows, suite, config, key, **k), d, unit) for rows in every) + " |"
 
-    head = [f"| Misura | {PREVIOUS} | {CURRENT} |", "|---|---|---|"]
+    head = ["| Misura | " + " | ".join(BEFORE + (CURRENT,)) + " |", "|---|" + "---|" * len(every)]
     B, H, V = "Polyphonic / Balanced", "Polyphonic / High", "Vocal / Balanced (default)"
     L = ["## 5. Accordi, strumenti, attacchi, fase, volume", "",
-         "`Analysis/Python/material_eval.py`: stessi segnali, criteri e tolleranze per le due versioni, fissati prima di "
+         "`Analysis/Python/material_eval.py`: stessi segnali, criteri e tolleranze per tutte le versioni, fissati prima di "
          "cambiare il motore. Media e, tra parentesi, minimo e massimo dei casi.", "",
          "**Accordi** (5 accordi stazionari × ±5 e ±12 semitoni): energia lontana più di 10 cents dai parziali attesi, "
          "rispetto ai parziali. Più è bassa, più l'accordo è pulito.", ""] + head
@@ -75,11 +80,10 @@ def material_section() -> list[str]:
 
 
 def voice_section() -> list[str]:
-    """Envelope, phase, breath and creaky voices (Analysis/Python/voice_eval.py) against the previous release."""
-    new, old = SRC.parent / "voice.json", ROOT / "Analysis" / "Reports" / f"baseline_v{PREVIOUS}" / "voice.json"
-    if not new.exists() or not old.exists():
+    """Envelope, phase, breath and creaky voices (Analysis/Python/voice_eval.py) against the previous releases."""
+    every = versions("voice.json")
+    if not every:
         return []
-    N, O = (json.loads(p.read_text())["rows"] for p in (new, old))
 
     def med(rows, suite, config, shift, key):
         v = sorted(x[key] for x in rows if x["suite"] == suite and x["config"] == config and x["shift"] == shift and key in x and x[key] == x[key])
@@ -89,20 +93,20 @@ def voice_section() -> list[str]:
         return v[n // 2] if n % 2 else 0.5 * (v[n // 2 - 1] + v[n // 2])
 
     def table(suite, keys, configs):
-        L = ["| Configurazione | Shift | " + " | ".join(f"{k} {PREVIOUS} → {CURRENT}" for k, _ in keys) + " |", "|---|---|" + "---|" * len(keys)]
+        L = ["| Configurazione | Shift | " + " | ".join(k + " " + " → ".join(BEFORE + (CURRENT,)) for k, _ in keys) + " |", "|---|---|" + "---|" * len(keys)]
         for name, c in configs:
             for st in (-12, -5, 5, 12):
                 cells = []
                 for k, d in keys:
-                    a, b = med(O, suite, c, st, k), med(N, suite, c, st, k)
-                    cells.append("–" if a != a or b != b else f"{a:.{d}f} → {b:.{d}f}")
+                    v = [med(rows, suite, c, st, k) for rows in every]
+                    cells.append("–" if any(x != x for x in v) else " → ".join(f"{x:.{d}f}" for x in v))
                 L.append(f"| {name} | {st:+d} st | " + " | ".join(cells) + " |")
         return L
 
     A, P, H = "Vocal / Balanced / Auto", "Vocal / Balanced / PSOLA", "Transparent / High / PV"
     cfg = [("Auto (predefinita)", A), ("Phase vocoder, High Quality", H), ("PSOLA", P)]
     L = ["## 6. Voce: inviluppo, fase, respiro, voci roche", "",
-         "`Analysis/Python/voice_eval.py`, criteri e tolleranze fissati sulla " + PREVIOUS + ". Ogni segnale è letto lungo la "
+         "`Analysis/Python/voice_eval.py`, criteri e tolleranze fissati sulla " + BEFORE[0] + ". Ogni segnale è letto lungo la "
          "propria traccia di pitch (NCCF, indipendente dal plugin), così il vibrato non sfuma lo spettro. Mediane.", "",
          "- **env_dynamic / env_static:** livello di ogni armonica d'uscita contro l'inviluppo di riferimento (dB): frame per frame "
          "e mediato nel tempo. Riferimento: il tratto vero (sintetiche) o la linea per le armoniche d'ingresso (registrazioni).",
@@ -131,7 +135,7 @@ def tracker_section() -> list[str]:
     L = ["## 7. Tracciamento del pitch sul parlato", "",
          "PTDB-TUG (Pirker, Wohlmayr, Petrik, Pernkopf, Interspeech 2011; ODbL 1.0, non incluso): 4718 frasi di 20 parlanti con "
          "la f0 di un laringografo. Il tracker è stato messo a punto su F01–F05 e M01–M05; gli altri dieci parlanti servono solo "
-         "al giudizio. Ottave: frame vocalizzati in entrambi con errore oltre 600 cents. Il tracker non cambia nella 0.4.0.", "",
+         "al giudizio. Ottave: frame vocalizzati in entrambi con errore oltre 600 cents. Il tracker non cambia dalla 0.3.0.", "",
          "| Gruppo | Ottave 0.2.0 → 0.3.0 | di cui verso il basso | verso l'alto | Riconosciuto | Falsi allarmi |", "|---|---|---|---|---|---|"]
     names = {"development": "Sviluppo", "development, women": "– donne", "development, men": "– uomini",
              "held out": "Mai usati", "held out, women": "– donne", "held out, men": "– uomini"}
@@ -256,7 +260,8 @@ def main() -> None:
               "`zpitch_perf`: stereo, +5 semitoni, preservazione attiva, blocchi da 512, build Release, un core. "
               "Il fattore tempo reale è tempo di calcolo / durata dell'audio; la quota di core è lo stesso numero in "
               "percento. Ogni valore è il più veloce di almeno tre run, perché altri processi possono solo rallentarne uno. "
-              "Valori della macchina di sviluppo: indicativi, non garantiti.", "",
+              "Valori della macchina di sviluppo: indicativi, non garantiti. Il confronto tra versioni è in cicli di thread "
+              "(`docs/DEVELOPMENT_LOG.md`, 0.4.1), che non dipendono da ciò che gira accanto.", "",
               "| fs | Profilo | Motore | Latenza | Fattore RT | Core |", "|---|---|---|---|---|---|"]
         for line in r["perf"].splitlines():
             parts = line.split()
@@ -270,6 +275,16 @@ def main() -> None:
             if len(cols) >= 5:
                 L.append(f"| {fs} | {cols[0]} | {cols[1]} | {cols[2]} | {cols[3]} | {cols[4]} |")
         L.append("")
+    elif (SRC.parent / "cycles.json").exists():
+        c = json.loads((SRC.parent / "cycles.json").read_text())
+        L += ["## 4. Costo CPU", "",
+              f"`zpitch_perf --cycles`: stereo, +5 semitoni, preservazione attiva, blocchi da 512, build Release. Cicli di processore "
+              f"spesi dal thread, {CURRENT} divisi per {c['before']}, le due versioni a turni, il valore più basso di due giri: non dipendono "
+              "da ciò che gira accanto. Editor chiuso (i monitor si calcolano solo quando l'editor li legge). Sotto 1 la "
+              f"{CURRENT} costa meno.", "",
+              "| Profilo, 48 kHz | Phase vocoder | Hybrid | PSOLA | Granular |", "|---|---|---|---|---|"]
+        L += [f"| {q} | " + " | ".join(f"{v:.2f}" for v in r) + " |" for q, r in c["ratio"].items()]
+        L += ["", "Configurazione più vicina a 1: " + ", ".join(f"{v:.2f} a {int(k) / 1000:g} kHz" for k, v in c["worst"].items()) + ".", ""]
 
     L += material_section()
     L += voice_section()

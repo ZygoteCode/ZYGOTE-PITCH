@@ -214,9 +214,10 @@ una voce: il guadagno arrivava al suo limite e l'errore sulle voci sintetiche er
   (uguale per tutti i canali) e il guadagno che rende la potenza di frame non coerenti, `Σ w_a w_s / √(Σ (w_a w_s)²)` per la
   sovrapposizione. Dalla 0.4.1 l'ampiezza è 1.25: il fondo è letto basso (terzo centrale, minimo su tre lacune, picchi
   tagliati), e con 1.25 il respiro delle voci sintetiche sta entro 0.6 dB dalla trasposizione ideale. Tre eccezioni:
-  - **sotto 1.5 kHz** il centro della lacuna, dove stava una vecchia armonica, resta vuoto: tra armoniche forti il respiro
-    lì si legge, e si sente, come il vecchio pitch. Il riempimento sfuma tra 0.6 e 0.8 vecchie spaziature dalla nuova
-    armonica, del tutto sotto 500 Hz e per niente sopra 1.5 kHz;
+  - **sotto 1.5 kHz** il centro della lacuna, dove stava una vecchia armonica, riceve metà ampiezza: tra armoniche forti il
+    respiro lì si legge, e si sente, come il vecchio pitch. Si scende alla metà tra 0.6 e 0.8 vecchie spaziature dalla nuova
+    armonica, del tutto sotto 500 Hz e per niente sopra 1.5 kHz. Vuoto del tutto, lo spettro a lungo termine un'ottava sopra
+    si allontanava dall'ideale (6.6 dB contro 2.0);
   - **nei lip trill** vale tre quarti, perché il fondo tra le bande laterali è in parte fatto di bande laterali;
   - **in Low Latency** l'ampiezza è 1: i frame di 10.7 ms spargono già le fasi nuove sulle armoniche.
 - **Fasi nuove in discesa** (0.4.1), solo con frame di almeno 20 ms:
@@ -290,7 +291,13 @@ otto frame il canto registrato a +12 st misura 1.9 dB anche in Vocal, ma tra le 
 
 **0.4.1**, stesse misure (la predefinita usa ora otto frame per una voce):
 
-@@MATHTABLE@@
+| Misura, predefinita | 0.4.0 | 0.4.1 |
+|---|---|---|
+| Voci sintetiche, livelli delle armoniche contro il tratto vero | 1.9 / 1.6 / 2.0 / 0.4 dB | 1.9 / 1.6 / 2.0 / 0.3 dB |
+| Voci sintetiche, respiro contro l'ideale | −0.2 / −2.0 / −3.1 / −9.6 dB | −0.1 / −1.5 / +0.2 / +0.3 dB |
+| Canto registrato, livelli frame per frame | 3.2 / 2.9 / 2.6 / 2.3 dB | 2.6 / 2.5 / 2.2 / 1.9 dB |
+| Canto registrato, respiro contro l'ingresso | +3.9 / −0.4 / −3.2 / −8.5 dB | +3.4 / −0.5 / −1.2 / −0.7 dB |
+| Voci roche sintetiche, errore della seconda serie | 0.5 / 0.9 / 1.1 / 1.1 dB | 0.5 / 0.9 / 1.0 / 1.1 dB |
 
 #### 3.1.9 Phasiness e valutazione di PGHI (0.2.0)
 
@@ -375,6 +382,10 @@ Imai & Abe 1979; Röbel & Rodet 2005. Con `L(k) = ln|X(k)|`:
 - **Iterazione:** `V_i = IDFT{c · h}` con `c = DFT^{-1}{A_{i−1}}` e `h` half-Hamming che termina a
   `L_q = 0.85·fs/f0` quefrenze (0.85·fs/1000 per l'inviluppo grossolano); poi `A_i = max(A_{i−1}, V_i)`.
 - **Arresto:** dopo al più 6 iterazioni, o quando `max(A − V) < 2 dB`.
+- **Calcolo (dalla 0.4.1):** `A` e il cepstrum sono reali e pari, quindi ogni passaggio è una trasformata coseno
+  `F[k] = x_0/2 + (−1)^k x_M/2 + Σ_{j=1}^{M−1} x_j cos(πjk/M)`, `M = N/2`, ottenuta da una FFT reale di `M` punti
+  (Press et al., *Numerical Recipes*, 12.4.2): con `y_j = (x_j + x_{M−j})/2 − sin(πj/M)(x_j − x_{M−j})` e `Y` la sua
+  trasformata, `F[2k] = Re Y[k]` e `F[2k+1] = F[2k−1] − Im Y[k]`. Metà del lavoro; scarto dalla definizione 7e-14 (test).
 
 Scelte misurate (docs/DEVELOPMENT_LOG.md):
 

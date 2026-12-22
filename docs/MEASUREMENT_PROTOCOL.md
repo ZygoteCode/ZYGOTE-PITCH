@@ -106,7 +106,30 @@ dal plugin): le finestre seguono i periodi, così il vibrato non sfuma lo spettr
 
 `--compare vecchio.json nuovo.json` confronta le mediane per configurazione, shift e tecnica.
 
-## 8. Test d'ascolto (non ancora svolti)
+## 8. Quando il comparatore legge peggio un'uscita migliore (dalla 0.4.1)
+
+Criteri e tolleranze restano fissi, quindi ogni segnalazione dei comparatori va corretta o spiegata. Una spiegazione vale solo
+se la **trasposizione ideale**, misurata allo stesso modo, viene segnalata anch'essa. `Analysis/Python/artefacts.py` lo
+verifica su segnali di cui l'ideale è noto:
+
+| Caso | Segnale | Che cosa mostra |
+|---|---|---|
+| `trill` | lip trill sintetici, −12 st | il ritmo delle labbra non cambia con l'altezza: anche l'ideale viene letto sul ritmo |
+| `ltas` | voci sintetiche | spettro a lungo termine: distanza dall'ingresso contro distanza dall'ideale |
+| `lowlatency` | voci sintetiche, Low Latency −12 st | armoniche e respiro per banda contro l'ideale |
+| `breath` | le stesse voci, otto realizzazioni del respiro | quanto di una differenza è la realizzazione |
+| `fry` | 40 fry sintetici impulso per impulso, +12 st | altezza e inviluppo che il comparatore legge sull'ideale |
+| `speech` | dieci voci parlate sintetiche, +5 st | errore contro la lettura dell'ingresso e contro l'altezza vera |
+| `recordings` | VocalSet ricampionato esattamente, con le formanti rimesse a posto | errori che il comparatore vede dove non ce ne sono |
+
+L'ultimo caso chiede `--vocalset`; gli altri non dipendono da alcun dataset. `--old` aggiunge il renderer di una versione
+precedente.
+
+**Tempi.** `ZP_EVAL_NORMAL_PRIORITY=1` tiene i processi di misura a priorità normale: sotto la normale, su un PC occupato, non
+avanzano. Le configurazioni che una versione non tocca non si rimisurano: si dimostra su un campione che l'uscita è identica
+campione per campione e si riusano le righe della versione precedente (0.4.1: PSOLA e granulare, 160 render su 160).
+
+## 9. Test d'ascolto (non ancora svolti)
 
 Proposta per le prossime versioni, dalle note di ricerca:
 
