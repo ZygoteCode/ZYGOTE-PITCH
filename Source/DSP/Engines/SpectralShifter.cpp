@@ -62,13 +62,13 @@ namespace
     // the breath of the synthetic voices to within 0.3 dB of the ideal transposition (1.0 left it 1.4 dB short). Frames
     // shorter than kLongFrameSeconds (Low Latency) keep 1.0: they spread the fresh phases onto the harmonics already.
     constexpr double kFillLevel = 1.25;
+    constexpr double kFloorPower = kFillLevel * kFillLevel; // the same correction of the floor, in power, where the noise
+                                                            // share of a harmonic is read against it
     constexpr double kFreshFromRatio = 0.55, kFreshToRatio = 0.75; // noise share of the harmonics: fresh phases fully an
                                                                    // octave down, none from -5 semitones up
     constexpr double kLongFrameSeconds = 0.02; // frames at least this long keep fresh phases within a harmonic's band
-    // Less where the gaps fall on the old harmonics (new pitch a multiple of the old): breath read back there with the
-    // old spacing brings the old pitch back. With the full fill, vocal fry an octave up was read at the old pitch in
-    // 3.6 % of its frames (0.3.0: 1.3 %), with half 2.4 %.
-    constexpr double kFillOnHarmonics = 0.5;
+    constexpr double kFreshNoiseFromRatio = 0.65; // the noise between the harmonics: fresh phases down to -7.5 semitones
+    constexpr double kFillOnHarmonics = 1.0; // less where the gaps fall on the old harmonics (new pitch a multiple of the old)
     constexpr double kNeper = 8.685889638065035;   // dB per neper
 
     /** sum of e^{-j phi i}, i = a .. b - 1. */
@@ -1696,13 +1696,15 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     //  - the share of a harmonic that is noise, on large downward shifts: there the output's harmonics, twice as dense,
     //    are built from the same noisy input harmonic, and rebuilt whole with the phases of the tract they come out as
     //    sharp pulses (clicks) that the input does not have;
-    //  - the noise between the harmonics on every downward shift: copied with the turn of the nearest harmonic it does not
-    //    add up from one frame to the next, and eight overlapping frames take 1.7 dB of breath off it (four took none).
+    //  - the noise between the harmonics on moderate downward shifts: copied with the turn of the nearest harmonic it does
+    //    not add up from one frame to the next, and eight overlapping frames take 1.7 dB of breath off it at -5 (four
+    //    took none). Not on large ones, where the share above takes over: there fresh phases between the harmonics too
+    //    brought high-band bursts back (clicks an octave down, belt 1 -> 5).
     //    Upward, where the gaps are filled with fresh phases already, the noise next to a harmonic keeps its own: fresh
     //    phases there would move the harmonic's level from frame to frame.
     const bool longFrames = lay.span >= kLongFrameSeconds * fs;
     const double freshShare = longFrames ? 1.0 - smoothstep (ratio, kFreshFromRatio, kFreshToRatio) : 0.0;
-    const bool freshNoise = longFrames && ratio < 1.0;
+    const bool freshNoise = longFrames && ratio < 1.0 && ratio >= kFreshNoiseFromRatio;
     // In a lip trill every harmonic moves whole, with its sidebands, as a region that turns with the fundamental
     // (the level still comes from the envelope): a carrier rebuilt from the fit would take the phase that the
     // sidebands lend it, and its pitch with it.
@@ -1866,13 +1868,15 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
             {
                 // What of a harmonic is noise (breath in the high band, the irregular periods of a rough voice) stays
                 // noise on large downward shifts: its power against the noise around it, as in spectral subtraction, is
-                // rebuilt with a fresh phase in every frame (see freshShare above).
+                // rebuilt with a fresh phase in every frame (see freshShare above). The floor is corrected as for the fill:
+                // read low, it left the high harmonics too coherent, and the sparser pulses an octave down too sharp
+                // (clicks of the recordings an octave down, default 10 -> 4, phase vocoder High Quality 6 -> 2).
                 const int h = e.h;
                 Complex part = a[h - 1] * c;
                 if (gaps > 1 && freshShare > 0.0)
                 {
                     const double floor = 0.5 * (gapFloor[(std::size_t) std::min (h - 1, gaps - 1)] + gapFloor[(std::size_t) std::min (h, gaps - 1)]);
-                    const double coherent = std::sqrt (std::max (0.0, 1.0 - freshShare * floor / (std::norm (a[h - 1]) * w.sum * w.sum + 1.0e-30)));
+                    const double coherent = std::sqrt (std::max (0.0, 1.0 - freshShare * kFloorPower * floor / (std::norm (a[h - 1]) * w.sum * w.sum + 1.0e-30)));
                     if (coherent < 1.0)
                         part *= coherent + std::sqrt (1.0 - coherent * coherent) * noiseGain * e.turn;
                 }
