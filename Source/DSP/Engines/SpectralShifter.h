@@ -174,6 +174,7 @@ private:
         bool valid = false;
         double hz = 0.0;                     // f0 at the centre of gravity
         double slope = 0.0;                  // d ln f0 / d sample
+        double wander = 0.0;                 // cents: how far the pitch read lands from the one expected, lately
         double reference = 0.0;              // f0 at the reference
         double previousReference = 0.0;
         double rotation = 0.0;               // D

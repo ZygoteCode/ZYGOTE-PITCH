@@ -40,7 +40,9 @@ namespace
     constexpr double kBetween = 0.04;          // -14 dB: strongest partial allowed between the lowest harmonics
     constexpr double kBetweenSeconds = 0.03, kBetweenBlock = 0.05;
     constexpr int kBetweenTop = 2;             // searched up to this harmonic
-    constexpr double kPitchWeight = 0.7;       // exponent of a harmonic's energy in the pitch of a rebuilt voice
+    constexpr int kPitchHarmonics = 40;        // read for the pitch of a voice
+    constexpr double kPitchWeight = 0.7;       // exponent of a harmonic's energy in the second reading of the pitch
+    constexpr double kWanderSeconds = 0.05, kWanderFrom = 6.0, kWanderTo = 12.0; // cents from the pitch expected: up to there it is believed
     constexpr double kStandsOut = 10.0;        // power against the gaps beside it: a weak harmonic this strong is there
     constexpr double kWeakerOdd = -6.0;        // dB: odd harmonics this much below the even ones may be breath, not a voice's
     constexpr double kSameAgain = 0.005;       // share of the energy: repeats after half the grid's period, not alternating
@@ -842,6 +844,10 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
     // A rebuilt voice stays harmonic through lip trills: its harmonics carry their modulation along.
     if (periodic && (trillWaves < kTrillWaves || rebuild) && (voice.valid || (c >= voice.blockedUntil && ! severalNotes)))
     {
+        // Over a rumble the tracker may read three periods of a voice as one. (Partials at the thirds, if there are any, are
+        // found between the harmonics.)
+        if (rebuild && voice.valid && std::abs (std::log (voice.hz / (3.0 * f0))) < 0.06)
+            f0 *= 3.0;
         // The shortest analysis that tells the harmonics apart.
         int order = std::min (lay.minOrder, lay.mainOrder);
         const double grid = rebuild && voice.valid ? std::min (voice.hz, f0) : f0;
@@ -1033,6 +1039,7 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
         voice.deviation.fill (0.0);
         voice.deviationWeight = voice.inharmonicity = 0.0;
         voice.meanCents = voice.spreadCents2 = 0.0;
+        voice.wander = 0.0;
         voice.oddFrames = voice.betweenFrames = 0;
         voice.oddLevel.fill (0.0);
         voice.oddPhase.fill (0.0);
@@ -1104,10 +1111,15 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
             strongest = std::max (strongest, m);
             ((h & 1) != 0 ? odd : even) = std::max ((h & 1) != 0 ? odd : even, m);
         }
-        if (top >= 4 && odd < 0.04 * even && restart)
+        // The same for a third of it, which the tracker reads over a rumble; there the lowest places hold the rumble.
+        double third = 0.0, others = 0.0;
+        for (int h = 3; rebuild && restart && h <= std::min (12, count); ++h)
+            (h % 3 == 0 ? third : others) = std::max (h % 3 == 0 ? third : others, std::abs (refAmplitude[(std::size_t) h - 1]));
+        if (top >= 4 && restart && (odd < 0.04 * even || others < 0.04 * third))
         {
-            voice.hz *= 2.0;
-            reference *= 2.0;
+            const double factor = odd < 0.04 * even ? 2.0 : 3.0;
+            voice.hz *= factor;
+            reference *= factor;
             place();
         }
         else if (top >= 4)
@@ -1146,13 +1158,16 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
     }
 
     // Strong partials between the harmonics (subharmonics of a vocal fry, another note) do not belong to this voice
-    // and are better moved one by one.
+    // and are better moved one by one. Below the fundamental there may be something else: the rumble of the breath on the
+    // microphone, hum, breath sounding at the first formant of a high /i/ or /u/. Another note has harmonics of its own
+    // farther up, those do not: a rebuilt voice goes on over them. (Moved one by one, an octave down, nothing makes its
+    // high band.)
     if (! gated)
     {
         double top = 0.0, between = 0.0;
         for (int h = 1; h <= count; ++h)
             top = std::max (top, std::norm (refAmplitude[(std::size_t) h - 1]) * w.sum * w.sum);
-        for (int h = 0; h <= std::min (kBetweenTop, count - 1); ++h)
+        for (int h = rebuild ? 1 : 0; h <= std::min (kBetweenTop, count - 1); ++h)
             for (int k = (int) std::ceil ((h + 0.25) * partialFreq[0]); k <= (int) ((h + 0.75) * partialFreq[0]); ++k)
                 between = std::max (between, std::norm (refResidual[(std::size_t) k]));
         voice.betweenFrames = between > kBetween * top && ! middle ? voice.betweenFrames + 1 : 0;
@@ -1169,27 +1184,44 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
         harmonicPhase[(std::size_t) h - 1] = std::arg (refAmplitude[(std::size_t) h - 1]) + kTwoPi * h * reference * w.centre / fs;
     if (! restart && voice.order == specOrder && voice.count > 0)
     {
-        double advance = kTwoPi * predictedHz * hop / fs;
         const int common = std::min (count, voice.count);
+        const int read = std::min (common, kPitchHarmonics);
+        std::array<double, kPitchHarmonics> pull {};
+        const auto fitAdvance = [&]
+        {
+            double found = kTwoPi * predictedHz * hop / fs;
+            for (const int limit : { 4, 12, kPitchHarmonics })
+            {
+                double num = 0.0, den = 0.0;
+                for (int h = 1; h <= std::min (read, limit); ++h)
+                {
+                    const double expected = h * found;
+                    const double measured = expected + princarg (harmonicPhase[(std::size_t) h - 1] - voice.phase[(std::size_t) h - 1] - expected);
+                    const double g = pull[(std::size_t) h - 1];
+                    num += g * h * measured;
+                    den += g * h * h;
+                }
+                if (den > 0.0)
+                    found = num / den;
+            }
+            return found;
+        };
+        for (int h = 1; h <= read; ++h)
+            pull[(std::size_t) h - 1] = std::abs (refAmplitude[(std::size_t) h - 1]) * voice.level[(std::size_t) h - 1];
+        double advance = fitAdvance();
         // When a vowel changes fast its first formant sweeps across the strongest harmonics and turns their phases: weighted
         // by energy they moved the pitch by up to 30 cents, which is half the spacing at the 25th harmonic, and the high band
-        // dipped for 10-20 ms. The weaker, higher ones feel it h times less: they count for more. Not in a creaky voice,
-        // whose alternate harmonics are the weak ones and have phases of their own.
-        const bool even = rebuild && voice.evidence < 0.2 && ! voice.alternates && ! voice.lowered;
-        for (const int limit : { 4, 12, 40 })
+        // dipped for 10-20 ms. The weaker, higher ones feel it h times less: a second reading counts them for more, and is
+        // believed while it goes on from where the pitch was. In a rough voice, whose high harmonics have phases of their
+        // own, it jumps by tens of cents from frame to frame: there the first one stays.
+        if (rebuild && ! voice.alternates && ! voice.lowered)
         {
-            double num = 0.0, den = 0.0;
-            for (int h = 1; h <= std::min (common, limit); ++h)
-            {
-                const double expected = h * advance;
-                const double measured = expected + princarg (harmonicPhase[(std::size_t) h - 1] - voice.phase[(std::size_t) h - 1] - expected);
-                const double energy = std::abs (refAmplitude[(std::size_t) h - 1]) * voice.level[(std::size_t) h - 1];
-                const double g = even ? std::pow (energy + 1.0e-30, kPitchWeight) : energy;
-                num += g * h * measured;
-                den += g * h * h;
-            }
-            if (den > 0.0)
-                advance = num / den;
+            for (int h = 1; h <= read; ++h)
+                pull[(std::size_t) h - 1] = std::pow (pull[(std::size_t) h - 1] + 1.0e-30, kPitchWeight);
+            const double other = fitAdvance(), expected = kTwoPi * predictedHz * hop / fs;
+            const double jump = 1200.0 * std::abs (std::log2 (std::max (0.1, other / expected)));
+            voice.wander += (1.0 - std::exp (-hop / (kWanderSeconds * fs))) * (std::min (jump, 50.0) - voice.wander);
+            advance += (1.0 - smoothstep (std::max (jump, voice.wander), kWanderFrom, kWanderTo)) * (other - advance);
         }
         const double measuredHz = advance * fs / (kTwoPi * hop);
         // Do the partials lie on one harmonic series? Deviation of each from h f0, averaged over 0.15 s

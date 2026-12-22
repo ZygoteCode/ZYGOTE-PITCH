@@ -10,6 +10,7 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <complex>
 #include <random>
 #include <sstream>
 
@@ -817,6 +818,129 @@ TEST_CASE ("A vowel whose harmonics are weak between two formants stays one voic
         lowest = std::min (lowest, band (y, c) - band (x, c));
     INFO ("shift " << st << ": the high band falls at most " << -lowest << " dB below the input's");
     CHECK (lowest > -10.0);
+}
+
+namespace
+{
+/** A voice of four formants going from one vowel to another in 0.3 s (from 0.55 s), with the phases of real resonances and a
+    vibrato of 25 cents; ratio transposes the source and leaves the tract alone: the ideal output. */
+Signal sungGlide (double f0, const std::array<Formant, 4>& from, const std::array<Formant, 4>& to, double ratio)
+{
+    constexpr int n = (int) (1.4 * kFs), step = 96;
+    Signal x ((std::size_t) n, 0.0);
+    std::vector<double> turns ((std::size_t) n);
+    double turn = 0.0;
+    auto pitchAt = [&] (int i) { return ratio * f0 * std::exp2 (25.0 / 1200.0 * std::sin (kTwoPi * 5.3 * i / kFs)); };
+    for (int i = 0; i < n; ++i)
+        turns[(std::size_t) i] = turn = std::fmod (turn + pitchAt (i) / kFs, 1.0e6);
+    auto tract = [&] (double hz, double t) {
+        const double u = std::clamp ((t - 0.55) / 0.3, 0.0, 1.0), m = u * u * (3.0 - 2.0 * u);
+        const std::complex<double> s (0.0, kTwoPi * hz), g = s / (kTwoPi * 150.0);
+        std::complex<double> h = g / ((1.0 + g) * (1.0 + g));
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            const double f = from[i].f + m * (to[i].f - from[i].f), b = from[i].bw + m * (to[i].bw - from[i].bw);
+            const std::complex<double> pole (-0.5 * kTwoPi * b, kTwoPi * f);
+            h *= std::norm (pole) / ((s - pole) * (s - std::conj (pole)));
+        }
+        return h;
+    };
+    for (int k = 1; k * f0 * ratio * 1.02 < 9000.0; ++k)
+    {
+        std::complex<double> before = tract (k * pitchAt (0), 0.0), after = before;
+        for (int i = 0; i < n; ++i)
+        {
+            if (i % step == 0)
+            {
+                before = after;
+                after = tract (k * pitchAt (i + step), (i + step) / kFs);
+            }
+            const auto h = before + (double) (i % step) / step * (after - before);
+            x[(std::size_t) i] += std::real (h * std::polar (1.0, kTwoPi * std::fmod (k * turns[(std::size_t) i], 1.0)));
+        }
+    }
+    return x;
+}
+
+/** Level (dB) of 2.6-4.6 kHz every 10 ms between 0.25 and 1.15 s. */
+std::vector<double> highBand (const Signal& x)
+{
+    constexpr int order = 11, size = 1 << order;
+    RealFft fft;
+    fft.prepare (order);
+    std::vector<double> frame (size), out;
+    std::vector<RealFft::Complex> spec (size / 2 + 1);
+    for (int c = (int) (0.25 * kFs); c < (int) (1.15 * kFs); c += 480)
+    {
+        for (int i = 0; i < size; ++i)
+            frame[(std::size_t) i] = x[(std::size_t) (c + i)] * (0.5 - 0.5 * std::cos (kTwoPi * i / size));
+        fft.forward (frame.data(), spec.data());
+        double sum = 1.0e-20;
+        for (int k = (int) (2600.0 * size / kFs); k < (int) (4600.0 * size / kFs); ++k)
+            sum += std::norm (spec[(std::size_t) k]);
+        out.push_back (10.0 * std::log10 (sum));
+    }
+    return out;
+}
+
+/** Distance (dB) of the high band from the ideal's, once the median distance is taken off: the largest, and the share of the
+    time it is beyond 8 dB. */
+std::pair<double, double> unsteadiness (const Signal& y, const Signal& ideal)
+{
+    auto a = highBand (y);
+    const auto b = highBand (ideal);
+    for (std::size_t i = 0; i < a.size(); ++i)
+        a[i] -= b[i];
+    auto sorted = a;
+    std::sort (sorted.begin(), sorted.end());
+    double worst = 0.0, lost = 0.0;
+    for (double v : a)
+    {
+        const double d = std::abs (v - sorted[sorted.size() / 2]);
+        worst = std::max (worst, d);
+        lost += d > 8.0 ? 1.0 / (double) a.size() : 0.0;
+    }
+    return { worst, lost };
+}
+} // namespace
+
+TEST_CASE ("An octave down a vowel that changes fast keeps its high band", "[zipta][formant][vowels]")
+{
+    // The first formant sweeping across the strongest harmonics turned their phases, and with them the pitch read from
+    // them, by up to 30 cents for a frame or two: the high harmonics of successive frames no longer agreed (until 0.4.1 a
+    // dip of 15 dB, 10-20 ms long).
+    const double f0 = GENERATE (110.0, 160.0);
+    const bool up = GENERATE (true, false);
+    const auto &from = up ? kVowelI : kVowelA, &to = up ? kVowelA : kVowelI;
+    const auto x = sungGlide (f0, from, to, 1.0), ideal = sungGlide (f0, from, to, 0.5);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = -12.0;
+    p.autoLevel = false;
+    const double worst = unsteadiness (renderAligned (x, p), ideal).first;
+    INFO (f0 << " Hz, " << (up ? "i to a" : "a to i") << ": the high band strays at most " << worst << " dB from the ideal's");
+    CHECK (worst < 8.0);
+}
+
+TEST_CASE ("Rumble under a voice does not take its high band away", "[zipta][formant][rumble]")
+{
+    // Breath on the microphone, the rumble of a room: a strong tone below the fundamental and nothing of its own above it.
+    // Until 0.4.1, 14 dB below the voice, it was taken for a second note: the voice left the one-voice mode, and an octave
+    // down its high band was lost for a third of the time.
+    const double f0 = GENERATE (110.0, 160.0, 220.0);
+    const bool open = GENERATE (true, false);
+    auto x = sungGlide (f0, open ? kVowelA : kVowelI, open ? kVowelI : kVowelA, 1.0);
+    const auto ideal = sungGlide (f0, open ? kVowelA : kVowelI, open ? kVowelI : kVowelA, 0.5);
+    double power = 0.0;
+    for (double v : x)
+        power += v * v / (double) x.size();
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] += std::sqrt (2.0 * 0.04 * power) * std::sin (kTwoPi * 45.0 * (double) i / kFs);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = -12.0;
+    p.autoLevel = false;
+    const auto [worst, lost] = unsteadiness (renderAligned (x, p), ideal);
+    INFO (f0 << " Hz, " << (open ? "a to i" : "i to a") << " over a 45 Hz tone: the high band strays by more than 8 dB for " << 100.0 * lost << " % of the time, " << worst << " dB at most");
+    CHECK (lost < 0.05);
 }
 
 namespace
