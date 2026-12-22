@@ -2,11 +2,13 @@
 
 // Deterministic test signals with known ground truth (pitch, formants) for the C++ tests.
 #include "DSP/Analysis/PitchTracker.h"
+#include "DSP/Core/Fft.h"
 #include "DSP/Core/MathUtils.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <random>
 #include <vector>
 
@@ -84,6 +86,83 @@ inline Signal noise (double fs, double seconds, double rms, unsigned seed)
     Signal x ((std::size_t) std::lround (seconds * fs));
     for (auto& v : x)
         v = d (rng);
+    return x;
+}
+
+/** Complex response of the vocal tract with the radiated glottal slope (-12 dB per octave above 150 Hz, +6 from the
+    lips). Minimum phase: harmonics with these phases add up to one sharp pulse per period, as in a voice. */
+inline std::complex<double> tractAt (double f, const std::array<Formant, 4>& fm)
+{
+    const std::complex<double> s (0.0, kTwoPi * f);
+    std::complex<double> h = 1.0;
+    for (const auto& x : fm)
+    {
+        const std::complex<double> p (-kPi * x.bw, kTwoPi * x.f);
+        h *= std::norm (p) / ((s - p) * (s - std::conj (p)));
+    }
+    const auto g = s / (kTwoPi * 150.0);
+    return h * g / ((1.0 + g) * (1.0 + g));
+}
+
+/** A voice with the phases of its tract and breath through the same tract: pitch f0 (t) in Hz and level a (t) as
+    functions of the time in seconds; `breath` is the amplitude of the aspiration noise per root Hz against the
+    harmonics (0.004: 25 dB below them at 100 Hz). Peak-normalised. */
+template <typename PitchFn, typename LevelFn>
+inline Signal pulseVoice (double fs, double seconds, PitchFn f0, LevelFn level, const std::array<Formant, 4>& fm,
+                          double breath, double peak, unsigned seed = 1)
+{
+    const int n = (int) std::lround (seconds * fs), step = 48;
+    Signal x ((std::size_t) n, 0.0), cycles ((std::size_t) n);
+    double lowest = 1.0e9, at = 0.0;
+    for (int i = 0; i < n; ++i)
+    {
+        const double f = f0 (i / fs);
+        lowest = std::min (lowest, f);
+        cycles[(std::size_t) i] = at += f / fs;
+    }
+    for (int k = 1; k * lowest < 10000.0; ++k)
+    {
+        auto h0 = tractAt (k * f0 (0.0), fm);
+        double a0 = std::abs (h0), p0 = std::arg (h0);
+        for (int i = 0; i < n; i += step)
+        {
+            const double f = k * f0 ((i + step) / fs);
+            const auto h1 = tractAt (f, fm);
+            const double a1 = f < 10000.0 ? std::abs (h1) : 0.0, p1 = p0 + std::arg (h1 * std::polar (1.0, -p0));
+            for (int j = 0; j < step && i + j < n; ++j)
+            {
+                const double u = (double) j / step, c = cycles[(std::size_t) (i + j)] * k;
+                x[(std::size_t) (i + j)] += (a0 + u * (a1 - a0)) * std::cos (kTwoPi * (c - std::floor (c)) + p0 + u * (p1 - p0));
+            }
+            a0 = a1;
+            p0 = p1;
+        }
+    }
+    constexpr int order = 10, size = 1 << order;
+    zygote::pitch::RealFft fft;
+    fft.prepare (order);
+    std::vector<double> frame (size);
+    std::vector<std::complex<double>> spec (size / 2 + 1);
+    const auto e = noise (fs, seconds + 2.0 * size / fs, breath * std::sqrt (0.5 * fs), seed);
+    for (int start = 0; start < n; start += size / 4)
+    {
+        for (int i = 0; i < size; ++i)
+            frame[(std::size_t) i] = e[(std::size_t) (start + i)] * (0.5 - 0.5 * std::cos (kTwoPi * i / size));
+        fft.forward (frame.data(), spec.data());
+        for (int k = 0; k <= size / 2; ++k)
+            spec[(std::size_t) k] *= tractAt (std::max (1.0, k * fs / size), fm);
+        fft.inverse (spec.data(), frame.data());
+        for (int i = 0; i < size && start + i < n; ++i)
+            x[(std::size_t) (start + i)] += frame[(std::size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / size)) / 1.5;
+    }
+    double m = 1.0e-12;
+    for (int i = 0; i < n; ++i)
+    {
+        x[(std::size_t) i] *= level (i / fs);
+        m = std::max (m, std::abs (x[(std::size_t) i]));
+    }
+    for (double& v : x)
+        v *= peak / m;
     return x;
 }
 

@@ -604,8 +604,8 @@ TEST_CASE ("A voice that stops alternating goes back to its own octave", "[zipta
 TEST_CASE ("Breath between the harmonics keeps its level", "[zipta][formant]")
 {
     // Harmonics with a flat envelope and white noise 35 dB below them. Until 0.3.0 the noise moved with the nearest
-    // harmonic: shifted up, the new gaps stayed empty (-20 dB at +5 st, -55 dB at +12). An octave up the breath is kept
-    // lower on purpose: the gaps then fall on the old odd harmonics, and breath there would bring the old pitch back.
+    // harmonic: shifted up, the new gaps stayed empty (-20 dB at +5 st, -55 dB at +12); 0.4.0 kept it 8 dB low an octave up.
+    // Since 0.4.1 only the middle of the gaps below 1.5 kHz stays emptier (there it would bring the old pitch back).
     const double f0 = 180.0, st = GENERATE (-5.0, 5.0, 12.0);
     const double r = semitonesToRatio (st);
     auto v = harmonicSignal (kFs, 2.5, f0, 0.4, [] (double f) { return 1.0 / std::sqrt (f / 180.0); });
@@ -651,13 +651,162 @@ TEST_CASE ("Breath between the harmonics keeps its level", "[zipta][formant]")
     };
     const double in = middle (v, f0), out = middle (y, f0 * r);
     INFO ("shift " << st << ": breath against the harmonics, input " << in << " dB, output " << out << " dB");
-    if (st < 7.0)
-        CHECK (std::abs (out - in) < 6.0);
-    else
+    CHECK (std::abs (out - in) < 3.0);
+}
+
+namespace
+{
+/** Bursts above 4 kHz (1 ms bands more than 25 dB over the median of the 50 ms around them) where the input is within
+    10 dB of its own median: the click detector of Analysis/Python/vocalset_eval.py. */
+int newBursts (const Signal& y, const Signal& x)
+{
+    auto bands = [] (const Signal& s) {
+        Signal h = s;
+        for (const double q : { 0.541196, 1.306563 }) // fourth-order Butterworth high-pass
+        {
+            const double w = kTwoPi * 4000.0 / kFs, a = std::sin (w) / (2.0 * q), c = std::cos (w), a0 = 1.0 + a;
+            const double b0 = 0.5 * (1.0 + c) / a0, b1 = -(1.0 + c) / a0, a1 = -2.0 * c / a0, a2 = (1.0 - a) / a0;
+            double z1 = 0.0, z2 = 0.0;
+            for (double& v : h)
+            {
+                const double o = b0 * v + z1;
+                z1 = b1 * v - a1 * o + z2;
+                z2 = b0 * v - a2 * o;
+                v = o;
+            }
+        }
+        const std::size_t m = (std::size_t) (0.001 * kFs);
+        std::vector<double> e (s.size() / m);
+        for (std::size_t i = 0; i < e.size(); ++i)
+        {
+            double sum = 1.0e-14;
+            for (std::size_t j = 0; j < m; ++j)
+                sum += h[i * m + j] * h[i * m + j];
+            e[i] = 10.0 * std::log10 (sum);
+        }
+        return e;
+    };
+    auto median = [] (const std::vector<double>& v, std::size_t a, std::size_t b) {
+        std::vector<double> w (v.begin() + (std::ptrdiff_t) a, v.begin() + (std::ptrdiff_t) b);
+        std::nth_element (w.begin(), w.begin() + (std::ptrdiff_t) (w.size() / 2), w.end());
+        return w[w.size() / 2];
+    };
+    const auto ey = bands (y), ex = bands (x);
+    int count = 0;
+    for (std::size_t i = 25; i + 25 < std::min (ex.size(), ey.size()); ++i)
+        if (ey[i] > median (ey, i - 25, i + 25) + 25.0 && ex[i] < median (ex, i - 25, i + 25) + 10.0 && ey[i] > -80.0)
+            ++count;
+    return count;
+}
+
+/** The output for a mono input without the reported latency: sample i belongs to sample i of the input. */
+Signal renderAligned (const Signal& x, const ZiptaParameters& p)
+{
+    int latency = 0;
+    const auto y = toDouble (render ({ toFloat (x) }, p, 512, 0, &latency)[0]);
+    return Signal (y.begin() + latency, y.end());
+}
+} // namespace
+
+TEST_CASE ("An octave down a voice has no bursts that the input does not have", "[zipta][formant][clicks]")
+{
+    // The harmonics of a voice are rebuilt with the phases of the tract: one sharp pulse per period. In 0.4.0 the pulses
+    // started wherever the phase of the grid fell, up to a period away from those of the input, and the harmonics that are
+    // half noise came out as coherent as the others: 254 bursts for this voice, none now.
+    const bool high = GENERATE (false, true);
+    const auto x = pulseVoice (kFs, 2.6, [] (double) { return 100.0; }, [] (double) { return 1.0; }, kVowelA, 0.004, 0.3, 4);
+    auto p = high ? transparent (-12.0) : modeDefaults (ProcessingMode::Vocal);
+    p.quality = high ? QualityMode::High : QualityMode::Balanced;
+    p.pitchSemitones = -12.0;
+    p.preserve = 1.0;
+    p.autoLevel = false;
+    const auto y = renderAligned (x, p);
+    const int count = newBursts (y, x);
+    INFO ((high ? "Transparent, High Quality: " : "Vocal, Balanced: ") << count << " bursts");
+    CHECK (count <= 3);
+}
+
+TEST_CASE ("A lip trill an octave up comes out at the new pitch", "[zipta][formant][trill]")
+{
+    // The lips modulate level and pitch 28 times a second. An octave up the gaps between the new harmonics lie where the
+    // old ones were: with too much breath there, or with the sidebands of the trill taken for breath, the output repeats
+    // better after the period of the input, two of its own.
+    const double f0 = GENERATE (180.0, 290.0);
+    const auto x = pulseVoice (kFs, 2.5, [&] (double t) { return f0 * (1.0 + 0.03 * std::sin (kTwoPi * 28.0 * t)); },
+                               [] (double t) { return 1.0 - 0.6 * (0.5 + 0.5 * std::sin (kTwoPi * 28.0 * t + 0.7)); }, kVowelA, 0.008, 0.3, 5);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = 12.0;
+    p.autoLevel = false;
+    const auto y = renderAligned (x, p);
+    const int win = (int) (0.04 * kFs);
+    auto best = [&] (std::size_t c, double lag) {
+        double m = -1.0;
+        for (int l = (int) (0.96 * lag); l <= (int) std::ceil (1.04 * lag); ++l)
+        {
+            double ab = 0.0, aa = 1.0e-20, bb = 1.0e-20;
+            for (int i = 0; i < win; ++i)
+            {
+                const double a = y[c + (std::size_t) i], b = y[c + (std::size_t) (i + l)];
+                ab += a * b;
+                aa += a * a;
+                bb += b * b;
+            }
+            m = std::max (m, ab / std::sqrt (aa * bb));
+        }
+        return m;
+    };
+    int right = 0, count = 0;
+    for (std::size_t c = (std::size_t) (0.6 * kFs); c + (std::size_t) (win + 2 * kFs / f0) < y.size(); c += (std::size_t) (0.01 * kFs), ++count)
+        right += best (c, 0.5 * kFs / f0) > 0.97 * best (c, kFs / f0) ? 1 : 0;
+    INFO (f0 << " Hz: " << right << " of " << count << " windows repeat after the new period");
+    CHECK (right >= 0.9 * count);
+}
+
+TEST_CASE ("The monitor runs only while it is read, and never changes the output", "[zipta][monitor]")
+{
+    const auto x = toFloat (vowel (kFs, 3.0, 180.0, kVowelA, 0.4));
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = 4.0;
+    auto run = [&] (ZiptaProcessor& z, std::size_t& at, double seconds, bool read, FSignal& out) {
+        MonitorSnapshot s;
+        bool got = false;
+        const std::size_t end = std::min (x.size(), at + (std::size_t) (seconds * kFs));
+        while (at < end)
+        {
+            FSignal b (x.begin() + (std::ptrdiff_t) at, x.begin() + (std::ptrdiff_t) std::min (end, at + 512));
+            float* ptr[1] = { b.data() };
+            z.process (ptr, 1, (int) b.size());
+            out.insert (out.end(), b.begin(), b.end());
+            at += b.size();
+            if (read)
+                got = z.readMonitor (s) || got;
+        }
+        return got;
+    };
+    ZiptaProcessor closed, open;
+    FSignal silent, watched;
+    std::size_t a = 0, b = 0;
+    for (auto* z : { &closed, &open })
     {
-        CHECK (out - in > -15.0);
-        CHECK (out - in < 3.0);
+        z->setParameters (p);
+        z->prepare (kFs, 512, 1);
     }
+    // Nobody reads: nothing is computed. The first read starts it.
+    MonitorSnapshot s;
+    run (closed, a, 1.0, false, silent);
+    CHECK_FALSE (closed.readMonitor (s));
+    run (closed, a, 0.2, false, silent);
+    REQUIRE (closed.readMonitor (s));
+    // Half a second after the last read it stops: of the 42 snapshots of the next 1.8 s it makes the first 12.
+    const auto first = s.serial;
+    run (closed, a, 1.8, false, silent);
+    REQUIRE (closed.readMonitor (s));
+    INFO ("snapshots in the 1.8 s after a read: " << s.serial - first);
+    CHECK (s.serial - first >= 10);
+    CHECK (s.serial - first <= 14);
+    // Reading after every block, as an open editor does, leaves the audio untouched.
+    CHECK (run (open, b, 3.0, true, watched));
+    CHECK (silent == watched);
 }
 
 TEST_CASE ("Linked stereo keeps identical channels identical and preserves level differences", "[zipta][stereo]")
