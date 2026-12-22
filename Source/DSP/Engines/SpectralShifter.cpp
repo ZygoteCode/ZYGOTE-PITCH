@@ -1443,7 +1443,7 @@ void SpectralShifter::describeTract (int count, int channels, double f0Hz) noexc
                                                            * (1.0 - smoothstep (std::sqrt (variance) * kNeper, kAlikeSpread - 2.0, kAlikeSpread + 2.0)));
                     }
                 }
-            voice.evidence = voice.leanValid ? voice.evidence + 0.3 * (evidence - voice.evidence) : evidence;
+            voice.evidence = voice.leanValid && ! voice.newGrid ? voice.evidence + 0.3 * (evidence - voice.evidence) : evidence;
         }
         else
             voice.evidence = 1.0;
@@ -1464,10 +1464,15 @@ void SpectralShifter::describeTract (int count, int channels, double f0Hz) noexc
             const double mean = share > 0.0 ? sum / share : 0.0;
             const double target = voice.evidence * std::min (0.0, mean) * smoothstep (-mean * kNeper, kAlternateFrom, kAlternateTo);
             auto& level = voice.oddLevel[(std::size_t) h - 1];
-            level = voice.leanValid ? level + 0.5 * (target - level) : target;
+            // Eased in from frame to frame, except on a new grid: there the odd harmonics of the old one are gone, and
+            // easing the alternation in from nothing let the new odd harmonics through at full level for two or three
+            // frames, enough for the old pitch to come back (vocal fry an octave up: the series 25-30 dB down came out
+            // 13 dB down in the first frame).
+            level = voice.leanValid && ! voice.newGrid ? level + 0.5 * (target - level) : target;
             voice.alternates = voice.alternates || level < -0.4;
             harmonicLog[(std::size_t) h - 1] -= level;
         }
+        voice.newGrid = false;
         top = -1.0e300;
         for (int h = 0; h < count; ++h)
             top = std::max (top, harmonicLog[(std::size_t) h]);
@@ -1664,6 +1669,7 @@ void SpectralShifter::changeOctave (double factor) noexcept
     voice.oddPhase.fill (0.0);
     voice.alternates = false;
     voice.lowered = factor < 1.0;
+    voice.newGrid = true;
     voice.count = 0; // no phase advance to measure in the next frame
     voice.weakOdd = voice.strongMiddle = voice.sameAgain = voice.betweenFrames = 0;
     voice.deviation.fill (0.0);

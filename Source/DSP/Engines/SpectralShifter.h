@@ -180,6 +180,7 @@ private:
         // harmonic against its even neighbours. 0 for a plain voice; the entries of the even harmonics stay 0.
         std::array<double, kMaxPartials> oddLevel {}, oddPhase {};
         bool alternates = false, lowered = false; // the grid lies an octave below the tracker's pitch
+        bool newGrid = false; // the octave of the grid changed: the alternation is taken as measured, not eased in
         double evidence = 0.0;               // 0..1: the odd harmonics lie lower throughout, not here and there
         int weakOdd = 0, strongMiddle = 0;   // consecutive frames that ask for the higher / the lower octave
         int sameAgain = 0;                   // lowered grid: consecutive frames whose periods do not alternate
