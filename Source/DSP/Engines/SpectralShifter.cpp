@@ -72,10 +72,12 @@ namespace
     constexpr double kLongFrameSeconds = 0.02; // frames at least this long keep fresh phases within a harmonic's band
     constexpr double kFreshNoiseFromRatio = 0.65; // the noise between the harmonics: fresh phases down to -7.5 semitones
     // The middle of the gaps is where the old harmonics were: breath there, among the strong low harmonics, is read (and
-    // heard) as the old pitch. Below the first frequency the fill fades out between these distances from the new harmonic
-    // (in old spacings), above the second one it is whole.
+    // heard) as the old pitch. Below the first frequency the fill falls to kFillMiddle between these distances from the new
+    // harmonic (in old spacings), above the second one it is whole. An octave up on recordings and synthetic voices: none
+    // at all left the long-term spectrum 6.6 dB from the ideal (0.3.0: 4.4), all of it 1.2 dB but 14 % of the frames of
+    // vocal fry and 38 % of those of lip trills off the pitch; a half 2.0 dB, 12 and 28 %.
     constexpr double kFillFadeHz = 500.0, kFillWholeHz = 1500.0;
-    constexpr double kFillNear = 0.6, kFillFar = 0.8;
+    constexpr double kFillNear = 0.6, kFillFar = 0.8, kFillMiddle = 0.5;
     constexpr double kTrillFill = 0.75;     // lip trills: the floor between their sidebands is partly sidebands
     constexpr double kTrillSweep = 0.03;    // relative change of the pitch over half a frame taken for granted in a lip trill
     constexpr double kNeper = 8.685889638065035;   // dB per neper
@@ -1790,7 +1792,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 hash ^= hash >> 15;
                 hash *= 2246822519u;
                 hash ^= hash >> 13;
-                const double low = 1.0 - smoothstep (k * fs / w.n, kFillFadeHz, kFillWholeHz);
+                const double low = (1.0 - kFillMiddle) * (1.0 - smoothstep (k * fs / w.n, kFillFadeHz, kFillWholeHz));
                 const double amount = (1.0 - low * clamp01 ((far - kFillNear) / (kFillFar - kFillNear))) * (whole ? kTrillFill : 1.0);
                 r.turn = std::polar (r.fill ? amount * fillGain : noiseGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
             }
