@@ -51,6 +51,9 @@ namespace
     constexpr double kAlikeFrom = 2.5, kAlikeTo = 4.5;         // Student's t of that distance over the odd harmonics
     constexpr int kLeastOdd = 5;                               // odd harmonics needed for the test
     constexpr double kAlikeSpread = 8.0;                       // dB: alternation lowers them all alike, a chord some and not others
+    constexpr double kDeepFrom = 6.0, kDeepTo = 12.0;          // dB: alternation this deep is believed in the first frame
+    constexpr double kJumpFrom = 3.0, kJumpTo = 9.0;           // dB: changes of its depth this large are followed at once
+    constexpr double kOddDip = 6.0;                            // dB: what the averaged depth may leave of the dip of an odd harmonic
     constexpr double kAlternation = 0.003, kAlternationAlone = 0.015; // shares of the energy that alternates (see alternationAt)
     // Noise between the harmonics of a rebuilt voice.
     constexpr double kOwnModulation = 0.25; // of the spacing: closer to its harmonic the residual is that harmonic's modulation
@@ -68,7 +71,13 @@ namespace
                                                                    // octave down, none from -5 semitones up
     constexpr double kLongFrameSeconds = 0.02; // frames at least this long keep fresh phases within a harmonic's band
     constexpr double kFreshNoiseFromRatio = 0.65; // the noise between the harmonics: fresh phases down to -7.5 semitones
-    constexpr double kFillOnHarmonics = 1.0; // less where the gaps fall on the old harmonics (new pitch a multiple of the old)
+    // The middle of the gaps is where the old harmonics were: breath there, among the strong low harmonics, is read (and
+    // heard) as the old pitch. Below the first frequency the fill fades out between these distances from the new harmonic
+    // (in old spacings), above the second one it is whole.
+    constexpr double kFillFadeHz = 500.0, kFillWholeHz = 1500.0;
+    constexpr double kFillNear = 0.6, kFillFar = 0.8;
+    constexpr double kTrillFill = 0.75;     // lip trills: the floor between their sidebands is partly sidebands
+    constexpr double kTrillSweep = 0.03;    // relative change of the pitch over half a frame taken for granted in a lip trill
     constexpr double kNeper = 8.685889638065035;   // dB per neper
 
     /** sum of e^{-j phi i}, i = a .. b - 1. */
@@ -1425,7 +1434,7 @@ void SpectralShifter::describeTract (int count, int channels, double f0Hz) noexc
         // distances up to 4.5 kHz, where the neighbours are within 40 dB of the strongest harmonic.
         if (! voice.lowered)
         {
-            double sum = 0.0, square = 0.0, evidence = 0.0;
+            double sum = 0.0, square = 0.0, evidence = 0.0, sure = 0.0;
             int n = 0;
             for (int h = 3; h < count && h * f0Hz < 4500.0; h += 2)
                 if (0.5 * (harmonicLog[(std::size_t) h - 2] + harmonicLog[(std::size_t) h]) > top - 40.0 / kNeper)
@@ -1439,11 +1448,14 @@ void SpectralShifter::describeTract (int count, int channels, double f0Hz) noexc
                     if (n >= kLeastOdd)
                     {
                         const double mean = sum / n, variance = std::max (0.0, square / n - mean * mean) * n / (n - 1) + 0.01;
-                        evidence = std::max (evidence, smoothstep (-mean / std::sqrt (variance / n), kAlikeFrom, kAlikeTo)
-                                                           * (1.0 - smoothstep (std::sqrt (variance) * kNeper, kAlikeSpread - 2.0, kAlikeSpread + 2.0)));
+                        const double here = smoothstep (-mean / std::sqrt (variance / n), kAlikeFrom, kAlikeTo)
+                                            * (1.0 - smoothstep (std::sqrt (variance) * kNeper, kAlikeSpread - 2.0, kAlikeSpread + 2.0));
+                        evidence = std::max (evidence, here);
+                        sure = std::max (sure, here * smoothstep (-mean * kNeper, kDeepFrom, kDeepTo));
                     }
                 }
-            voice.evidence = voice.leanValid && ! voice.newGrid ? voice.evidence + 0.3 * (evidence - voice.evidence) : evidence;
+            // Eased in from frame to frame, except deep alternation, which is no accident of one frame.
+            voice.evidence = voice.leanValid && ! voice.newGrid ? std::max (voice.evidence + 0.3 * (evidence - voice.evidence), sure) : evidence;
         }
         else
             voice.evidence = 1.0;
@@ -1467,12 +1479,24 @@ void SpectralShifter::describeTract (int count, int channels, double f0Hz) noexc
             // Eased in from frame to frame, except on a new grid: there the odd harmonics of the old one are gone, and
             // easing the alternation in from nothing let the new odd harmonics through at full level for two or three
             // frames, enough for the old pitch to come back (vocal fry an octave up: the series 25-30 dB down came out
-            // 13 dB down in the first frame).
-            level = voice.leanValid && ! voice.newGrid ? level + 0.5 * (target - level) : target;
+            // 13 dB down in the first frame). Large changes on the same grid are followed at once for the same reason.
+            level = voice.leanValid && ! voice.newGrid ? level + (0.5 + 0.5 * smoothstep (std::abs (target - level) * kNeper, kJumpFrom, kJumpTo)) * (target - level)
+                                                       : target;
             voice.alternates = voice.alternates || level < -0.4;
             harmonicLog[(std::size_t) h - 1] -= level;
         }
         voice.newGrid = false;
+        // The depth is an average over seven odd harmonics. One that is almost absent keeps the rest of its dip, and
+        // whatever is rebuilt from it is raised to the envelope with all its surroundings: by up to 26 dB, breath
+        // included, which in a vocal fry an octave up sounded at the old pitch. So the rest of the dip is limited.
+        if (voice.alternates && count > 1)
+            for (int h = 1; h <= count; h += 2)
+            {
+                if (voice.oddLevel[(std::size_t) h - 1] > -0.4)
+                    continue;
+                const double below = harmonicLog[(std::size_t) (h > 1 ? h - 2 : h)], above = harmonicLog[(std::size_t) (h < count ? h : h - 2)];
+                harmonicLog[(std::size_t) h - 1] = std::max (harmonicLog[(std::size_t) h - 1], 0.5 * (below + above) - kOddDip / kNeper);
+            }
         top = -1.0e300;
         for (int h = 0; h < count; ++h)
             top = std::max (top, harmonicLog[(std::size_t) h]);
@@ -1685,11 +1709,8 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     // 6 kHz of the input, 40-60 dB weaker in a voice.
     const int bins = w.n / 2 + 1;
     const double w0 = partialFreq[0], step = ratio * w0, toMain = (double) (mainBins - 1) / (bins - 1);
-    // When the new pitch is a multiple of the old one (an octave up: twice), the gaps lie on the old odd harmonics, and
-    // breath there would bring the old pitch back.
-    const double multiple = 12.0 * std::log2 (ratio / std::max (1.0, std::round (ratio)));
     const double noiseGain = w.incoherent * std::sqrt (0.25 * lay.overlap); // frames that do not add up coherently
-    const double fillGain = (lay.span >= kLongFrameSeconds * fs ? kFillLevel : 1.0) * noiseGain * (1.0 - (1.0 - kFillOnHarmonics) * std::exp (-0.5 * multiple * multiple / 0.36));
+    const double fillGain = (lay.span >= kLongFrameSeconds * fs ? kFillLevel : 1.0) * noiseGain;
     const int gaps = (int) ((bins - 1) / w0);
     // Fresh phases where coherent ones go wrong, in frames long enough to keep them within the band of a harmonic (the
     // 10.7 ms frames of Low Latency would spread them between the harmonics):
@@ -1743,7 +1764,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
             auto& r = rebuildRead[(std::size_t) k];
             r.from = -1;
             double d = k - shift - h * w0;
-            const double side = d < 0.0 ? -1.0 : 1.0;
+            const double side = d < 0.0 ? -1.0 : 1.0, far = std::abs (d) / w0;
             r.noise = std::abs (d) > (trillWaves >= kTrillWaves ? kTrillModulation : kOwnModulation) * w0;
             r.fill = false;
             int from = k - shift;
@@ -1769,7 +1790,9 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 hash ^= hash >> 15;
                 hash *= 2246822519u;
                 hash ^= hash >> 13;
-                r.turn = std::polar (r.fill ? fillGain : noiseGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
+                const double low = 1.0 - smoothstep (k * fs / w.n, kFillFadeHz, kFillWholeHz);
+                const double amount = (1.0 - low * clamp01 ((far - kFillNear) / (kFillFar - kFillNear))) * (whole ? kTrillFill : 1.0);
+                r.turn = std::polar (r.fill ? amount * fillGain : noiseGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
             }
         }
         auto& e = rebuildValue[(std::size_t) m];
@@ -1812,9 +1835,10 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 gapFloor[(std::size_t) g] = power / (hi - lo + 1);
             }
             // Where vibrato sweeps a harmonic across much of the gap, the middle holds the harmonic, not noise: there the
-            // noise is read as the share of the harmonics' level found in the gaps below, where they keep still.
+            // noise is read as the share of the harmonics' level found in the gaps below, where they keep still. A lip
+            // trill sweeps them back and forth within a frame: its slope is held at zero, its sweep is not.
             {
-                const double sweepPerHarmonic = 0.25 * w.n * std::abs (voice.slope) * w0;
+                const double sweepPerHarmonic = std::max (0.25 * w.n * std::abs (voice.slope), whole ? kTrillSweep : 0.0) * w0;
                 double share = -1.0;
                 for (int g = 0; g < gaps; ++g)
                 {
