@@ -190,8 +190,9 @@ void PsolaShifter::synthesise (int channels) noexcept
         }
 
         const double ta = m->voiced ? m->period : (double) uvPeriod;
-        const double r = m->voiced ? currentRatio : 1.0;
-        const double alpha = m->voiced ? std::clamp (currentAlpha, 0.5, 2.0) : 1.0;
+        const double r = m->voiced ? heldRatio (currentRatio, fs / m->period, currentTarget, currentAmount) : 1.0;
+        const double follow = currentAmount > 0.0 && formantFollow > 0.0 && m->voiced ? std::pow (r / currentRatio, formantFollow) : 1.0;
+        const double alpha = m->voiced ? std::clamp (currentAlpha * follow, 0.5, 2.0) : 1.0;
         const double ts = ta / std::max (r, 0.25);
         const double h = std::min (std::max (ta, 0.5 * ts), 1.0 * maxPeriod);
         const double ho = h / alpha;
@@ -216,7 +217,7 @@ void PsolaShifter::synthesise (int channels) noexcept
 }
 
 void PsolaShifter::process (const double* const* in, double* const* out, int numChannels, int numSamples,
-                            const double* ratio, const double* alpha, double* voiced) noexcept
+                            const double* ratio, const double* alpha, double* voiced, const double* targetHz, const double* amount) noexcept
 {
     const int channels = std::clamp (numChannels, 1, preparedChannels);
     const double aEnergy = onePoleCoefficient (0.0007, fs);
@@ -234,6 +235,8 @@ void PsolaShifter::process (const double* const* in, double* const* out, int num
         energy[(std::size_t) (t & ringMask)] = smoothedEnergy;
         currentRatio = ratio != nullptr ? ratio[i] : 1.0;
         currentAlpha = alpha != nullptr ? alpha[i] : 1.0;
+        currentTarget = targetHz != nullptr ? targetHz[i] : 0.0;
+        currentAmount = amount != nullptr ? amount[i] : 0.0;
 
         placeMarks();
         synthesise (channels);

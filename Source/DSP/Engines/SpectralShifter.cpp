@@ -81,6 +81,7 @@ namespace
     constexpr double kFillNear = 0.6, kFillFar = 0.8, kFillMiddle = 0.5;
     constexpr double kTrillFill = 0.75;     // lip trills: the floor between their sidebands is partly sidebands
     constexpr double kTrillSweep = 0.03;    // relative change of the pitch over half a frame taken for granted in a lip trill
+    constexpr double kHeldSeconds = 0.04;          // average of what a harmonic held on a note reads from the moving voice
     constexpr double kNeper = 8.685889638065035;   // dB per neper
 
     /** sum of e^{-j phi i}, i = a .. b - 1. */
@@ -137,7 +138,7 @@ void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int
         amplitude[(std::size_t) c].assign (kMaxPartials, {});
     }
     weight.assign ((std::size_t) accSize, 0.0);
-    controls.assign ((std::size_t) ringSize, { 1.0, 1.0 });
+    controls.assign ((std::size_t) ringSize, {});
     refSpectrum.assign ((std::size_t) maxBins, {});
     refResidual.assign ((std::size_t) maxBins, {});
     refAmplitude.assign (kMaxPartials, {});
@@ -349,7 +350,8 @@ void SpectralShifter::reset() noexcept
 
 //==================================================================================================
 void SpectralShifter::process (const double* const* in, double* const* out, int numChannels, int numSamples,
-                               const double* ratioPerSample, const double* formantRatioPerSample, double* severalNotesPerSample) noexcept
+                               const double* ratioPerSample, const double* formantRatioPerSample, double* severalNotesPerSample,
+                               const double* targetHzPerSample, const double* targetAmountPerSample) noexcept
 {
     const int channels = std::clamp (numChannels, 1, preparedChannels);
     const double inv = 1.0 / channels;
@@ -364,12 +366,13 @@ void SpectralShifter::process (const double* const* in, double* const* out, int 
             ref += in[c][i];
         }
         detectOnset (ref * inv);
+        const bool target = targetHzPerSample != nullptr && targetAmountPerSample != nullptr;
         controls[(std::size_t) (t & ringMask)] = { ratioPerSample != nullptr ? ratioPerSample[i] : 1.0,
-                                                   formantRatioPerSample != nullptr ? formantRatioPerSample[i] : 1.0 };
+                                                   formantRatioPerSample != nullptr ? formantRatioPerSample[i] : 1.0,
+                                                   target ? targetHzPerSample[i] : 0.0, target ? targetAmountPerSample[i] : 0.0 };
         if ((t + 1) % hopSize == 0)
         {
-            const auto& control = controls[(std::size_t) (std::max (0LL, t - lay.reach + 1 + controlLead) & ringMask)];
-            processFrame (channels, control.first, control.second);
+            processFrame (channels, controls[(std::size_t) (std::max (0LL, t - lay.reach + 1 + controlLead) & ringMask)]);
         }
         const std::size_t o = (std::size_t) ((t - lat) & accMask);
         const double w = weight[o];
@@ -678,8 +681,11 @@ double SpectralShifter::gainAt (double hz) const noexcept
 }
 
 //==================================================================================================
-void SpectralShifter::processFrame (int channels, double ratio, double formantRatio) noexcept
+void SpectralShifter::processFrame (int channels, const Control& control) noexcept
 {
+    double ratio = control.ratio;
+    const double formantRatio = control.formantRatio;
+    const bool held = control.targetAmount > 0.0 && control.targetHz > 0.0;
     const long long c = t - lay.reach + 1;
     const int half = lay.span / 2;
 
@@ -704,7 +710,6 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     const double fade = std::max (8.0, kGateSamples48k * fs / 48000.0);
     const bool splitLeft = c - before < half + (long long) fade, splitRight = after - c < half;
 
-    const bool identity = std::abs (ratio - 1.0) < 1.0e-9;
     onsetClock = fresh ? (ratio - 1.0) * (double) (c - before) / fs : onsetClock + (ratio - 1.0) * hopSize / fs;
     onsetAge = (double) (c - before) / fs;
 
@@ -776,7 +781,14 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
         v.transient = fresh;
         v.tonality = harmonicActive ? 0.0 : polyTonal;
         v.severalNotes = chordConfirmed;
+        v.targetHz = held ? control.targetHz : 0.0;
+        v.targetAmount = held ? control.targetAmount : 0.0;
         frameCallback (v);
+        if (held)
+        {
+            onsetClock += (v.ratio - ratio) * (fresh ? (double) (c - before) : (double) hopSize) / fs;
+            ratio = v.ratio;
+        }
         f0 = v.f0Hz;
         confidence = v.f0Confidence;
         f0Time = v.f0Time;
@@ -795,7 +807,8 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     for (int k = 0; k < mainBins && unity; ++k)
         unity = gain[(std::size_t) k] == 1.0;
 
-    if (identity && unity)
+    const bool identity = std::abs (ratio - 1.0) < 1.0e-9;
+    if (identity && unity && ! (held && f0 > 0.0 && confidence >= 0.5))
     {
         outputCentre = c;
         // The input itself, weighted by p: overlap-added frames return it exactly. Rotations start from
@@ -838,7 +851,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
             gate = gateFor (bank->windows[(std::size_t) order], gated);
             loadSpectra (order, channels, c, gate);
         }
-        done = harmonicFrame (channels, ratio, f0, f0Time, gated, fresh);
+        done = harmonicFrame (channels, control, f0, f0Time, gated, fresh);
     }
     if (! done)
     {
@@ -852,7 +865,8 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
                 gate = gateFor (bank->windows[(std::size_t) order], gated);
                 loadSpectra (order, channels, c, gate);
             }
-            genericFrame (channels, ratio, periodic && ! severalNotes ? f0 : 0.0, gated, fresh);
+            // Several notes have no single pitch to hold: they keep the plain ratio.
+            genericFrame (channels, held && severalNotes ? control.ratio : ratio, periodic && ! severalNotes ? f0 : 0.0, gated, fresh);
         }
     }
     if (done)
@@ -978,8 +992,9 @@ bool SpectralShifter::tracksHarmonic (double hz) const noexcept
     return distance < kInharmonicCents * kInharmonicCents * energy;
 }
 
-bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept
+bool SpectralShifter::harmonicFrame (int channels, const Control& control, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept
 {
+    double ratio = control.ratio;
     const auto& w = bank->windows[(std::size_t) specOrder];
     const int bins = w.n / 2 + 1;
     const double hop = hopSize, binsPerHz = w.n / fs;
@@ -1229,6 +1244,13 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
     }
     reference = voice.hz * (1.0 + voice.slope * ahead);
 
+    // Held on a note: the ratio that takes the voice there at this instant. The grid of a creaky voice lies an octave
+    // below the pitch that is heard.
+    const bool held = control.targetAmount > 0.0 && control.targetHz > 0.0;
+    const double octave = voice.lowered ? 2.0 : 1.0;
+    if (held)
+        ratio = heldRatio (control.ratio, octave * reference, control.targetHz, control.targetAmount);
+
     // Where the envelope of output harmonic m comes from, in harmonics of the input.
     auto sourceOf = [&] (int m) {
         const double toMain = (double) (mainBins - 1) / (bins - 1), at = ratio * m * partialFreq[0] * toMain;
@@ -1242,7 +1264,15 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
         // lie w.centre before them.
         const double advance = kTwoPi * voice.hz * (1.0 - voice.slope * w.centre) * hop / fs;
         // Kept modulo 4 pi, so that half of it is defined modulo 2 pi.
-        voice.rotation = 2.0 * princarg (0.5 * (voice.rotation + (ratio - 1.0) * advance));
+        double turn = (ratio - 1.0) * advance;
+        if (held && ratio > 0.1251 && ratio < 7.99)
+        {
+            // The output's fundamental advances by the phase of the note itself (its mean between the two references while
+            // it glides), not by r times what was measured of the input: it stands still whatever the voice does.
+            const double note = kTwoPi * std::sqrt (control.targetHz * (voice.previousTarget > 0.0 ? voice.previousTarget : control.targetHz)) / octave * hop / fs;
+            turn = std::exp ((1.0 - control.targetAmount) * std::log (control.ratio * advance) + control.targetAmount * std::log (note)) - advance;
+        }
+        voice.rotation = 2.0 * princarg (0.5 * (voice.rotation + turn));
         voice.turn = 2.0 * princarg (0.5 * (voice.turn + advance)); // modulo 4 pi, for a change of octave
     }
     else
@@ -1290,6 +1320,14 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
     voice.order = specOrder;
     voice.count = count;
     voice.reference = voice.previousReference = reference;
+    if (held && rebuild)
+    {
+        // A held harmonic stands at one frequency while the voice's harmonics sweep past it: what is read there flutters
+        // with them (the envelope is only known at the harmonics). It is averaged over 40 ms, less while the note glides.
+        const double moved = voice.previousTarget > 0.0 && wasValid && ! restart ? 12.0 * std::abs (std::log2 (control.targetHz / voice.previousTarget)) : 1.0e3;
+        voice.heldFollow = std::max (1.0 - std::exp (-hop / (kHeldSeconds * fs)), std::min (1.0, moved * kHeldSeconds * fs / hop / 2.0));
+    }
+    voice.previousTarget = held ? control.targetHz : 0.0;
     for (int h = 1; h <= count; ++h)
     {
         voice.phase[(std::size_t) h - 1] = harmonicPhase[(std::size_t) h - 1];
@@ -1298,7 +1336,7 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
 
     if (rebuild)
     {
-        rebuildVoice (w, channels, ratio, count, partialFreq[0] / binsPerHz, gated);
+        rebuildVoice (w, channels, ratio, count, partialFreq[0] / binsPerHz, gated, held ? control.targetAmount : 0.0);
         trackCount = count;
         for (int h = 1; h <= count; ++h)
         {
@@ -1722,7 +1760,7 @@ void SpectralShifter::changeOctave (double factor) noexcept
     voice.meanCents = voice.spreadCents2 = 0.0;
 }
 
-void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated) noexcept
+void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated, double still) noexcept
 {
     // Every output harmonic is built from what the input has at the same place of the envelope: level and phase of the
     // tract between the two nearest harmonics, and the surroundings (modulation, noise) of the nearest one. Moving
@@ -1752,6 +1790,36 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     // sidebands lend it, and its pitch with it.
     const bool whole = trillWaves >= kTrillWaves && ! gated;
 
+    // Held on a note: how much of each harmonic of the voice its own movement within the frame has spread into the bins
+    // around it (above the noise), as a gain in natural log. A shifted voice takes that along as the modulation of the
+    // harmonic; a held one must not move, so the harmonic gets the energy back instead: vibrato of 110 cents took 7 dB off
+    // it above 3 kHz.
+    if (still > 0.0)
+        for (int h = 1; h <= std::min (count, (int) harmonicSpread.size() - 1); ++h)
+        {
+            const int lo = std::max (0, (int) std::ceil ((h - 0.5) * w0)), hi = std::min (bins - 1, (int) ((h + 0.5) * w0));
+            double spread = 0.0, line = 1.0e-30, least = 1.0e300;
+            for (int ch = 0; ch < (channelsEqual ? 1 : channels) && ! gated; ++ch)
+            {
+                const Complex* r = channelsEqual ? refResidual.data() : residual[(std::size_t) ch].data();
+                for (int k = lo; k <= hi; ++k)
+                    spread += std::norm (r[k]);
+                for (const double middle : { h - 0.5, h + 0.5 })
+                {
+                    const int k = std::clamp ((int) std::lround (middle * w0), 1, bins - 2);
+                    least = std::min (least, (std::norm (r[k - 1]) + std::norm (r[k]) + std::norm (r[k + 1])) / 3.0);
+                }
+                line += std::norm ((channelsEqual ? refAmplitude.data() : amplitude[(std::size_t) ch].data())[h - 1]) * lobeEnergy[(std::size_t) h - 1];
+            }
+            harmonicSpread[(std::size_t) h] = gated ? 0.0 : std::min (1.5, 0.5 * std::log1p (std::max (0.0, spread - least * (hi - lo + 1) * (channelsEqual ? 1 : channels)) / line));
+        }
+    const auto spreadAt = [&] (double u) {
+        const double x = std::clamp (u, 1.0, (double) std::min (count, (int) harmonicSpread.size() - 1));
+        const int i = std::min ((int) x, std::max (1, std::min (count, (int) harmonicSpread.size() - 1) - 1));
+        const double b = harmonicSpread[(std::size_t) std::min (i + 1, std::min (count, (int) harmonicSpread.size() - 1))];
+        return harmonicSpread[(std::size_t) i] + (x - i) * (b - harmonicSpread[(std::size_t) i]);
+    };
+
     // 1. What does not depend on the channel, worked out once: per output harmonic the input harmonic it is read
     //    around, its value and its bins; per bin where it is read, whether it is noise, and the fresh phase of a filled gap.
     int made = 0;
@@ -1769,12 +1837,22 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
         Complex c (std::exp (tone), 0.0);
         if (m > 0 && h > 0)
         {
-            const double level = h <= count ? tractLevel (u, count) - harmonicLog[(std::size_t) h - 1] : 0.0;
+            const double level = h <= count ? tractLevel (u, count) - harmonicLog[(std::size_t) h - 1] + (still > 0.0 ? still * spreadAt (u) : 0.0) : 0.0;
             // The alternation belongs to the source: harmonic m has that of harmonic m of the input.
             const double odd = at (voice.oddLevel, m, count) - at (voice.oddLevel, h, count), turn = at (voice.oddPhase, m, count) - at (voice.oddPhase, h, count);
             c = std::polar (std::exp (std::min (level + odd, 3.0) + tone),
                             whole ? m * voice.rotation + (m - h) * voice.turn
                                   : m * voice.rotation + (m - h) * voice.turn + turn + tractPhase (u, count, f0Hz) - tractPhase (h, count, f0Hz));
+            if (still > 0.0 && ! whole && h <= count && m < (int) heldLevel.size())
+            {
+                const double own = std::min (level + odd, 3.0) + harmonicLog[(std::size_t) h - 1], phase = tractPhase (u, count, f0Hz) + at (voice.oddPhase, m, count);
+                auto& meanLevel = heldLevel[(std::size_t) m];
+                auto& meanPhase = heldPhase[(std::size_t) m];
+                const double follow = m < voice.heldCount ? voice.heldFollow : 1.0; // one that was not there starts as read
+                meanLevel += follow * (own - meanLevel);
+                meanPhase = princarg (meanPhase + follow * princarg (phase - meanPhase));
+                c *= std::polar (std::exp (still * std::clamp (meanLevel - own, -3.0, 3.0)), still * princarg (meanPhase - phase));
+            }
         }
         const int shift = (int) std::lround (target - h * w0);
         for (int k = lo; k <= hi; ++k)
@@ -1833,6 +1911,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
         }
         made = m + 1;
     }
+    voice.heldCount = still > 0.0 && ! whole ? made : 0;
 
     // 2. Per channel.
     for (int ch = 0; ch < (channelsEqual ? 1 : channels); ++ch)
@@ -1896,14 +1975,19 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 if (r.from < 0)
                     continue;
                 Complex v = source[r.from];
-                if (r.noise && ! gated && gaps > 0)
+                // Close to a harmonic the residual is its modulation: how the voice's own pitch moves within the frame.
+                // A voice held on a note must not move: there it counts as noise too, by the share it is held.
+                if ((r.noise || still > 0.0) && ! gated && gaps > 0)
                 {
                     const double at = std::clamp (r.from / w0 - 0.5, 0.0, (double) (gaps - 1));
                     const int g = std::min ((int) at, std::max (0, gaps - 2));
                     const double floor = gapFloor[(std::size_t) g] + (at - g) * (gapFloor[(std::size_t) std::min (g + 1, gaps - 1)] - gapFloor[(std::size_t) g]);
                     const double power = std::norm (v);
                     if (power > kNoiseCeiling * floor)
-                        v *= std::sqrt (kNoiseCeiling * floor / power);
+                    {
+                        const double limit = std::sqrt (kNoiseCeiling * floor / power);
+                        v *= r.noise ? limit : 1.0 + still * (limit - 1.0);
+                    }
                 }
                 if (r.turned)
                     v *= r.turn;

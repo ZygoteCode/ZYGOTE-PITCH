@@ -100,6 +100,18 @@ struct ZiptaParameters
     double lfoPhase = -1.0;          // >= 0: phase (0..1) imposed by the host transport, else free-running
 
     double midiPitchOffset = 0.0;    // semitones from MIDI pitch bend / notes (set by the plugin)
+    double midiNoteOffset = 0.0;     // the part of it that comes from notes (relative to middle C): what GLIDE smooths
+    int midiNote = -1;               // the key that is down (the last one), -1 = none: the note FIXED NOTE holds
+    bool midiLegato = false;         // that key came, or came back, while another one was down
+
+    // FIXED NOTE: one voice is held on a note whatever it sings. PITCH, FINE, bend and LFO move the note.
+    bool fixedNote = false;
+    double fixedPitch = 48.0;        // MIDI note number held while no key is down (69 = A4 = 440 Hz)
+    double fixedAmount = 1.0;        // 0..1: how much of the sung melody is taken out
+    // GLIDE: the way from one note to the next, for MIDI notes and for the fixed note.
+    bool glide = false;
+    double glideSeconds = 0.12;      // time from note to note, whatever the interval
+    bool glideLegato = false;        // only between keys that overlap
 
     double mix = 1.0;                // 0..1
     bool autoLevel = true;           // keep the loudness of the output at that of the input

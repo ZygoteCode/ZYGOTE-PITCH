@@ -118,13 +118,39 @@ private:
     std::array<Stream, 2> streams;
 
     // Per-chunk buffers.
-    std::vector<double> ratioBuf, alphaBuf;
+    std::vector<double> ratioBuf, alphaBuf, targetBuf, amountBuf, granularBuf;
     std::array<std::vector<double>, kMaxChannels> dryIn, wet;
     std::array<DelayLine, kMaxChannels> dryDelay;
     LoudnessMatcher loudness;
 
     // Smoothed controls and temporal continuity.
     double pitchSemis = 0.0, formantSemis = 0.0, aParam = 0.0;
+    /** What is left of the way from the previous note to the new one (semitones), run off linearly. */
+    struct Glide
+    {
+        double offset = 0.0, step = 0.0;
+        int left = 0;
+        void start (double jump, double samples) noexcept
+        {
+            offset += jump;
+            left = (int) samples;
+            step = left > 0 ? offset / left : 0.0;
+            if (left <= 0)
+                offset = 0.0;
+        }
+        void stop() noexcept { offset = step = 0.0; left = 0; }
+        double next() noexcept
+        {
+            if (left > 0)
+                offset = --left > 0 ? offset - step : 0.0;
+            return offset;
+        }
+    };
+    Glide keyGlide, noteGlide;          // of the transposition by MIDI notes, and of the fixed note
+    double noteSemis = 48.0;            // the fixed note, smoothed (MIDI note number)
+    double heldAmount = 0.0;            // FIXED NOTE, smoothed: 0 = the plain transposition, exactly
+    [[nodiscard]] double noteTarget (const ZiptaParameters& p) const noexcept { return p.midiNote >= 0 ? (double) p.midiNote : p.fixedPitch; }
+    [[nodiscard]] double shiftOf (double f0Hz) const noexcept; // semitones the voice is moved by now
     double mixNow = 1.0, gainNow = 1.0, bypassMix = 0.0, bypassStep = 0.0, aGain = 0.0;
     double neutralMix = 0.0; // 1: nothing to change, the delayed input passes
     double fadeIn = 1.0, fadeStep = 0.0;

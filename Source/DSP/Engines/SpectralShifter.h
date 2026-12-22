@@ -68,6 +68,8 @@ public:
         int numBins = 0;
         double ratio = 1.0;
         double formantRatio = 1.0;            // passed through from the caller
+        double targetHz = 0.0;                // a note the output is held on (0 = none), and how much of the way there:
+        double targetAmount = 0.0;            // the callback turns ratio into the one that takes f0Hz to it (heldRatio)
         long long centreTime = 0;             // input time of the frame's reference
         long long endTime = 0;                // input time of the newest sample
         double levelPower = 0.0;              // mean power within the span
@@ -103,9 +105,11 @@ public:
 
     /** ratio and formant ratio are sampled at frame boundaries. severalNotesPerSample receives 1 while the material
         is periodic for the tracker but its partials do not belong to one note (the state of the frame whose
-        reference lies reach - 1 samples before the sample). */
+        reference lies reach - 1 samples before the sample). With targetHz and targetAmount (0..1) one voice is held on
+        a note whatever it sings; what has no single pitch keeps the ratio. */
     void process (const double* const* in, double* const* out, int numChannels, int numSamples, const double* ratioPerSample,
-                  const double* formantRatioPerSample = nullptr, double* severalNotesPerSample = nullptr) noexcept;
+                  const double* formantRatioPerSample = nullptr, double* severalNotesPerSample = nullptr,
+                  const double* targetHzPerSample = nullptr, const double* targetAmountPerSample = nullptr) noexcept;
 
     [[nodiscard]] int latency() const noexcept { return lay.reach + lay.span / 2 - 1; }
     [[nodiscard]] int hop() const noexcept { return hopSize; }
@@ -173,6 +177,9 @@ private:
         double reference = 0.0;              // f0 at the reference
         double previousReference = 0.0;
         double rotation = 0.0;               // D
+        double previousTarget = 0.0;         // the note the last frame was held on (Hz), 0 = none
+        double heldFollow = 1.0;             // held on a note: share of a new reading that its harmonics take per frame
+        int heldCount = 0;                   // and how many of them have an average already
         double turn = 0.0;                   // phase of the input's fundamental, advanced with f0
         double lean = 0.0;                   // linear phase of the tract against turn (radians per harmonic), continuous
         bool leanValid = false;
@@ -196,7 +203,8 @@ private:
         long long blockedUntil = 0, chordUntil = 0; // no harmonic mode before this time; several notes until
     };
 
-    void processFrame (int channels, double ratio, double formantRatio) noexcept;
+    struct Control { double ratio = 1.0, formantRatio = 1.0, targetHz = 0.0, targetAmount = 0.0; };
+    void processFrame (int channels, const Control& control) noexcept;
     void detectOnset (double reference) noexcept;
     void detectTrill() noexcept;
     [[nodiscard]] Layout checked (const Layout& layout) const noexcept;
@@ -213,7 +221,7 @@ private:
     static void translate (const Complex* from, Complex* to, int lo, int hi, int shift, double angle, const double* g, int bins) noexcept;
     void gridGain (int bins) noexcept;
     [[nodiscard]] double attackShare (long long when) const noexcept;
-    bool harmonicFrame (int channels, double ratio, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept;
+    bool harmonicFrame (int channels, const Control& control, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept;
     [[nodiscard]] double refineF0 (double hz, int bins) const noexcept;
     [[nodiscard]] bool tracksHarmonic (double hz) const noexcept;
     [[nodiscard]] bool voiceMayStart (double f0, double confidence, long long c) const noexcept;
@@ -230,7 +238,7 @@ private:
     [[nodiscard]] double tractLevel (double u, int count) const noexcept;
     [[nodiscard]] double tractPhase (double u, int count, double f0Hz) const noexcept;
     [[nodiscard]] double onMainGrid (const std::vector<double>& v, double bin) const noexcept;
-    void rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated) noexcept;
+    void rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated, double still) noexcept;
     void genericFrame (int channels, double ratio, double harmonicHz, bool gated, bool fresh) noexcept;
     int chooseOrder (int channels, long long c, long long room) noexcept;
     [[nodiscard]] double gainAt (double hz) const noexcept;
@@ -250,7 +258,7 @@ private:
 
     std::array<std::vector<double>, kMaxChannels> ring, acc;
     std::vector<double> weight;
-    std::vector<std::pair<double, double>> controls; // ratio and formant ratio of the last samples
+    std::vector<Control> controls;           // of the last samples
     int controlLead = 0;
     int ringMask = 0, accMask = 0;
     long long t = -1;                        // newest input time
@@ -281,6 +289,8 @@ private:
     std::vector<Complex> tractSpectrum;
     std::array<double, kMaxPartials> harmonicLog {}, harmonicExtra {}; // ln level; phase beyond minimum phase and lean
     std::vector<double> gapFloor;                        // noise between the harmonics (mean power per gap)
+    std::array<double, kMaxPartials + 1> harmonicSpread {}; // held note: what the voice's movement spread around harmonic h (ln)
+    std::array<double, 512> heldLevel {}, heldPhase {};  // held note: averaged tract at output harmonic m (ln, radians)
     struct RebuildRead { int from = -1; bool noise = false, fill = false, turned = false; Complex turn {}; }; // per output bin of a rebuilt voice
     struct RebuildValue { Complex c {}, turn {}; double target = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
     std::vector<RebuildRead> rebuildRead;

@@ -24,6 +24,15 @@ inline constexpr double kTwoPi = 2.0 * std::numbers::pi;
 [[nodiscard]] inline double powerToDb (double p) noexcept { return 10.0 * std::log10 (std::max (p, 1.0e-12)); }
 [[nodiscard]] inline double dbToAmplitude (double db) noexcept { return std::pow (10.0, db / 20.0); }
 
+/** Held on a note: the ratio that takes f0Hz the share `amount` of the way (in log frequency) from ratio f0Hz to
+    targetHz, within three octaves. amount 0, or no pitch: the ratio itself. */
+[[nodiscard]] inline double heldRatio (double ratio, double f0Hz, double targetHz, double amount) noexcept
+{
+    if (! (amount > 0.0 && f0Hz > 0.0 && targetHz > 0.0 && ratio > 0.0))
+        return ratio;
+    return std::clamp (std::exp ((1.0 - amount) * std::log (ratio) + amount * std::log (targetHz / f0Hz)), 0.125, 8.0);
+}
+
 template <typename T>
 [[nodiscard]] constexpr T clamp01 (T x) noexcept
 {

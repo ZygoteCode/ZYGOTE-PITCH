@@ -1,8 +1,10 @@
 // zpitch_render - offline renderer driven by the Python validation suite (Analysis/Python).
 //
 //   zpitch_render --in in.wav --out out.wav [--set key=value ...]
-//                 [--block N | --random-blocks SEED] [--align] [--monitor monitor.json]
+//                 [--block N | --random-blocks SEED] [--align] [--monitor monitor.json] [--keys 0.5:57,1.0:60,2.0:-]
 //
+// --keys plays MIDI notes at the given times (seconds : note number, "-" = every key up), as the plug-in would with
+// MIDI set to notes.
 // --align removes the reported latency (the output is flushed with silence so it has the input's
 // length and is time-aligned with it). A sidecar <out>.json records the settings, the latency and
 // the DSP version, so every measurement is traceable. --monitor writes every ZIPTA monitor
@@ -32,6 +34,7 @@ struct Options
 {
     std::string in, out, monitor;
     std::vector<std::pair<std::string, std::string>> sets;
+    std::vector<std::pair<double, int>> keys; // seconds, MIDI note (-1 = none)
     int block = 512;
     bool randomBlocks = false, align = false;
     unsigned seed = 0;
@@ -43,9 +46,11 @@ void usage()
                   "zpitch_render (ZIPTA DSP %s)\n"
                   "usage: zpitch_render --in in.wav --out out.wav [--set key=value ...]\n"
                   "                     [--block N | --random-blocks SEED] [--align] [--monitor monitor.json]\n"
+                  "                     [--keys seconds:note,seconds:-,...]\n"
                   "keys: pitch fine formant preserve mode quality algorithm stereo integrity transient consonants\n"
                   "      breath brightness tilt intensity smoothness f1shift..f4shift f1gain..f4gain lfoRate\n"
-                  "      lfoPitch lfoFormant midiOffset mix output autoLevel bypass (enums by name or index)\n",
+                  "      lfoPitch lfoFormant midiOffset fixedNote note fixedAmount glide glideTime glideLegato mix output\n"
+                  "      autoLevel bypass (enums by name or index)\n",
                   DspInfo::versionString());
 }
 
@@ -85,6 +90,17 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--out") o.out = next();
         else if (a == "--monitor") o.monitor = next();
         else if (a == "--align") o.align = true;
+        else if (a == "--keys")
+        {
+            std::stringstream list (next());
+            for (std::string item; std::getline (list, item, ',');)
+            {
+                const auto colon = item.find (':');
+                if (colon == std::string::npos) return false;
+                const std::string note = item.substr (colon + 1);
+                o.keys.emplace_back (std::atof (item.c_str()), note == "-" ? -1 : std::atoi (note.c_str()));
+            }
+        }
         else if (a == "--block") o.block = std::max (1, std::atoi (next().c_str()));
         else if (a == "--random-blocks") { o.randomBlocks = true; o.seed = (unsigned) std::strtoul (next().c_str(), nullptr, 10); }
         else if (a == "--set")
@@ -132,6 +148,15 @@ bool apply (const Options& o, ZiptaParameters& p, std::string& error)
     setters["lfopitch"] = num (p.pitchLfoDepth);
     setters["lfoformant"] = num (p.formantLfoDepth);
     setters["midioffset"] = num (p.midiPitchOffset);
+    auto flag = [] (bool& target) {
+        return [&target] (const std::string& v) { target = v == "1" || lower (v) == "true" || lower (v) == "on"; return true; };
+    };
+    setters["fixednote"] = flag (p.fixedNote);
+    setters["note"] = num (p.fixedPitch);
+    setters["fixedamount"] = num (p.fixedAmount);
+    setters["glide"] = flag (p.glide);
+    setters["glidetime"] = num (p.glideSeconds);
+    setters["glidelegato"] = flag (p.glideLegato);
     setters["mix"] = num (p.mix);
     setters["output"] = num (p.outputGainDb);
     setters["autolevel"] = [&p] (const std::string& v) { p.autoLevel = v == "1" || lower (v) == "true" || lower (v) == "on"; return true; };
@@ -215,9 +240,22 @@ int main (int argc, char** argv)
     MonitorSnapshot snap;
     std::mt19937 rng (o.seed);
     std::uniform_int_distribution<int> lengths (1, 2048);
+    std::size_t nextKey = 0;
     for (int off = 0; off < total;)
     {
-        const int len = std::min (total - off, o.randomBlocks ? lengths (rng) : o.block);
+        int len = std::min (total - off, o.randomBlocks ? lengths (rng) : o.block);
+        while (nextKey < o.keys.size() && (int) std::lround (o.keys[nextKey].first * in.sampleRate) <= off)
+        {
+            // As the plug-in does at a MIDI event: the block is split there and the note handed over.
+            const int note = o.keys[nextKey++].second;
+            p.midiPitchOffset += (note >= 0 ? note - 60.0 : 0.0) - p.midiNoteOffset;
+            p.midiNoteOffset = note >= 0 ? note - 60.0 : 0.0;
+            p.midiLegato = note >= 0 && p.midiNote >= 0;
+            p.midiNote = note;
+            z.setParameters (p);
+        }
+        if (nextKey < o.keys.size())
+            len = std::min (len, (int) std::lround (o.keys[nextKey].first * in.sampleRate) - off);
         float* ptr[ZiptaProcessor::kMaxChannels] {};
         for (int c = 0; c < channels; ++c)
             ptr[c] = buf[(std::size_t) c].data() + off;

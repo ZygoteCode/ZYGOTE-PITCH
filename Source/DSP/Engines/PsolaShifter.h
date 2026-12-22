@@ -57,9 +57,13 @@ public:
 
     /** ratio / alpha per sample (sampled when a grain is created). voiced (optional) receives, per
         output sample, the window-weighted share of grains taken from voiced marks: 1 where the output
-        is transposed, 0 where unvoiced input passes at its own pitch (used by the hybrid blend). */
+        is transposed, 0 where unvoiced input passes at its own pitch (used by the hybrid blend).
+        With targetHz and amount (0..1) voiced grains are set at the period of that note instead (heldRatio). */
     void process (const double* const* in, double* const* out, int numChannels, int numSamples,
-                  const double* ratio, const double* alpha, double* voiced = nullptr) noexcept;
+                  const double* ratio, const double* alpha, double* voiced = nullptr,
+                  const double* targetHz = nullptr, const double* amount = nullptr) noexcept;
+    /** How much the formants follow the pitch, 0..1: alpha holds that for the ratio, a held note adds its own part. */
+    void setFormantFollow (double share) noexcept { formantFollow = share; }
 
     [[nodiscard]] int latency() const noexcept { return latencySamples; }
     [[nodiscard]] double lastSpliceMismatch() const noexcept { return spliceMismatch; }
@@ -94,6 +98,7 @@ private:
     long long candidateSince = -1;          // first mark of the current run of agreeing candidates
     double nextSynth = 0.0;      // next synthesis mark (input-time axis)
     double currentRatio = 1.0, currentAlpha = 1.0;
+    double currentTarget = 0.0, currentAmount = 0.0, formantFollow = 0.0;
     double spliceMismatch = 0.0;
     double smoothedEnergy = 0.0;
     PitchQuery pitchQuery;

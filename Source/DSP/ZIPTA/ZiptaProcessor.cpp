@@ -170,6 +170,9 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
         setupStream (st, s);
     }
     ratioBuf.assign (kControlInterval, 1.0);
+    targetBuf.assign (kControlInterval, 0.0);
+    amountBuf.assign (kControlInterval, 0.0);
+    granularBuf.assign (kControlInterval, 1.0);
     alphaBuf.assign (kControlInterval, 1.0);
     for (int c = 0; c < kMaxChannels; ++c)
     {
@@ -231,6 +234,8 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         v.f0Hz = e.voiced ? e.f0Hz : 0.0;
         v.f0Confidence = e.voiced ? e.confidence : 0.0;
         v.f0Time = e.describes;
+        if (e.voiced && e.confidence >= 0.5 && ! v.severalNotes)
+            v.ratio = heldRatio (v.ratio, e.f0Hz, v.targetHz, v.targetAmount);
         if (v.gain == nullptr)
             return;
         const bool voiced = e.voiced && ! v.severalNotes;
@@ -330,10 +335,14 @@ void ZiptaProcessor::reset() noexcept
     suggestedQuality = QualityMode::Count;
     pitchSemis = std::clamp (params.pitchSemitones + params.pitchCents / 100.0 + params.midiPitchOffset, -36.0, 36.0);
     formantSemis = std::clamp (params.formantSemitones, -36.0, 36.0);
+    keyGlide.stop();
+    noteGlide.stop();
+    heldAmount = params.fixedNote ? params.fixedAmount : 0.0;
+    noteSemis = std::clamp (noteTarget (params) + params.pitchSemitones + params.pitchCents / 100.0 + params.midiPitchOffset - params.midiNoteOffset, 0.0, 136.0);
     mixNow = params.mix;
     gainNow = dbToAmplitude (params.outputGainDb);
     bypassMix = params.bypass ? 1.0 : 0.0;
-    neutralMix = pitchSemis == 0.0 && formantSemis == 0.0 ? 1.0 : 0.0;
+    neutralMix = pitchSemis == 0.0 && formantSemis == 0.0 && heldAmount == 0.0 ? 1.0 : 0.0;
     fadeIn = 1.0;
     lfoPhase = 0.0;
     sampleCounter = 0;
@@ -388,6 +397,24 @@ void ZiptaProcessor::setParameters (const ZiptaParameters& p) noexcept
     q.pitchLfoDepth = std::clamp (p.pitchLfoDepth, 0.0, 24.0);
     q.formantLfoDepth = std::clamp (p.formantLfoDepth, 0.0, 24.0);
     q.midiPitchOffset = std::clamp (p.midiPitchOffset, -48.0, 48.0);
+    q.midiNoteOffset = std::clamp (p.midiNoteOffset, -48.0, 48.0);
+    q.midiNote = std::clamp (p.midiNote, -1, 127);
+    q.fixedPitch = std::clamp (p.fixedPitch, 0.0, 127.0);
+    q.fixedAmount = clamp01 (p.fixedAmount);
+    q.glideSeconds = std::clamp (p.glideSeconds, 0.001, 10.0);
+    if (prepared)
+    {
+        // A new note: the way from the old one is run off in the time of GLIDE, or at once (the smoothing of the controls
+        // still rounds the step). GLIDE switched off in the middle of a glide ends it.
+        auto move = [&] (Glide& g, double from, double to, bool byKey) {
+            if (! q.glide)
+                g.stop();
+            else if (to != from)
+                g.start (from - to, ! q.glideLegato || ! byKey || q.midiLegato ? q.glideSeconds * fs : 0.0);
+        };
+        move (keyGlide, params.midiNoteOffset, q.midiNoteOffset, true);
+        move (noteGlide, noteTarget (params), noteTarget (q), params.midiNote != q.midiNote);
+    }
     q.mix = clamp01 (p.mix);
     q.outputGainDb = std::clamp (p.outputGainDb, -48.0, 24.0);
     params = q;
@@ -437,19 +464,43 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
     auto& A = streams[0];
     auto& B = streams[1];
 
-    // 1. Smoothed pitch and formant controls (log domain) with the LFO.
+    // 1. Smoothed pitch and formant controls (log domain) with the LFO; the note of FIXED NOTE. While it is off and has
+    //    faded out, the engines get no note at all and do exactly what they did without it.
+    const bool holding = params.fixedNote || heldAmount > 0.0;
+    if (! holding)
+        noteGlide.stop();
+    const double* targetHz = holding ? targetBuf.data() : nullptr;
+    const double* targetAmount = holding ? amountBuf.data() : nullptr;
     const double lfoInc = params.lfoRateHz / fs;
     for (int n = 0; n < len; ++n)
     {
         lfoPhase += lfoInc;
         lfoPhase -= std::floor (lfoPhase);
         const double lfo = std::sin (kTwoPi * lfoPhase);
-        const double tp = std::clamp (params.pitchSemitones + params.pitchCents / 100.0 + params.midiPitchOffset
+        // With FIXED NOTE the keys choose the note, not a transposition: what has no pitch does not move with them.
+        const double keys = keyGlide.next();
+        const double tp = std::clamp (params.pitchSemitones + params.pitchCents / 100.0
+                                          + (params.fixedNote ? params.midiPitchOffset - params.midiNoteOffset : params.midiPitchOffset + keys)
                                           + lfo * params.pitchLfoDepth, -36.0, 36.0);
         const double tf = std::clamp (params.formantSemitones + lfo * params.formantLfoDepth, -36.0, 36.0);
         pitchSemis = tp + aParam * (pitchSemis - tp);
         formantSemis = tf + aParam * (formantSemis - tf);
         ratioBuf[(std::size_t) n] = std::exp2 (pitchSemis / 12.0);
+        if (holding)
+        {
+            // The note itself, moved by the same controls; it is taken up at once where nothing was held before.
+            const double note = std::clamp (noteTarget (params) + noteGlide.next() + params.pitchSemitones + params.pitchCents / 100.0
+                                                + (params.midiPitchOffset - params.midiNoteOffset) + lfo * params.pitchLfoDepth, 0.0, 136.0);
+            noteSemis = heldAmount > 0.0 ? note + aParam * (noteSemis - note) : note;
+            const double amount = params.fixedNote ? params.fixedAmount : 0.0;
+            heldAmount = amount + aParam * (heldAmount - amount);
+            if (std::abs (heldAmount - amount) < 1.0e-4)
+                heldAmount = amount;
+            if (heldAmount == 0.0)
+                noteGlide.stop();
+            targetBuf[(std::size_t) n] = 440.0 * std::exp2 ((noteSemis - 69.0) / 12.0);
+            amountBuf[(std::size_t) n] = heldAmount;
+        }
         alphaBuf[(std::size_t) n] = std::exp2 (formantSemis / 12.0);
     }
 
@@ -497,7 +548,7 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
         if (cfg.usePv)
         {
             double* out[2] = { st.pvOut[0].data(), st.pvOut[1].data() };
-            st.pv.process (in, out, st.channels, len, ratioBuf.data(), alphaBuf.data(), st.pvSeveral.data());
+            st.pv.process (in, out, st.channels, len, ratioBuf.data(), alphaBuf.data(), st.pvSeveral.data(), targetHz, targetAmount);
         }
         if (cfg.usePsola)
         {
@@ -505,12 +556,29 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
             // alphaBuf is reused for PSOLA after the phase vocoder has consumed it.
             for (int n = 0; n < len; ++n)
                 wet[0][(std::size_t) n] = std::clamp (alphaBuf[(std::size_t) n] * std::pow (ratioBuf[(std::size_t) n], follow), 0.5, 2.0);
-            st.ps.process (in, out, st.channels, len, ratioBuf.data(), wet[0].data(), st.psVoiced.data());
+            st.ps.setFormantFollow (follow);
+            st.ps.process (in, out, st.channels, len, ratioBuf.data(), wet[0].data(), st.psVoiced.data(), targetHz, targetAmount);
         }
         if (cfg.useGranular)
         {
             double* out[2] = { st.grOut[0].data(), st.grOut[1].data() };
-            st.gr.process (in, out, st.channels, len, ratioBuf.data());
+            if (holding)
+            {
+                // The taps move at the speed that takes the pitch of what they read to the note. The newest estimate
+                // describes a moment before that: the pitch is carried on with its slope (at most a semitone).
+                const long long first = st.src.time() - len + 1;
+                for (int n = 0; n < len; ++n)
+                {
+                    const long long now = first + n;
+                    const auto e = st.src.query (now, now);
+                    double f0 = e.voiced && e.confidence >= 0.5 ? e.f0Hz : 0.0;
+                    const auto p = st.src.query (e.describes - (long long) (0.011 * fs), now);
+                    if (f0 > 0.0 && p.voiced && p.f0Hz > 0.0 && e.describes > p.describes)
+                        f0 *= std::exp (std::clamp (std::log (f0 / p.f0Hz) * (double) (now - cfg.grLatency - e.describes) / (double) (e.describes - p.describes), -0.06, 0.06));
+                    granularBuf[(std::size_t) n] = heldRatio (ratioBuf[(std::size_t) n], f0, targetBuf[(std::size_t) n], amountBuf[(std::size_t) n]);
+                }
+            }
+            st.gr.process (in, out, st.channels, len, holding ? granularBuf.data() : ratioBuf.data());
         }
     }
 
@@ -539,7 +607,7 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
             const double oneNote = 1.0 - A.pvSeveralAlign.read (cfg.latency - cfg.pv.reach);
             const double target = (strategy.allowPsola || params.algorithm == Algorithm::Hybrid)
                                       ? oneNote * smoothstep (e.voiced ? e.confidence : 0.0, 0.55, 0.85)
-                                            * (std::abs (pitchSemis) <= 12.0 ? 1.0 : 0.0) * (e.f0Hz >= 70.0 ? 1.0 : 0.0)
+                                            * (std::abs (holding && e.voiced ? shiftOf (e.f0Hz) : pitchSemis) <= 12.0 ? 1.0 : 0.0) * (e.f0Hz >= 70.0 ? 1.0 : 0.0)
                                       : 0.0;
             weightPsola = target + aWeight * (weightPsola - target);
             wPs = weightPsola;
@@ -608,7 +676,7 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
         // With nothing to change the output is the delayed input itself, whatever the engine: PSOLA at ratio 1
         // returns the same waveform moved by a fraction of a period, which would comb with a dry signal.
         const bool neutral = staticNeutral && std::abs (ratioBuf[(std::size_t) n] - 1.0) < 1.0e-5
-                             && std::abs (alphaBuf[(std::size_t) n] - 1.0) < 1.0e-5;
+                             && std::abs (alphaBuf[(std::size_t) n] - 1.0) < 1.0e-5 && ! (holding && amountBuf[(std::size_t) n] > 0.0);
         neutralMix = std::clamp (neutralMix + (neutral ? bypassStep : -bypassStep), 0.0, 1.0);
         if (neutralMix >= 1.0)
         {
@@ -668,6 +736,11 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
 }
 
 //==================================================================================================
+double ZiptaProcessor::shiftOf (double f0Hz) const noexcept
+{
+    return heldAmount > 0.0 ? 12.0 * std::log2 (heldRatio (std::exp2 (pitchSemis / 12.0), f0Hz, 440.0 * std::exp2 ((noteSemis - 69.0) / 12.0), heldAmount)) : pitchSemis;
+}
+
 void ZiptaProcessor::controlTick() noexcept
 {
     auto& A = streams[0];
@@ -721,7 +794,7 @@ void ZiptaProcessor::controlTick() noexcept
     }
 
     // Artifact Prediction Engine: risk factors and per-engine risk.
-    const double shift = std::abs (pitchSemis);
+    const double shift = std::abs (e.voiced ? shiftOf (e.f0Hz) : pitchSemis);
     double formantMotion = std::abs (formantSemis) + (1.0 - params.preserve) * shift;
     for (double v : params.formantShift)
         formantMotion += 0.25 * std::abs (v);
@@ -839,7 +912,7 @@ void ZiptaProcessor::runMonitor() noexcept
 
     auto& snap = monitor.writeSlot();
     snap.gridMaxHz = (float) gridHz[(std::size_t) MonitorSnapshot::kPoints - 1];
-    const double ratio = std::exp2 (pitchSemis / 12.0);
+    const double ratio = std::exp2 ((pin.voiced ? shiftOf (pin.f0Hz) : pitchSemis) / 12.0);
     const double alphaDisplay = std::exp2 (formantSemis / 12.0) * std::pow (ratio, 1.0 - params.preserve);
     const double binHz = fs / mn;
     constexpr double kDbPerNeper = 8.685889638065035;
