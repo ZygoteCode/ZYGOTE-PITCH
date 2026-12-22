@@ -12,7 +12,9 @@ campionamento, `N` lunghezza della FFT, `H` hop, `r = 2^(s/12)` rapporto di tras
 
 FFT complessa radix-4 (con un passo radix-2 quando `log2(N/2)` è dispari) di lunghezza N/2 sui campioni pari/dispari
 interlacciati, seguita dal passo di separazione standard (`Source/DSP/Core/Fft.cpp`, istruzioni SSE2 su x64). Diretta
-non scalata, inversa scalata 1/N. I test la confrontano con una DFT diretta (errore < 1e-9).
+non scalata, inversa scalata 1/N. I test la confrontano con una DFT diretta (errore < 1e-9). Dalla 0.4.1 parte reale e parte
+immaginaria stanno in due vettori separati: ogni istruzione SSE2 lavora su due farfalle, senza scambi all'interno del
+registro. Operazioni e ordine sono gli stessi, quindi il risultato è identico al bit.
 
 ### 1.2 Finestre e overlap-add
 
@@ -172,7 +174,7 @@ di oltre un semitono per 30 ms, confrontati nell'istante che la stima del tracke
   oltre 1.2 dB. Su VocalSet: 82 % dei lip trill, 0.2–0.6 % del canto normale, 3.5 % del parlato. La f0 oscilla con le
   labbra dentro il frame e il modo generico la segue meglio (errore di pitch 17 → 9.5 cents).
 
-#### 3.1.5 Ricostruzione delle armoniche di una voce (dalla 0.4.0)
+#### 3.1.5 Ricostruzione delle armoniche di una voce (dalla 0.4.0, riveduta nella 0.4.1)
 
 Con le formanti ferme (preservazione sopra zero, uno spostamento delle formanti, un inviluppo modellato) l'armonica `m`
 dell'uscita non viene più presa dall'armonica `m` dell'ingresso e corretta con un guadagno: viene costruita da ciò che
@@ -190,17 +192,41 @@ una voce: il guadagno arrivava al suo limite e l'errore sulle voci sintetiche er
   dell'inviluppo (cepstrum piegato su 2^11 punti a 48 kHz); `ε_h` il resto, interpolato per la via più corta. In
   uscita `Φ_m = m (Θ + D) + u λ + ψ_min(u f0) + ε(u)`, con `D` come in 3.1.4. Gli errori di `f0` spostano `Θ` e `λ`
   in senso opposto e si elidono, e gli impulsi dell'uscita restano dove sono quelli dell'ingresso.
+- **Quando la voce comincia** la rotazione comune parte dal valore che mette i primi impulsi d'uscita su quelli
+  dell'ingresso (0.4.1). La fase minima `ψ_min` è rinnovata ogni 10.7 ms: l'inviluppo si muove piano, e ciò che le armoniche
+  hanno in più (`ε_h`) è misurato in ogni frame, quindi alle armoniche la fase è la stessa.
+- **Sovrapposizione.** Vocal e Monophonic in Balanced e High Quality usano otto frame per durata quando ricostruiscono una
+  voce; tutto il resto (accordi, rumore, consonanti) resta sulla griglia di quattro, un hop sì e uno no, e dà gli stessi
+  valori della 0.4.0. Con quattro frame l'inviluppo del canto registrato a +12 st misura 2.3 dB, con otto 1.9.
 - **Dintorni:** l'armonica `m` porta con sé la modulazione dell'armonica d'ingresso più vicina a `u` (il residuo entro
-  un quarto di spaziatura, metà durante un lip trill, le cui bande laterali arrivano a metà strada), spostata di un numero intero di bin e moltiplicata per `c_m = A_obiettivo / A_h`. La
+  un quarto di spaziatura), spostata di un numero intero di bin e moltiplicata per `c_m = A_obiettivo / A_h`. La
   modulazione di quell'armonica ha la pendenza giusta: una frequenza vicina a quella d'uscita.
+- **Lip trill** (0.4.1). Le bande laterali arrivano a metà strada e fingono altri parziali: la `f0` è quella del tracker (la
+  lettura del vocoder sbagliava fino a due semitoni) e ogni armonica si sposta intera, con le sue bande laterali fino a metà
+  spaziatura, ruotata con la fondamentale; dall'inviluppo prende solo il livello.
 - **Rumore:** ogni bin d'uscita viene dal bin d'ingresso che gli corrisponde intorno alla stessa armonica; oltre un
   quarto di spaziatura solo rumore, al massimo due volte il fondo. Il fondo è la potenza media del terzo centrale di
   ogni lacuna, con un'apertura su tre lacune (un'armonica forte con vibrato invade le lacune ai suoi lati) e, dove il
   vibrato spazza un'armonica per più di un decimo della spaziatura, la quota del livello delle armoniche misurata più
-  in basso. Salendo di pitch restano lacune: ricevono rumore riletto dal centro delle lacune d'ingresso, con fase nuova a
-  ogni frame (uguale per tutti i canali) e il guadagno che rende la potenza di frame non coerenti, al 70 % in ampiezza;
-  al 45 % quando la nuova altezza è un multiplo della vecchia, perché le lacune cadono allora sulle vecchie armoniche
-  dispari e il respiro lì farebbe risentire il vecchio pitch.
+  in basso. In un lip trill la pendenza della `f0` è tenuta a zero ma le armoniche spazzano lo stesso: la guardia conta
+  almeno il 3 % di variazione per mezzo frame (0.4.1).
+- **Lacune** (salendo di pitch): ricevono rumore riletto dal centro delle lacune d'ingresso, con fase nuova a ogni frame
+  (uguale per tutti i canali) e il guadagno che rende la potenza di frame non coerenti, `Σ w_a w_s / √(Σ (w_a w_s)²)` per la
+  sovrapposizione. Dalla 0.4.1 l'ampiezza è 1.25: il fondo è letto basso (terzo centrale, minimo su tre lacune, picchi
+  tagliati), e con 1.25 il respiro delle voci sintetiche sta entro 0.6 dB dalla trasposizione ideale. Tre eccezioni:
+  - **sotto 1.5 kHz** il centro della lacuna, dove stava una vecchia armonica, resta vuoto: tra armoniche forti il respiro
+    lì si legge, e si sente, come il vecchio pitch. Il riempimento sfuma tra 0.6 e 0.8 vecchie spaziature dalla nuova
+    armonica, del tutto sotto 500 Hz e per niente sopra 1.5 kHz;
+  - **nei lip trill** vale tre quarti, perché il fondo tra le bande laterali è in parte fatto di bande laterali;
+  - **in Low Latency** l'ampiezza è 1: i frame di 10.7 ms spargono già le fasi nuove sulle armoniche.
+- **Fasi nuove in discesa** (0.4.1), solo con frame di almeno 20 ms:
+  - *quota rumorosa di un'armonica.* Un'ottava sotto due armoniche d'uscita nascono dalla stessa armonica d'ingresso; se
+    questa è in parte rumore (respiro nella banda alta, periodi irregolari) e viene ricostruita tutta con le fasi del
+    tratto, ne escono impulsi nitidi che l'ingresso non ha: click. La quota coerente è `√(1 − q · 1.25² F / |A_h|²)`, come
+    nella sottrazione spettrale, con `F` il fondo ai lati e `q` che va da 0 (−5 st) a 1 (−10 st); il resto riceve una fase
+    nuova a ogni frame, a pari potenza;
+  - *rumore tra le armoniche*, da 0 a −7.5 st: copiato con la rotazione dell'armonica più vicina non è coerente da un frame
+    al successivo, e otto frame sovrapposti ne toglievano 1.7 dB. Più in basso no: con entrambe tornano i click.
 - **Ottava:** la griglia sale di un'ottava quando le armoniche dispari mancano (media sotto −30 dB rispetto alle vicine,
   meno del 15 % presenti); scende quando a metà strada ci sono parziali (sopra −24 dB rispetto alla vicina più forte,
   in sette posti su dieci) e il segnale si ripete meglio dopo due periodi che dopo uno: metà della differenza tra le
@@ -214,6 +240,11 @@ una voce: il guadagno arrivava al suo limite e l'errore sulle voci sintetiche er
   dell'alternanza, per armonica (media su sette dispari), escono dall'interpolazione e tornano in uscita per indice:
   l'alternanza appartiene alla sorgente e si sposta con l'altezza. Un accordo su un periodo comune (do-mi-sol, 4:5:6) ha
   alcune dispari piene e le altre assenti: non passa, e resta al modo generico.
+- **Alternanza che compare di colpo** (0.4.1). Evidenza e profondità sono levigate da un frame all'altro, ma non quando la
+  griglia ha appena cambiato ottava, quando le dispari stanno 6–12 dB sotto o quando la profondità cambia di 3–9 dB: nei due o
+  tre frame della levigatura le nuove dispari uscivano a livello pieno, cioè al vecchio pitch. La profondità è una media: a
+  una dispari quasi assente resta una valle propria, limitata a 6 dB. Senza limite, ciò che nasceva da quell'armonica era
+  alzato all'inviluppo con tutti i dintorni, respiro compreso, fino a 26 dB.
 
 Così il risultato non dipende più dall'ottava in cui il tracker legge l'altezza: una voce roca resta roca, con lo
 stesso rapporto tra le due serie.
@@ -256,6 +287,10 @@ log-spettrale 2.3 contro 3.2 dB).
 
 "High" è Transparent / High Quality (otto frame sovrapposti); la predefinita è Vocal / Balanced con Auto (quattro). Con
 otto frame il canto registrato a +12 st misura 1.9 dB anche in Vocal, ma tra le armoniche resta 1.5 dB di respiro in meno.
+
+**0.4.1**, stesse misure (la predefinita usa ora otto frame per una voce):
+
+@@MATHTABLE@@
 
 #### 3.1.9 Phasiness e valutazione di PGHI (0.2.0)
 
@@ -437,8 +472,14 @@ seguirebbe e la correzione modulerebbe i parziali fermi. La f0 comune trovata da
 ### 4.8 Livello automatico (AUTO LEVEL)
 
 Con le formanti ferme, salire di pitch lascia meno armoniche sotto ogni risonanza e il suono perde volume. Ingresso
-ritardato e segnale trasposto passano per la ponderazione K di ITU-R BS.1770 e per lo stesso integratore (0.5 s);
-il guadagno è `√(E_in / E_out)`, entro ±12 dB, levigato in 30 ms (`Source/DSP/ZIPTA/LoudnessMatcher.h`).
+ritardato e segnale trasposto passano per la ponderazione K di ITU-R BS.1770 e per lo stesso integratore (0.5 s;
+0.2 s mentre il vocoder ricostruisce una voce, dalla 0.4.1); il guadagno è `√(E_in / E_out)`, entro ±12 dB, levigato in 30 ms
+(`Source/DSP/ZIPTA/LoudnessMatcher.h`).
+
+- Perché due tempi: dopo una trasposizione con le formanti ferme il volume di una voce cambia con la dinamica (un soprano in
+  messa di voce, un'ottava sopra: −11 dB nel piano, −4 nel forte, perché sotto la nuova fondamentale non c'è più nulla), e
+  con 0.5 s il guadagno restava indietro fino a 0.8 LU. Su un accordo un guadagno più rapido ne seguirebbe i battimenti
+  (triade minore: +1.2…2.3 dB di energia fuori dai parziali): lì restano 0.5 s.
 
 - Gli integratori avanzano solo quando l'ingresso è entro 20 dB dal suo livello recente: nelle pause il guadagno resta.
 - All'inizio parte da 0 dB e raggiunge la misura in circa 0.2 s di segnale.

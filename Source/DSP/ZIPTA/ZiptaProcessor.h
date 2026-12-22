@@ -173,6 +173,8 @@ private:
     TripleBuffer<MonitorSnapshot> monitor;
     std::atomic<bool> monitorRead { false };
     int monitorIdle = 1 << 20; // monitor intervals since the last read
+    bool voiceLevel = false;   // AUTO LEVEL follows a rebuilt voice faster; read at the control ticks, so that the
+                               // output does not depend on the host's block size
 
     BlockTelemetry block;
 };

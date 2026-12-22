@@ -321,6 +321,7 @@ void ZiptaProcessor::reset() noexcept
 {
     applyConfig (config);
     loudness.reset();
+    voiceLevel = false;
     chordRing.fill (0);
     pitchMeanCents = pitchVarCents = 0.0;
     pitchSpreadCents = 1.0e3;
@@ -514,7 +515,6 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
     }
 
     // 5. Alignment, engine weights, recombination, mix, bypass.
-    const bool voiceLevel = cfg.usePv && streams[0].pv.lastFrameHarmonic(); // AUTO LEVEL follows a rebuilt voice faster
     const long long chunkStart = A.src.time() - len + 1;
     const double mixTarget = params.mix, gainTarget = dbToAmplitude (params.outputGainDb);
     const double bypassTarget = params.bypass ? 1.0 : 0.0;
@@ -674,6 +674,7 @@ void ZiptaProcessor::controlTick() noexcept
     const auto& src = A.src;
     const auto e = src.query (src.time(), src.time());
     const bool audible = src.levelDb() > src.floorDb() + 20.0;
+    voiceLevel = config.usePv && A.pv.lastFrameHarmonic();
 
     // Chord detector: share of the audible ticks of the last ~2 s with steady partials of several notes. The
     // vocoder finds steady partials outside its one-voice mode; several notes are either not periodic for the
