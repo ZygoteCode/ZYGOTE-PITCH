@@ -57,8 +57,8 @@ namespace
     constexpr double kTrillModulation = 0.5; // the same in a lip trill, whose sidebands lie up to half-way to the neighbours
     constexpr double kNoiseCeiling = 2.0;   // farther away it is noise, at most this many times the floor (power)
     constexpr double kStillSweep = 0.1;     // of the spacing: vibrato sweeping farther hides the floor
-    constexpr double kFillLevel = 0.7;      // gaps left by upward shifts: share of the breath (amplitude) read back there
-    constexpr double kFillOnHarmonics = 0.45; // less where the gaps fall on the old harmonics (new pitch a multiple of the old)
+    constexpr double kFillLevel = 1.0;      // gaps left by upward shifts: share of the breath (amplitude) read back there
+    constexpr double kFillOnHarmonics = 1.0; // less where the gaps fall on the old harmonics (new pitch a multiple of the old)
     constexpr double kNeper = 8.685889638065035;   // dB per neper
 
     /** sum of e^{-j phi i}, i = a .. b - 1. */
@@ -1134,6 +1134,13 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
     }
     else if (! restart)
         voice.hz = predictedHz;
+    // A lip trill chops the voice 20-35 times a second: its sidebands pull the phase advance of the harmonics up to two
+    // semitones away, while the tracker, reading the waveform, stays within a few cents. A rebuilt voice follows it.
+    if (rebuild && trillWaves >= kTrillWaves && ! restart)
+    {
+        voice.hz = trackerHz;
+        voice.slope = 0.0;
+    }
     reference = voice.hz * (1.0 + voice.slope * ahead);
 
     // Where the envelope of output harmonic m comes from, in harmonics of the input.
@@ -1158,20 +1165,17 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
     if (! wasValid || restart)
     {
         // Start: the rotation that the partials of the previous frame already follow best, so that nothing
-        // jumps; after an onset (or from silence) the phases agree at the onset.
+        // jumps; after an onset (or from silence) the phases agree at the onset. A rebuilt voice starts with its pulses
+        // on those of the input instead: the output's fundamental turns r times as fast from the input's, D = (r - 1) T
+        // at the reference. Continuity with the frames before put them anywhere in the period, and a fraction of a
+        // millisecond away from the input's they are new, sharp events in the high band.
         voice.rotation = princarg (kTwoPi * reference * onsetClock);
-        if (! fresh && trackCount > 0)
+        if (rebuild)
+            voice.rotation = 2.0 * princarg (0.5 * (ratio - 1.0) * voice.turn);
+        else if (! fresh && trackCount > 0)
         {
             double best = -1.0e300;
             const double start = voice.rotation;
-            std::array<double, 24> startLevel {}, startPhase {}; // of the output harmonics without the rotation
-            if (rebuild)
-                for (int m = 1; m <= std::min (count, 24); ++m)
-                {
-                    const double u = sourceOf (m);
-                    startLevel[(std::size_t) m - 1] = std::exp (tractLevel (u, count) + at (voice.oddLevel, m, count));
-                    startPhase[(std::size_t) m - 1] = m * voice.turn + tractPhase (u, count, partialFreq[0] / binsPerHz) + at (voice.oddPhase, m, count);
-                }
             for (int j = 0; j < 64; ++j)
             {
                 const double d = start + kTwoPi * j / 64.0;
@@ -1185,10 +1189,7 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
                     const auto& k = tracks[(std::size_t) q];
                     if (std::abs (k.hz - hz) >= 0.25 * reference)
                         continue;
-                    if (rebuild)
-                        score += startLevel[(std::size_t) h - 1] * std::cos (k.phase + k.theta + ratio * kTwoPi * k.hz * hop / fs - startPhase[(std::size_t) h - 1] - h * d);
-                    else
-                        score += std::abs (refAmplitude[(std::size_t) h - 1]) * std::cos (k.theta + (ratio - 1.0) * kTwoPi * k.hz * hop / fs - h * d);
+                    score += std::abs (refAmplitude[(std::size_t) h - 1]) * std::cos (k.theta + (ratio - 1.0) * kTwoPi * k.hz * hop / fs - h * d);
                 }
                 if (score > best)
                 {
@@ -1619,7 +1620,8 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     // When the new pitch is a multiple of the old one (an octave up: twice), the gaps lie on the old odd harmonics, and
     // breath there would bring the old pitch back.
     const double multiple = 12.0 * std::log2 (ratio / std::max (1.0, std::round (ratio)));
-    const double fillGain = kFillLevel * w.incoherent * std::sqrt (0.25 * lay.overlap) * (1.0 - (1.0 - kFillOnHarmonics) * std::exp (-0.5 * multiple * multiple / 0.36));
+    const double noiseGain = w.incoherent * std::sqrt (0.25 * lay.overlap); // frames that do not add up coherently
+    const double fillGain = kFillLevel * noiseGain * (1.0 - (1.0 - kFillOnHarmonics) * std::exp (-0.5 * multiple * multiple / 0.36));
     for (int ch = 0; ch < (channelsEqual ? 1 : channels); ++ch)
     {
         auto& o = output[(std::size_t) ch];
@@ -1669,6 +1671,12 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 }
             }
         }
+        // In a lip trill every harmonic moves whole, with its sidebands, as a region that turns with the fundamental
+        // (the level still comes from the envelope): a carrier rebuilt from the fit would take the phase that the
+        // sidebands lend it, and its pitch with it.
+        const bool whole = trillWaves >= kTrillWaves && ! gated;
+        if (whole)
+            source = spectrum[(std::size_t) ch].data();
         for (int m = 0;; ++m)
         {
             // Output bins nearest to harmonic m, read around harmonic h of the input.
@@ -1687,7 +1695,8 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 // The alternation belongs to the source: harmonic m has that of harmonic m of the input.
                 const double odd = at (voice.oddLevel, m, count) - at (voice.oddLevel, h, count), turn = at (voice.oddPhase, m, count) - at (voice.oddPhase, h, count);
                 c = std::polar (std::exp (std::min (level + odd, 3.0) + tone),
-                                m * voice.rotation + (m - h) * voice.turn + turn + tractPhase (u, count, f0Hz) - tractPhase (h, count, f0Hz));
+                                whole ? m * voice.rotation + (m - h) * voice.turn
+                                      : m * voice.rotation + (m - h) * voice.turn + turn + tractPhase (u, count, f0Hz) - tractPhase (h, count, f0Hz));
             }
             const int shift = (int) std::lround (target - h * w0);
             for (int k = lo; k <= hi; ++k)
@@ -1733,8 +1742,28 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 }
                 o[(std::size_t) k] += v * c;
             }
-            if (! gated && m > 0 && h > 0 && h <= count && target < bins - 1)
-                addPartial (w, target, a[h - 1] * c, o.data(), bins);
+            if (! gated && ! whole && m > 0 && h > 0 && h <= count && target < bins - 1)
+            {
+                // What of a harmonic is noise (breath in the high band, the irregular periods of a rough voice) stays
+                // noise: its power against the noise around it, as in spectral subtraction, is rebuilt with a fresh
+                // phase in every frame. Rebuilt whole with the phases of the tract it would come out as sharp pulses
+                // that the input does not have.
+                Complex part = a[h - 1] * c;
+                if (gaps > 1)
+                {
+                    const double floor = 0.5 * (gapFloor[(std::size_t) std::min (h - 1, gaps - 1)] + gapFloor[(std::size_t) std::min (h, gaps - 1)]);
+                    const double coherent = std::sqrt (std::max (0.0, 1.0 - floor / (std::norm (a[h - 1]) * w.sum * w.sum + 1.0e-30)));
+                    if (coherent < 1.0)
+                    {
+                        unsigned hash = (unsigned) (lastCentre / hopSize) * 2654435761u ^ (unsigned) (m + 7919) * 40503u;
+                        hash ^= hash >> 15;
+                        hash *= 2246822519u;
+                        hash ^= hash >> 13;
+                        part *= coherent + std::sqrt (1.0 - coherent * coherent) * noiseGain * std::polar (1.0, kTwoPi * (double) (hash >> 8) / 16777216.0);
+                    }
+                }
+                addPartial (w, target, part, o.data(), bins);
+            }
         }
     }
 }
