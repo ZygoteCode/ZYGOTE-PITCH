@@ -40,6 +40,7 @@ namespace
     constexpr double kBetween = 0.04;          // -14 dB: strongest partial allowed between the lowest harmonics
     constexpr double kBetweenSeconds = 0.03, kBetweenBlock = 0.05;
     constexpr int kBetweenTop = 2;             // searched up to this harmonic
+    constexpr double kStandsOut = 10.0;        // power against the gaps beside it: a weak harmonic this strong is there
     constexpr double kWeakerOdd = -6.0;        // dB: odd harmonics this much below the even ones may be breath, not a voice's
     constexpr double kSameAgain = 0.005;       // share of the energy: repeats after half the grid's period, not alternating
     constexpr double kChordSeconds = 0.15;     // partials that fit no single note for this long are a chord
@@ -1101,8 +1102,26 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
                     highest = h;
             const auto series = oddAgainstEven (count, reference);
             const int each = rebuild && series.mean < -6.0 && series.spread < kAlikeSpread ? 2 : 1; // evenly weaker odd harmonics are no gaps
+            // Between two formants far apart (/i/ at 220 Hz) the harmonics of a voice lie 30-40 dB below the strongest:
+            // weak, but there. The missing ones of a chord are not: their places hold no more than the gaps beside
+            // them. Taken for missing, they sent the voice to the generic mode for 50-150 ms at a time, where a large
+            // shift down has nothing to make the high band of (3 kHz comes from 6 kHz): it dropped by up to 80 dB.
+            auto standsOut = [&] (int h) {
+                double around = 0.0;
+                for (int g = h - 1; g <= h; ++g)
+                {
+                    int lo = (int) std::ceil ((g + 1.0 / 3.0) * partialFreq[0]), hi = (int) ((g + 2.0 / 3.0) * partialFreq[0]);
+                    if (lo > hi)
+                        lo = hi = (int) std::lround ((g + 0.5) * partialFreq[0]);
+                    double power = 0.0;
+                    for (int k = lo; k <= std::min (hi, bins - 1); ++k)
+                        power += std::norm (channelsEqual ? refResidual[(std::size_t) k] : 0.5 * (residual[0][(std::size_t) k] + residual[1][(std::size_t) k]));
+                    around = std::max (around, power / (hi - lo + 1));
+                }
+                return std::norm (refAmplitude[(std::size_t) h - 1]) * w.sum * w.sum > kStandsOut * around;
+            };
             for (int h = each; h < highest; h += each, ++places)
-                missing += std::abs (refAmplitude[(std::size_t) h - 1]) < 0.03 * strongest ? 1 : 0;
+                missing += std::abs (refAmplitude[(std::size_t) h - 1]) < 0.03 * strongest && ! (rebuild && standsOut (h)) ? 1 : 0;
             const bool gaps = highest >= 3 && missing * 10 >= (each == 1 ? highest : places + 1) * 3;
             voice.doubt = gaps ? voice.doubt + 1 : 0;
             if (gaps && (! harmonicActive || voice.doubt >= 3))
