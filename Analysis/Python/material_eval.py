@@ -68,7 +68,9 @@ VOICE_TECHNIQUES = ("Scale straight", "Scale vibrato", "Excerpt vibrato", "Long 
 
 
 def low_priority() -> None:
-    if os.name == "nt":
+    # Workers run below normal so that a DAW stays responsive; ZP_EVAL_NORMAL_PRIORITY=1 keeps the normal priority
+    # (a PC busy with other work leaves almost nothing to a process below normal).
+    if os.name == "nt" and not os.environ.get("ZP_EVAL_NORMAL_PRIORITY"):
         import ctypes
 
         k = ctypes.windll.kernel32
