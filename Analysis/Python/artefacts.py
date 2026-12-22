@@ -69,11 +69,13 @@ def trill(exes: dict[str, str]) -> None:
 
 
 def ltas(exes: dict[str, str]) -> None:
-    print("Upward shifts, synthetic voices: energy below the new fundamental, dB re the total (ideal = the same voice sung there)")
-    for st in (5, 12):
+    """Long-term spectrum (third octaves 200 Hz - 5 kHz, voiced frames, as vocalset_eval.py): RMS distance of each output
+    from the input (what the comparator measures) and from the ideal transposition (what it should measure)."""
+    print("Long-term spectrum of synthetic voices, RMS over third octaves, dB: distance from the input | from the ideal")
+    hop = int(0.01 * FS)
+    for st in (-12, -5, 5, 12):
         r = 2 ** (st / 12)
-        line = f"  {st:+d} st"
-        rows = {k: [] for k in ["ideal"] + list(exes)}
+        rows = {k: ([], []) for k in ["ideal"] + list(exes)}
         for name, f0, movement, first, last in W.VOICES:
             x, _, _ = W.synthetic_voice(f0, movement, first, last, 1.0)
             ideal = W.synthetic_voice(f0, movement, first, last, r)[0]
@@ -82,13 +84,15 @@ def ltas(exes: dict[str, str]) -> None:
             for tag, exe in exes.items():
                 y, _ = M.render(g * x, dict(mode="Vocal", quality="Balanced", pitch=st, preserve=1.0, autolevel=0), exe=exe)
                 outs[tag] = y if y.ndim == 1 else y[:, 0]
+            n = min(len(x), *(len(y) for y in outs.values()))
+            mask = np.ones(n // hop - 30, bool)
+            lin, lid = V.third_octave_ltas(g * x[:n], FS, mask, hop), V.third_octave_ltas(outs["ideal"][:n], FS, mask, hop)
             for tag, y in outs.items():
-                seg = y[int(0.3 * FS): int(2.3 * FS)]
-                spec = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
-                f = np.fft.rfftfreq(len(seg), 1 / FS)
-                below = spec[(f > 40) & (f < 0.75 * f0 * r)].sum()
-                rows[tag].append(10 * np.log10(below / spec.sum() + 1e-20))
-        print(line + " | " + " | ".join(f"{k} {np.median(v):6.1f}" for k, v in rows.items()))
+                lo = V.third_octave_ltas(y[:n], FS, mask, hop)
+                for k, ref in enumerate((lin, lid)):
+                    d = (lo - ref) - np.mean(lo - ref)
+                    rows[tag][k].append(float(np.sqrt(np.mean(d ** 2))))
+        print(f"  {st:+3d} st | " + " | ".join(f"{k} {np.median(v[0]):5.1f} | {np.median(v[1]):5.1f}" for k, v in rows.items()))
 
 
 def lowlatency(exes: dict[str, str]) -> None:
