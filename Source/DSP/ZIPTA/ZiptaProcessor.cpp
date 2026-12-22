@@ -89,10 +89,12 @@ ZiptaProcessor::Config ZiptaProcessor::resolve (const ZiptaParameters& p, double
     c.stereo = c.channels < 2 ? StereoMode::Linked : p.stereo;
     // A voice whose harmonics are rebuilt follows its own level changes with eight frames per span (as the
     // Transparent mode always has): an octave up the levels of recorded singing came out 0.6 dB less exact with four.
+    // Everything else (chords, noise, consonants) keeps four, as before: frames without a voice come every other hop.
     // Eco and Low Latency keep four for the CPU.
     const bool voiceOverlap = (p.mode == ProcessingMode::Vocal || p.mode == ProcessingMode::Monophonic)
                               && (p.quality == QualityMode::Balanced || p.quality == QualityMode::High);
     c.pv = layoutFor (p.quality, st.overlapBoost * (voiceOverlap ? 2 : 1), sampleRate);
+    c.pv.genericStride = voiceOverlap ? 2 : 1;
 
     Algorithm a = p.algorithm;
     if (a == Algorithm::Auto)

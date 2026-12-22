@@ -159,6 +159,7 @@ SpectralShifter::Layout SpectralShifter::checked (const Layout& layout) const no
     while ((1 << l.minOrder) < l.span && l.minOrder < l.maxOrder)
         ++l.minOrder;
     l.overlap = std::clamp (l.overlap, 3, 16);
+    l.genericStride = std::clamp (l.genericStride, 1, std::max (1, l.overlap / 4));
     return l;
 }
 
@@ -311,7 +312,9 @@ void SpectralShifter::reset() noexcept
     voice.blockedUntil = voice.chordUntil = 0;
     severalNotes = chordConfirmed = false;
     severalFrames = 0;
-    lastCentre = -(1LL << 40);
+    lastCentre = outputCentre = -(1LL << 40);
+    frameHop = hopSize;
+    freshCarry = false;
     mainBins = (1 << lay.mainOrder) / 2 + 1;
     gainFrames = std::max (1, (int) std::lround (kGainSeconds * fs / hopSize));
     gainAge = 0;
@@ -666,8 +669,14 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
         else
             after = std::min (after, o);
     }
-    const bool fresh = before > lastCentre && lastCentre > -(1LL << 39);
+    const bool fresh = (before > lastCentre && lastCentre > -(1LL << 39)) || freshCarry;
     lastCentre = c;
+    freshCarry = false;
+    // Frames without a voice come every genericStride hops (four per span); a frame between two of them is made only if
+    // a voice goes on in it. The hop of a frame is the distance from the last frame that was made.
+    const long long index = (t + 1) / hopSize;
+    const bool between = lay.genericStride > 1 && index % lay.genericStride != 0 && ! harmonicActive;
+    frameHop = c - outputCentre > 0 && c - outputCentre <= (long long) lay.genericStride * hopSize ? (double) (c - outputCentre) : (double) hopSize;
     const double fade = std::max (8.0, kGateSamples48k * fs / 48000.0);
     const bool splitLeft = c - before < half + (long long) fade, splitRight = after - c < half;
 
@@ -697,7 +706,23 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     if (frameCallback)
     {
         FrameView v;
-        if (gainAge == 0 || fresh)
+        bool renew = (lay.genericStride > 1 ? index % gainFrames == 0 : gainAge == 0) || fresh;
+        if (renew && between)
+        {
+            // An onset between two frames of the stride: the gain is renewed now only if a voice may start here.
+            FrameView p;
+            p.numBins = mainBins;
+            p.ratio = ratio;
+            p.formantRatio = formantRatio;
+            p.centreTime = p.f0Time = c;
+            p.endTime = t;
+            p.transient = fresh;
+            p.tonality = polyTonal;
+            p.severalNotes = chordConfirmed;
+            frameCallback (p);
+            renew = voiceMayStart (p.f0Hz, p.f0Confidence, c);
+        }
+        if (renew)
         {
             gainAge = 0;
             gate = gateFor (bank->windows[(std::size_t) lay.mainOrder], gated);
@@ -748,6 +773,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
 
     if (identity && unity)
     {
+        outputCentre = c;
         // The input itself, weighted by p: overlap-added frames return it exactly. Rotations start from
         // zero when a shift begins.
         for (int i = 0; i < lay.span; ++i)
@@ -771,7 +797,7 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
                                     * (splitRight ? clamp01 (((double) after - at) / fade) : 1.0);
     }
 
-    bool done = false;
+    bool done = false, skipped = false;
     const bool periodic = f0 > 0.0 && confidence >= 0.5;
     if (periodic && ! voice.valid)
         severalNotes = trillWaves < kTrillWaves && (c < voice.chordUntil || ! tracksHarmonic (f0));
@@ -793,13 +819,17 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     if (! done)
     {
         voice.valid = false;
-        const int order = chooseOrder (channels, c, c - before);
-        if (order != specOrder)
+        skipped = between;
+        if (! skipped)
         {
-            gate = gateFor (bank->windows[(std::size_t) order], gated);
-            loadSpectra (order, channels, c, gate);
+            const int order = chooseOrder (channels, c, c - before);
+            if (order != specOrder)
+            {
+                gate = gateFor (bank->windows[(std::size_t) order], gated);
+                loadSpectra (order, channels, c, gate);
+            }
+            genericFrame (channels, ratio, periodic && ! severalNotes ? f0 : 0.0, gated, fresh);
         }
-        genericFrame (channels, ratio, periodic && ! severalNotes ? f0 : 0.0, gated, fresh);
     }
     if (done)
         severalNotes = false;
@@ -807,7 +837,13 @@ void SpectralShifter::processFrame (int channels, double ratio, double formantRa
     severalFrames = severalNotes ? severalFrames + 1 : 0;
     chordConfirmed = severalNotes && (c < voice.chordUntil || severalFrames * hopSize > kChordSeconds * fs);
     harmonicActive = done;
+    if (skipped)
+    {
+        freshCarry = fresh;
+        return;
+    }
     lastOrder = specOrder;
+    outputCentre = c;
 
     // Inverse transforms, synthesis window, overlap-add.
     const auto& w = bank->windows[(std::size_t) specOrder];
@@ -876,12 +912,20 @@ double SpectralShifter::refineF0 (double hz, int bins) const noexcept
     return w0 / binsPerHz;
 }
 
+bool SpectralShifter::voiceMayStart (double f0, double confidence, long long c) const noexcept
+{
+    // The conditions of processFrame for a harmonic frame, with no voice going on.
+    if (! (f0 > 0.0 && confidence >= 0.5) || (trillWaves >= kTrillWaves && ! rebuild) || c < voice.blockedUntil)
+        return false;
+    return ! (trillWaves < kTrillWaves && (c < voice.chordUntil || ! tracksHarmonic (f0)));
+}
+
 bool SpectralShifter::tracksHarmonic (double hz) const noexcept
 {
     // Steady partials that are not multiples of one fundamental (a chord whose period the tracker found)
     // stay in the generic mode: energy-weighted RMS distance from the best harmonic series. Only partials
     // followed for 0.1 s count: at a note's start there is no evidence yet.
-    const int steady = (int) std::ceil (0.1 * fs / hopSize);
+    const int steady = (int) std::ceil (0.1 * fs / ((double) hopSize * lay.genericStride));
     double num = 0.0, den = 0.0;
     for (int i = 0; i < trackCount; ++i)
     {
@@ -1189,7 +1233,7 @@ bool SpectralShifter::harmonicFrame (int channels, double ratio, double trackerH
                     const auto& k = tracks[(std::size_t) q];
                     if (std::abs (k.hz - hz) >= 0.25 * reference)
                         continue;
-                    score += std::abs (refAmplitude[(std::size_t) h - 1]) * std::cos (k.theta + (ratio - 1.0) * kTwoPi * k.hz * hop / fs - h * d);
+                    score += std::abs (refAmplitude[(std::size_t) h - 1]) * std::cos (k.theta + (ratio - 1.0) * kTwoPi * k.hz * frameHop / fs - h * d);
                 }
                 if (score > best)
                 {
@@ -1866,7 +1910,7 @@ void SpectralShifter::genericFrame (int channels, double ratio, double harmonicH
 {
     const auto& w = bank->windows[(std::size_t) specOrder];
     const int bins = w.n / 2 + 1;
-    const double hop = hopSize, binHz = fs / w.n, omega = kTwoPi * hop / w.n;
+    const double hop = frameHop, binHz = fs / w.n, omega = kTwoPi * hop / w.n;
     const double* m = refMagnitude.data();
     const int outChannels = channelsEqual ? 1 : channels;
     double top = 0.0;

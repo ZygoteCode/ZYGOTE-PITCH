@@ -55,6 +55,8 @@ public:
         int mainOrder = 11;  // spectrum handed to the frame callback; harmonic mode
         int minOrder = 11;   // shortest analysis of the generic mode
         int maxOrder = 13;   // longest analysis of the generic mode
+        int genericStride = 1; // frames without a voice come every this many hops: eight frames per span for a voice,
+                               // four for the rest
         bool operator== (const Layout&) const = default;
     };
 
@@ -213,6 +215,7 @@ private:
     bool harmonicFrame (int channels, double ratio, double trackerHz, long long trackerTime, bool gated, bool fresh) noexcept;
     [[nodiscard]] double refineF0 (double hz, int bins) const noexcept;
     [[nodiscard]] bool tracksHarmonic (double hz) const noexcept;
+    [[nodiscard]] bool voiceMayStart (double f0, double confidence, long long c) const noexcept;
     void describeTract (int count, int channels, double f0Hz) noexcept;
     struct OddStats { double mean = 0.0, spread = 0.0, present = 1.0; };
     [[nodiscard]] OddStats oddAgainstEven (int count, double f0Hz) const noexcept;
@@ -304,6 +307,9 @@ private:
     double onsetClock = 0.0;                 // integral of (r - 1) dt since the last onset (seconds)
     double onsetAge = 0.0;                   // time since the last onset (seconds)
     long long lastCentre = 0;
+    long long outputCentre = 0; // reference of the last frame that was made (frames between two of the stride are not)
+    double frameHop = 0.0;      // samples from that frame to this one
+    bool freshCarry = false;    // an onset in a frame that was not made belongs to the next one
 
     // Trills (level modulated at 15 .. 40 Hz).
     static constexpr int kTrillWaves = 6, kLevelBlocks = 16;
