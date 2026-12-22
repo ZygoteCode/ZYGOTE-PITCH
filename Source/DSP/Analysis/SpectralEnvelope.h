@@ -58,6 +58,8 @@ private:
     RealFft fft;
     std::vector<RealFft::Complex> spec;
     std::vector<double> cep, work, current, padded, prefixMax, suffixMax, harmonicPos, harmonicLevel;
+    std::vector<double> lifter; // half-Hamming lifter of the last q, quefrencies 0..q (the same values, computed once)
+    int lifterQ = -1;
     int iterationsUsed = 0;
     bool useMaxFilter = true;
     double floorDecibels = 90.0;

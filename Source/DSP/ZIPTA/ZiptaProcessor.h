@@ -11,6 +11,7 @@
 #include "DSP/ZIPTA/ZiptaParameters.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -61,7 +62,13 @@ public:
 
     [[nodiscard]] const BlockTelemetry& getBlockTelemetry() const noexcept { return block; }
     /** GUI thread: copies the newest monitor snapshot; false if none since the last call. */
-    bool readMonitor (MonitorSnapshot& out) noexcept { return monitor.read (out); }
+    bool readMonitor (MonitorSnapshot& out) noexcept
+    {
+        // The monitor is only computed while something reads it: half a second after the last read (the editor
+        // closed) it stops, and it costs nothing.
+        monitorRead.store (true, std::memory_order_relaxed);
+        return monitor.read (out);
+    }
 
 private:
     struct Config
@@ -164,6 +171,8 @@ private:
     double corrInXY = 0.0, corrInXX = 0.0, corrInYY = 0.0, corrOutXY = 0.0, corrOutXX = 0.0, corrOutYY = 0.0;
     long long monitorSerial = 0;
     TripleBuffer<MonitorSnapshot> monitor;
+    std::atomic<bool> monitorRead { false };
+    int monitorIdle = 1 << 20; // monitor intervals since the last read
 
     BlockTelemetry block;
 };

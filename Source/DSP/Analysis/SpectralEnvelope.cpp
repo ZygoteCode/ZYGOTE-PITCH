@@ -21,6 +21,8 @@ void SpectralEnvelope::prepare (int fftOrder, double sampleRate)
     suffixMax.assign (padSize, 0.0);
     harmonicPos.assign ((std::size_t) fft.numBins(), 0.0);
     harmonicLevel.assign ((std::size_t) fft.numBins(), 0.0);
+    lifter.assign ((std::size_t) fft.numBins(), 0.0);
+    lifterQ = -1;
 }
 
 int SpectralEnvelope::lifterFor (double f0Hz) const noexcept
@@ -38,12 +40,14 @@ void SpectralEnvelope::smooth (const double* logSpectrum, int q, double* out) no
         spec[(std::size_t) k] = RealFft::Complex (logSpectrum[k], 0.0);
     fft.inverse (spec.data(), cep.data()); // real, even cepstrum
     // Half-Hamming lifter over quefrencies 0..q (and the mirrored N-q..N-1).
-    for (int i = 0; i < n; ++i)
+    if (q != lifterQ)
     {
-        const int qi = (i <= n / 2) ? i : n - i;
-        const double h = (qi <= q) ? 0.54 + 0.46 * std::cos (kPi * qi / (q + 1)) : 0.0;
-        cep[(std::size_t) i] *= h;
+        for (int qi = 0; qi <= n / 2; ++qi)
+            lifter[(std::size_t) qi] = (qi <= q) ? 0.54 + 0.46 * std::cos (kPi * qi / (q + 1)) : 0.0;
+        lifterQ = q;
     }
+    for (int i = 0; i < n; ++i)
+        cep[(std::size_t) i] *= lifter[(std::size_t) ((i <= n / 2) ? i : n - i)];
     fft.forward (cep.data(), spec.data());
     for (int k = 0; k < bins; ++k)
         out[k] = spec[(std::size_t) k].real();

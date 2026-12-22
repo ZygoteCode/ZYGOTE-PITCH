@@ -125,6 +125,8 @@ void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int
     formantMap.assign ((std::size_t) maxBins, 0.0);
     formantTone.assign ((std::size_t) maxBins, 0.0);
     gapFloor.assign ((std::size_t) maxBins + 2, 0.0);
+    rebuildRead.assign ((std::size_t) maxBins, {});
+    rebuildValue.assign ((std::size_t) (4 * maxBins + 4), {}); // output harmonics: spacing >= 2.2 bins x a ratio >= 1/4
     tractOrder = std::clamp ((int) std::lround (std::log2 (fs / 23.4375)), kMinOrder, preparedOrder);
     tractLog.assign (((std::size_t) 1 << tractOrder) / 2 + 1, 0.0);
     tractMinimumPhase.assign (tractLog.size(), 0.0);
@@ -312,7 +314,7 @@ void SpectralShifter::reset() noexcept
     voice.blockedUntil = voice.chordUntil = 0;
     severalNotes = chordConfirmed = false;
     severalFrames = 0;
-    lastCentre = outputCentre = -(1LL << 40);
+    lastCentre = outputCentre = tractCentre = -(1LL << 40);
     frameHop = hopSize;
     freshCarry = false;
     mainBins = (1 << lay.mainOrder) / 2 + 1;
@@ -1468,20 +1470,26 @@ void SpectralShifter::describeTract (int count, int channels, double f0Hz) noexc
         before = own;
     }
 
-    // 2. Its minimum phase, from the folded cepstrum.
+    // 2. Its minimum phase, from the folded cepstrum. Renewed every 10.7 ms, as the formant gain, and when a voice starts:
+    //    the envelope moves slowly, and what the harmonics have beyond it (step 3) is measured in every frame, so that
+    //    at the harmonics the phases come out the same.
     const int bins = (int) tractLog.size(), n = (int) tractCepstrum.size();
-    const double perBin = fs / (n * f0Hz); // harmonics per bin
-    for (int k = 0; k < bins; ++k)
-        tractSpectrum[(std::size_t) k] = Complex (tractLevel (k * perBin, count), 0.0);
-    ffts[(std::size_t) tractOrder].inverse (tractSpectrum.data(), tractCepstrum.data());
-    for (int i = 1; i < n / 2; ++i)
+    if (! voice.leanValid || (double) (lastCentre - tractCentre) >= kGainSeconds * fs - 0.5 * hopSize)
     {
-        tractCepstrum[(std::size_t) i] *= 2.0;
-        tractCepstrum[(std::size_t) (n - i)] = 0.0;
+        tractCentre = lastCentre;
+        const double perBin = fs / (n * f0Hz); // harmonics per bin
+        for (int k = 0; k < bins; ++k)
+            tractSpectrum[(std::size_t) k] = Complex (tractLevel (k * perBin, count), 0.0);
+        ffts[(std::size_t) tractOrder].inverse (tractSpectrum.data(), tractCepstrum.data());
+        for (int i = 1; i < n / 2; ++i)
+        {
+            tractCepstrum[(std::size_t) i] *= 2.0;
+            tractCepstrum[(std::size_t) (n - i)] = 0.0;
+        }
+        ffts[(std::size_t) tractOrder].forward (tractCepstrum.data(), tractSpectrum.data());
+        for (int k = 0; k < bins; ++k)
+            tractMinimumPhase[(std::size_t) k] = tractSpectrum[(std::size_t) k].imag();
     }
-    ffts[(std::size_t) tractOrder].forward (tractCepstrum.data(), tractSpectrum.data());
-    for (int k = 0; k < bins; ++k)
-        tractMinimumPhase[(std::size_t) k] = tractSpectrum[(std::size_t) k].imag();
 
     // 3. What is left is mostly a delay: the mean phase step from one harmonic to the next. Followed continuously, so
     //    that the pulses never jump by a period.
@@ -1666,13 +1674,98 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     const double multiple = 12.0 * std::log2 (ratio / std::max (1.0, std::round (ratio)));
     const double noiseGain = w.incoherent * std::sqrt (0.25 * lay.overlap); // frames that do not add up coherently
     const double fillGain = kFillLevel * noiseGain * (1.0 - (1.0 - kFillOnHarmonics) * std::exp (-0.5 * multiple * multiple / 0.36));
+    const int gaps = (int) ((bins - 1) / w0);
+    // In a lip trill every harmonic moves whole, with its sidebands, as a region that turns with the fundamental
+    // (the level still comes from the envelope): a carrier rebuilt from the fit would take the phase that the
+    // sidebands lend it, and its pitch with it.
+    const bool whole = trillWaves >= kTrillWaves && ! gated;
+
+    // 1. What does not depend on the channel, worked out once: per output harmonic the input harmonic it is read
+    //    around, its value and its bins; per bin where it is read, whether it is noise, and the fresh phase of a filled gap.
+    int made = 0;
+    for (int m = 0; m < (int) rebuildValue.size(); ++m)
+    {
+        // Output bins nearest to harmonic m, read around harmonic h of the input.
+        const int lo = m == 0 ? 0 : (int) std::ceil ((m - 0.5) * step), hi = std::min (bins - 1, (int) std::ceil ((m + 0.5) * step) - 1);
+        if (lo >= bins)
+            break;
+        const double target = m * step, u = m == 0 ? 0.0 : onMainGrid (formantMap, target * toMain) / (w0 * toMain);
+        int h = (int) std::lround (u);
+        if (voice.alternates && m > 0 && ((h ^ m) & 1) != 0)
+            h += u > h || h < 2 ? 1 : -1; // from the same series: the other one has another level
+        const double tone = onMainGrid (formantTone, target * toMain);
+        Complex c (std::exp (tone), 0.0);
+        if (m > 0 && h > 0)
+        {
+            const double level = h <= count ? tractLevel (u, count) - harmonicLog[(std::size_t) h - 1] : 0.0;
+            // The alternation belongs to the source: harmonic m has that of harmonic m of the input.
+            const double odd = at (voice.oddLevel, m, count) - at (voice.oddLevel, h, count), turn = at (voice.oddPhase, m, count) - at (voice.oddPhase, h, count);
+            c = std::polar (std::exp (std::min (level + odd, 3.0) + tone),
+                            whole ? m * voice.rotation + (m - h) * voice.turn
+                                  : m * voice.rotation + (m - h) * voice.turn + turn + tractPhase (u, count, f0Hz) - tractPhase (h, count, f0Hz));
+        }
+        const int shift = (int) std::lround (target - h * w0);
+        for (int k = lo; k <= hi; ++k)
+        {
+            // Up to a quarter of the spacing from harmonic h (half of it in a lip trill): its own modulation. Farther
+            // away: noise only. Beyond half-way (upward shifts leave gaps) the middle of the gap is read back and forth,
+            // which keeps away from the neighbour, whose modulation would sound at the old pitch.
+            auto& r = rebuildRead[(std::size_t) k];
+            r.from = -1;
+            double d = k - shift - h * w0;
+            const double side = d < 0.0 ? -1.0 : 1.0;
+            r.noise = std::abs (d) > (trillWaves >= kTrillWaves ? kTrillModulation : kOwnModulation) * w0;
+            r.fill = false;
+            int from = k - shift;
+            if (std::abs (d) > 0.5 * w0)
+            {
+                if (gated)
+                    continue;
+                const double beyond = std::fmod (std::abs (d) - 0.5 * w0, 0.5 * w0);
+                d = side * (0.5 * w0 + (beyond < 0.25 * w0 ? beyond : 0.5 * w0 - beyond));
+                from = (int) std::lround (h * w0 + d);
+                r.fill = true;
+            }
+            if (from < 0 || from >= bins)
+                continue;
+            r.from = from;
+            if (r.fill)
+            {
+                // Breath read back in a gap: in its own place it pulses with the old periods, so it gets a fresh phase
+                // in every frame (the same for every channel). Frames that do not add up coherently overlap with
+                // half the power per doubling of the overlap: the gain makes that up.
+                unsigned hash = (unsigned) (lastCentre / hopSize) * 2654435761u ^ (unsigned) k * 40503u;
+                hash ^= hash >> 15;
+                hash *= 2246822519u;
+                hash ^= hash >> 13;
+                r.turn = std::polar (fillGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
+            }
+        }
+        auto& e = rebuildValue[(std::size_t) m];
+        e.c = c;
+        e.lo = lo;
+        e.hi = hi;
+        e.h = h;
+        e.target = target;
+        e.partial = ! gated && ! whole && m > 0 && h > 0 && h <= count && target < bins - 1;
+        if (e.partial && gaps > 1)
+        {
+            unsigned hash = (unsigned) (lastCentre / hopSize) * 2654435761u ^ (unsigned) (m + 7919) * 40503u;
+            hash ^= hash >> 15;
+            hash *= 2246822519u;
+            hash ^= hash >> 13;
+            e.turn = std::polar (1.0, kTwoPi * (double) (hash >> 8) / 16777216.0);
+        }
+        made = m + 1;
+    }
+
+    // 2. Per channel.
     for (int ch = 0; ch < (channelsEqual ? 1 : channels); ++ch)
     {
         auto& o = output[(std::size_t) ch];
         std::fill (o.begin(), o.begin() + bins, Complex {});
         const Complex* source = spectrum[(std::size_t) ch].data();
         const Complex* a = channelsEqual ? refAmplitude.data() : amplitude[(std::size_t) ch].data();
-        const int gaps = (int) ((bins - 1) / w0);
         if (! gated)
         {
             source = channelsEqual ? refResidual.data() : residual[(std::size_t) ch].data();
@@ -1715,98 +1808,47 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 }
             }
         }
-        // In a lip trill every harmonic moves whole, with its sidebands, as a region that turns with the fundamental
-        // (the level still comes from the envelope): a carrier rebuilt from the fit would take the phase that the
-        // sidebands lend it, and its pitch with it.
-        const bool whole = trillWaves >= kTrillWaves && ! gated;
         if (whole)
             source = spectrum[(std::size_t) ch].data();
-        for (int m = 0;; ++m)
+        for (int m = 0; m < made; ++m)
         {
-            // Output bins nearest to harmonic m, read around harmonic h of the input.
-            const int lo = m == 0 ? 0 : (int) std::ceil ((m - 0.5) * step), hi = std::min (bins - 1, (int) std::ceil ((m + 0.5) * step) - 1);
-            if (lo >= bins)
-                break;
-            const double target = m * step, u = m == 0 ? 0.0 : onMainGrid (formantMap, target * toMain) / (w0 * toMain);
-            int h = (int) std::lround (u);
-            if (voice.alternates && m > 0 && ((h ^ m) & 1) != 0)
-                h += u > h || h < 2 ? 1 : -1; // from the same series: the other one has another level
-            const double tone = onMainGrid (formantTone, target * toMain);
-            Complex c (std::exp (tone), 0.0);
-            if (m > 0 && h > 0)
+            const auto& e = rebuildValue[(std::size_t) m];
+            const Complex c = e.c;
+            for (int k = e.lo; k <= e.hi; ++k)
             {
-                const double level = h <= count ? tractLevel (u, count) - harmonicLog[(std::size_t) h - 1] : 0.0;
-                // The alternation belongs to the source: harmonic m has that of harmonic m of the input.
-                const double odd = at (voice.oddLevel, m, count) - at (voice.oddLevel, h, count), turn = at (voice.oddPhase, m, count) - at (voice.oddPhase, h, count);
-                c = std::polar (std::exp (std::min (level + odd, 3.0) + tone),
-                                whole ? m * voice.rotation + (m - h) * voice.turn
-                                      : m * voice.rotation + (m - h) * voice.turn + turn + tractPhase (u, count, f0Hz) - tractPhase (h, count, f0Hz));
-            }
-            const int shift = (int) std::lround (target - h * w0);
-            for (int k = lo; k <= hi; ++k)
-            {
-                // Up to a quarter of the spacing from harmonic h (half of it in a lip trill): its own modulation. Farther
-                // away: noise only. Beyond half-way (upward shifts leave gaps) the middle of the gap is read back and forth,
-                // which keeps away from the neighbour, whose modulation would sound at the old pitch.
-                double d = k - shift - h * w0;
-                const double side = d < 0.0 ? -1.0 : 1.0;
-                bool noise = std::abs (d) > (trillWaves >= kTrillWaves ? kTrillModulation : kOwnModulation) * w0, fill = false;
-                int from = k - shift;
-                if (std::abs (d) > 0.5 * w0)
-                {
-                    if (gated)
-                        continue;
-                    const double beyond = std::fmod (std::abs (d) - 0.5 * w0, 0.5 * w0);
-                    d = side * (0.5 * w0 + (beyond < 0.25 * w0 ? beyond : 0.5 * w0 - beyond));
-                    from = (int) std::lround (h * w0 + d);
-                    fill = true;
-                }
-                if (from < 0 || from >= bins)
+                const auto& r = rebuildRead[(std::size_t) k];
+                if (r.from < 0)
                     continue;
-                Complex v = source[from];
-                if (noise && ! gated && gaps > 0)
+                Complex v = source[r.from];
+                if (r.noise && ! gated && gaps > 0)
                 {
-                    const double at = std::clamp (from / w0 - 0.5, 0.0, (double) (gaps - 1));
+                    const double at = std::clamp (r.from / w0 - 0.5, 0.0, (double) (gaps - 1));
                     const int g = std::min ((int) at, std::max (0, gaps - 2));
                     const double floor = gapFloor[(std::size_t) g] + (at - g) * (gapFloor[(std::size_t) std::min (g + 1, gaps - 1)] - gapFloor[(std::size_t) g]);
                     const double power = std::norm (v);
                     if (power > kNoiseCeiling * floor)
                         v *= std::sqrt (kNoiseCeiling * floor / power);
                 }
-                if (fill)
-                {
-                    // Breath read back in a gap: in its own place it pulses with the old periods, so it gets a fresh phase
-                    // in every frame (the same for every channel). Frames that do not add up coherently overlap with
-                    // half the power per doubling of the overlap: the gain makes that up.
-                    unsigned hash = (unsigned) (lastCentre / hopSize) * 2654435761u ^ (unsigned) k * 40503u;
-                    hash ^= hash >> 15;
-                    hash *= 2246822519u;
-                    hash ^= hash >> 13;
-                    v *= std::polar (fillGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
-                }
+                if (r.fill)
+                    v *= r.turn;
                 o[(std::size_t) k] += v * c;
             }
-            if (! gated && ! whole && m > 0 && h > 0 && h <= count && target < bins - 1)
+            if (e.partial)
             {
                 // What of a harmonic is noise (breath in the high band, the irregular periods of a rough voice) stays
                 // noise: its power against the noise around it, as in spectral subtraction, is rebuilt with a fresh
                 // phase in every frame. Rebuilt whole with the phases of the tract it would come out as sharp pulses
                 // that the input does not have.
+                const int h = e.h;
                 Complex part = a[h - 1] * c;
                 if (gaps > 1)
                 {
                     const double floor = 0.5 * (gapFloor[(std::size_t) std::min (h - 1, gaps - 1)] + gapFloor[(std::size_t) std::min (h, gaps - 1)]);
                     const double coherent = std::sqrt (std::max (0.0, 1.0 - floor / (std::norm (a[h - 1]) * w.sum * w.sum + 1.0e-30)));
                     if (coherent < 1.0)
-                    {
-                        unsigned hash = (unsigned) (lastCentre / hopSize) * 2654435761u ^ (unsigned) (m + 7919) * 40503u;
-                        hash ^= hash >> 15;
-                        hash *= 2246822519u;
-                        hash ^= hash >> 13;
-                        part *= coherent + std::sqrt (1.0 - coherent * coherent) * noiseGain * std::polar (1.0, kTwoPi * (double) (hash >> 8) / 16777216.0);
-                    }
+                        part *= coherent + std::sqrt (1.0 - coherent * coherent) * noiseGain * e.turn;
                 }
-                addPartial (w, target, part, o.data(), bins);
+                addPartial (w, e.target, part, o.data(), bins);
             }
         }
     }

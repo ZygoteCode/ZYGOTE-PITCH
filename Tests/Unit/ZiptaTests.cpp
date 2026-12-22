@@ -879,14 +879,11 @@ TEST_CASE ("Hybrid does not let untransposed PSOLA grains through when confidenc
     // A steady voice with short noise bursts (YIN confidence dips). PSOLA passes the frames it treats as
     // unvoiced at the original pitch; the hybrid blend must hand those samples to the phase vocoder
     // (PSOLA's voiced share) instead of fading PSOLA out over 50 ms. Measured as the level at the
-    // untransposed fundamental against the transposed one.
+    // untransposed fundamental against the transposed one. The bursts put noise of their own at both frequencies:
+    // one realisation of them moves the measure by up to +-7 dB, so it is the mean over four (0.4.1; with a single one
+    // 0.3.0 failed 7 of 16 realisations and 0.4.0 4 of 16, docs/DEVELOPMENT_LOG.md).
     const double f0 = 196.0, st = 5.0;
-    auto x = vowel (kFs, 3.0, f0, kVowelA, 0.3);
-    std::mt19937 rng (3);
-    std::normal_distribution<double> g (0.0, 1.0);
-    for (std::size_t i = 0; i < x.size(); ++i)
-        if (std::fmod ((double) i / kFs, 0.25) < 0.03)
-            x[i] = 0.3 * x[i] + 0.12 * g (rng);
+    Signal x;
     auto ghostDb = [&] (Algorithm a) {
         auto p = modeDefaults (ProcessingMode::Vocal);
         p.algorithm = a;
@@ -910,7 +907,18 @@ TEST_CASE ("Hybrid does not let untransposed PSOLA grains through when confidenc
         };
         return level (f0) - level (f0 * semitonesToRatio (st));
     };
-    const double hybrid = ghostDb (Algorithm::Hybrid), pv = ghostDb (Algorithm::PhaseVocoder);
+    double hybrid = 0.0, pv = 0.0;
+    for (unsigned seed = 3; seed < 7; ++seed)
+    {
+        x = vowel (kFs, 3.0, f0, kVowelA, 0.3);
+        std::mt19937 rng (seed);
+        std::normal_distribution<double> g (0.0, 1.0);
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (std::fmod ((double) i / kFs, 0.25) < 0.03)
+                x[i] = 0.3 * x[i] + 0.12 * g (rng);
+        hybrid += 0.25 * ghostDb (Algorithm::Hybrid);
+        pv += 0.25 * ghostDb (Algorithm::PhaseVocoder);
+    }
     INFO ("untransposed fundamental relative to the transposed one: hybrid " << hybrid << " dB, phase vocoder " << pv << " dB");
     CHECK (hybrid < pv + 6.0);
     CHECK (hybrid < -25.0);

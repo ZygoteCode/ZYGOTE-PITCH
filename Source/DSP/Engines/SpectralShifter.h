@@ -280,6 +280,10 @@ private:
     std::vector<Complex> tractSpectrum;
     std::array<double, kMaxPartials> harmonicLog {}, harmonicExtra {}; // ln level; phase beyond minimum phase and lean
     std::vector<double> gapFloor;                        // noise between the harmonics (mean power per gap)
+    struct RebuildRead { int from = -1; bool noise = false, fill = false; Complex turn {}; }; // per output bin of a rebuilt voice
+    struct RebuildValue { Complex c {}, turn {}; double target = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
+    std::vector<RebuildRead> rebuildRead;
+    std::vector<RebuildValue> rebuildValue;
     int mainBins = 0;
     int gainFrames = 1, gainAge = 0;         // frames per renewal of the gain
 
@@ -308,6 +312,7 @@ private:
     double onsetAge = 0.0;                   // time since the last onset (seconds)
     long long lastCentre = 0;
     long long outputCentre = 0; // reference of the last frame that was made (frames between two of the stride are not)
+    long long tractCentre = 0;  // reference of the frame whose envelope gave the minimum phase
     double frameHop = 0.0;      // samples from that frame to this one
     bool freshCarry = false;    // an onset in a frame that was not made belongs to the next one
 

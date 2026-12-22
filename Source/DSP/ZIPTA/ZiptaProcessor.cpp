@@ -784,7 +784,12 @@ void ZiptaProcessor::controlTick() noexcept
     if (++monitorTicks >= monitorEvery)
     {
         monitorTicks = 0;
-        runMonitor();
+        if (monitorRead.exchange (false, std::memory_order_relaxed))
+            monitorIdle = 0;
+        else if (monitorIdle < (1 << 20))
+            ++monitorIdle;
+        if ((double) monitorIdle * kControlInterval * monitorEvery < 0.5 * fs)
+            runMonitor();
     }
 }
 
