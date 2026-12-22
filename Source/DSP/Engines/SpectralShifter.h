@@ -280,7 +280,7 @@ private:
     std::vector<Complex> tractSpectrum;
     std::array<double, kMaxPartials> harmonicLog {}, harmonicExtra {}; // ln level; phase beyond minimum phase and lean
     std::vector<double> gapFloor;                        // noise between the harmonics (mean power per gap)
-    struct RebuildRead { int from = -1; bool noise = false, fill = false; Complex turn {}; }; // per output bin of a rebuilt voice
+    struct RebuildRead { int from = -1; bool noise = false, fill = false, turned = false; Complex turn {}; }; // per output bin of a rebuilt voice
     struct RebuildValue { Complex c {}, turn {}; double target = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
     std::vector<RebuildRead> rebuildRead;
     std::vector<RebuildValue> rebuildValue;

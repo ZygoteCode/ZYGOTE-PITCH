@@ -91,7 +91,7 @@ public:
 
     [[nodiscard]] double gainDb() const noexcept { return amplitudeToDb (gain); }
 
-    static constexpr double kEnergyTauS = 0.5;
+    static constexpr double kEnergyTauS = 0.2;
 
 private:
     using State = std::array<std::array<double, 2>, 2>;

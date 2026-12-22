@@ -57,8 +57,18 @@ namespace
     constexpr double kTrillModulation = 0.5; // the same in a lip trill, whose sidebands lie up to half-way to the neighbours
     constexpr double kNoiseCeiling = 2.0;   // farther away it is noise, at most this many times the floor (power)
     constexpr double kStillSweep = 0.1;     // of the spacing: vibrato sweeping farther hides the floor
-    constexpr double kFillLevel = 1.0;      // gaps left by upward shifts: share of the breath (amplitude) read back there
-    constexpr double kFillOnHarmonics = 1.0; // less where the gaps fall on the old harmonics (new pitch a multiple of the old)
+    // Gaps left by upward shifts: share of the breath (amplitude) read back there. Above 1: the floor it is read against
+    // comes out low (the middle third of a gap, opened over three gaps, noise above twice the floor clamped); 1.25 brings
+    // the breath of the synthetic voices to within 0.3 dB of the ideal transposition (1.0 left it 1.4 dB short). Frames
+    // shorter than kLongFrameSeconds (Low Latency) keep 1.0: they spread the fresh phases onto the harmonics already.
+    constexpr double kFillLevel = 1.25;
+    constexpr double kFreshFromRatio = 0.55, kFreshToRatio = 0.75; // noise share of the harmonics: fresh phases fully an
+                                                                   // octave down, none from -5 semitones up
+    constexpr double kLongFrameSeconds = 0.02; // frames at least this long keep fresh phases within a harmonic's band
+    // Less where the gaps fall on the old harmonics (new pitch a multiple of the old): breath read back there with the
+    // old spacing brings the old pitch back. With the full fill, vocal fry an octave up was read at the old pitch in
+    // 3.6 % of its frames (0.3.0: 1.3 %), with half 2.4 %.
+    constexpr double kFillOnHarmonics = 0.5;
     constexpr double kNeper = 8.685889638065035;   // dB per neper
 
     /** sum of e^{-j phi i}, i = a .. b - 1. */
@@ -1673,8 +1683,20 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     // breath there would bring the old pitch back.
     const double multiple = 12.0 * std::log2 (ratio / std::max (1.0, std::round (ratio)));
     const double noiseGain = w.incoherent * std::sqrt (0.25 * lay.overlap); // frames that do not add up coherently
-    const double fillGain = kFillLevel * noiseGain * (1.0 - (1.0 - kFillOnHarmonics) * std::exp (-0.5 * multiple * multiple / 0.36));
+    const double fillGain = (lay.span >= kLongFrameSeconds * fs ? kFillLevel : 1.0) * noiseGain * (1.0 - (1.0 - kFillOnHarmonics) * std::exp (-0.5 * multiple * multiple / 0.36));
     const int gaps = (int) ((bins - 1) / w0);
+    // Fresh phases where coherent ones go wrong, in frames long enough to keep them within the band of a harmonic (the
+    // 10.7 ms frames of Low Latency would spread them between the harmonics):
+    //  - the share of a harmonic that is noise, on large downward shifts: there the output's harmonics, twice as dense,
+    //    are built from the same noisy input harmonic, and rebuilt whole with the phases of the tract they come out as
+    //    sharp pulses (clicks) that the input does not have;
+    //  - the noise between the harmonics on every downward shift: copied with the turn of the nearest harmonic it does not
+    //    add up from one frame to the next, and eight overlapping frames take 1.7 dB of breath off it (four took none).
+    //    Upward, where the gaps are filled with fresh phases already, the noise next to a harmonic keeps its own: fresh
+    //    phases there would move the harmonic's level from frame to frame.
+    const bool longFrames = lay.span >= kLongFrameSeconds * fs;
+    const double freshShare = longFrames ? 1.0 - smoothstep (ratio, kFreshFromRatio, kFreshToRatio) : 0.0;
+    const bool freshNoise = longFrames && ratio < 1.0;
     // In a lip trill every harmonic moves whole, with its sidebands, as a region that turns with the fundamental
     // (the level still comes from the envelope): a carrier rebuilt from the fit would take the phase that the
     // sidebands lend it, and its pitch with it.
@@ -1729,7 +1751,8 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
             if (from < 0 || from >= bins)
                 continue;
             r.from = from;
-            if (r.fill)
+            r.turned = r.fill || (r.noise && freshNoise && ! gated);
+            if (r.turned)
             {
                 // Breath read back in a gap: in its own place it pulses with the old periods, so it gets a fresh phase
                 // in every frame (the same for every channel). Frames that do not add up coherently overlap with
@@ -1738,7 +1761,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 hash ^= hash >> 15;
                 hash *= 2246822519u;
                 hash ^= hash >> 13;
-                r.turn = std::polar (fillGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
+                r.turn = std::polar (r.fill ? fillGain : noiseGain, kTwoPi * (double) (hash >> 8) / 16777216.0);
             }
         }
         auto& e = rebuildValue[(std::size_t) m];
@@ -1748,7 +1771,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
         e.h = h;
         e.target = target;
         e.partial = ! gated && ! whole && m > 0 && h > 0 && h <= count && target < bins - 1;
-        if (e.partial && gaps > 1)
+        if (e.partial && gaps > 1 && freshShare > 0.0)
         {
             unsigned hash = (unsigned) (lastCentre / hopSize) * 2654435761u ^ (unsigned) (m + 7919) * 40503u;
             hash ^= hash >> 15;
@@ -1829,22 +1852,21 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                     if (power > kNoiseCeiling * floor)
                         v *= std::sqrt (kNoiseCeiling * floor / power);
                 }
-                if (r.fill)
+                if (r.turned)
                     v *= r.turn;
                 o[(std::size_t) k] += v * c;
             }
             if (e.partial)
             {
                 // What of a harmonic is noise (breath in the high band, the irregular periods of a rough voice) stays
-                // noise: its power against the noise around it, as in spectral subtraction, is rebuilt with a fresh
-                // phase in every frame. Rebuilt whole with the phases of the tract it would come out as sharp pulses
-                // that the input does not have.
+                // noise on large downward shifts: its power against the noise around it, as in spectral subtraction, is
+                // rebuilt with a fresh phase in every frame (see freshShare above).
                 const int h = e.h;
                 Complex part = a[h - 1] * c;
-                if (gaps > 1)
+                if (gaps > 1 && freshShare > 0.0)
                 {
                     const double floor = 0.5 * (gapFloor[(std::size_t) std::min (h - 1, gaps - 1)] + gapFloor[(std::size_t) std::min (h, gaps - 1)]);
-                    const double coherent = std::sqrt (std::max (0.0, 1.0 - floor / (std::norm (a[h - 1]) * w.sum * w.sum + 1.0e-30)));
+                    const double coherent = std::sqrt (std::max (0.0, 1.0 - freshShare * floor / (std::norm (a[h - 1]) * w.sum * w.sum + 1.0e-30)));
                     if (coherent < 1.0)
                         part *= coherent + std::sqrt (1.0 - coherent * coherent) * noiseGain * e.turn;
                 }
