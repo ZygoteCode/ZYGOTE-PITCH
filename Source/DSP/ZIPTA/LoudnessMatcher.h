@@ -13,7 +13,10 @@ namespace zygote::pitch
     A transposition with the formants held changes the level: the harmonics are spaced differently under the
     same envelope (fewer of them per formant after a shift up). Input (delayed by the latency) and output
     pass the K weighting of ITU-R BS.1770 and the same leaky integrator; the gain is the square root of the
-    ratio of the two energies, within +-12 dB, smoothed over 30 ms.
+    ratio of the two energies, within +-12 dB, smoothed over 30 ms. The integrator lasts 0.5 s, 0.2 s while the phase
+    vocoder rebuilds one voice: there the change of level follows the voice's dynamics (a soprano's messa di voce an
+    octave up: -11 dB soft, -4 dB loud, as the fundamental, missing below the new one, weighs less), and 0.5 s lagged
+    into the loud part by up to 0.8 LU. Chords keep 0.5 s: their beating would modulate a faster gain.
       - The integrators run only while the input is within 20 dB of its recent loudness (the relative gate of
         BS.1770 is 10 LU): the gain holds through pauses, and breaths do not move it.
       - It starts at 0 dB and trusts the measurement after about 0.2 s of signal.
@@ -40,6 +43,7 @@ public:
             coef[1] = { 1.0, -2.0, 1.0, 2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0 };
         }
         aEnergy = 1.0 - onePoleCoefficient (kEnergyTauS, fs);
+        aVoiceEnergy = 1.0 - onePoleCoefficient (kVoiceEnergyTauS, fs);
         aFast = 1.0 - onePoleCoefficient (0.050, fs);
         aRecent = onePoleCoefficient (10.0, fs);
         aGain = onePoleCoefficient (0.030, fs);
@@ -55,8 +59,9 @@ public:
     }
 
     /** One frame of the aligned input and of the output; returns the gain of the output. */
-    double process (const double* dry, const double* wet, int channels, bool enabled) noexcept
+    double process (const double* dry, const double* wet, int channels, bool enabled, bool voice = false) noexcept
     {
+        const double a = voice ? aVoiceEnergy : aEnergy;
         double d = 0.0, w = 0.0;
         for (int c = 0; c < channels; ++c)
         {
@@ -68,8 +73,8 @@ public:
         recent = std::max (fast, recent * aRecent);
         if (fast > 1.0e-7 && fast > 0.01 * recent)
         {
-            dryEnergy += aEnergy * (d - dryEnergy);
-            wetEnergy += aEnergy * (w - wetEnergy);
+            dryEnergy += a * (d - dryEnergy);
+            wetEnergy += a * (w - wetEnergy);
             heard += 1.0;
         }
         if (++counter >= 32)
@@ -91,7 +96,7 @@ public:
 
     [[nodiscard]] double gainDb() const noexcept { return amplitudeToDb (gain); }
 
-    static constexpr double kEnergyTauS = 0.2;
+    static constexpr double kEnergyTauS = 0.5, kVoiceEnergyTauS = 0.2;
 
 private:
     using State = std::array<std::array<double, 2>, 2>;
@@ -112,7 +117,7 @@ private:
     double fs = 48000.0;
     std::array<std::array<double, 5>, 2> coef {}; // b0 b1 b2 a1 a2
     std::array<State, 4> state {};                // input 1, 2, output 1, 2
-    double aEnergy = 0.0, aFast = 0.0, aRecent = 0.0, aGain = 0.0;
+    double aEnergy = 0.0, aVoiceEnergy = 0.0, aFast = 0.0, aRecent = 0.0, aGain = 0.0;
     double dryEnergy = 0.0, wetEnergy = 0.0, fast = 0.0, recent = 0.0, heard = 0.0;
     double targetGain = 1.0, gain = 1.0;
     int counter = 0;

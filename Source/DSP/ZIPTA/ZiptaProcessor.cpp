@@ -514,6 +514,7 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
     }
 
     // 5. Alignment, engine weights, recombination, mix, bypass.
+    const bool voiceLevel = cfg.usePv && streams[0].pv.lastFrameHarmonic(); // AUTO LEVEL follows a rebuilt voice faster
     const long long chunkStart = A.src.time() - len + 1;
     const double mixTarget = params.mix, gainTarget = dbToAmplitude (params.outputGainDb);
     const double bypassTarget = params.bypass ? 1.0 : 0.0;
@@ -623,7 +624,7 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
         // AUTO LEVEL acts on the transposed signal, before mix and output gain.
         {
             const double dry[2] = { d0, d1 }, wetNow[2] = { w0, w1 };
-            const double g = loudness.process (dry, wetNow, C, params.autoLevel);
+            const double g = loudness.process (dry, wetNow, C, params.autoLevel, voiceLevel);
             w0 *= g;
             w1 *= g;
         }
