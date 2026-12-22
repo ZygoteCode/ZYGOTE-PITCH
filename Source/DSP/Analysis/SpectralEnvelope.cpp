@@ -10,18 +10,23 @@ namespace zygote::pitch
 void SpectralEnvelope::prepare (int fftOrder, double sampleRate)
 {
     fs = sampleRate;
-    fft.prepare (fftOrder);
+    length = 1 << fftOrder;
+    const int half = length / 2;
+    fft.prepare (fftOrder - 1);
     spec.assign ((std::size_t) fft.numBins(), {});
-    cep.assign ((std::size_t) fft.size(), 0.0);
-    work.assign ((std::size_t) fft.numBins(), 0.0);
-    current.assign ((std::size_t) fft.numBins(), 0.0);
-    const std::size_t padSize = (std::size_t) fft.numBins() * 2 + 8;
+    cep.assign ((std::size_t) numBins(), 0.0);
+    folded.assign ((std::size_t) half, 0.0);
+    sines.resize ((std::size_t) half);
+    for (int j = 0; j < half; ++j)
+        sines[(std::size_t) j] = std::sin (kPi * j / half);
+    current.assign ((std::size_t) numBins(), 0.0);
+    const std::size_t padSize = (std::size_t) numBins() * 2 + 8;
     padded.assign (padSize, 0.0);
     prefixMax.assign (padSize, 0.0);
     suffixMax.assign (padSize, 0.0);
-    harmonicPos.assign ((std::size_t) fft.numBins(), 0.0);
-    harmonicLevel.assign ((std::size_t) fft.numBins(), 0.0);
-    lifter.assign ((std::size_t) fft.numBins(), 0.0);
+    harmonicPos.assign ((std::size_t) numBins(), 0.0);
+    harmonicLevel.assign ((std::size_t) numBins(), 0.0);
+    lifter.assign ((std::size_t) numBins(), 0.0);
     lifterQ = -1;
 }
 
@@ -29,33 +34,61 @@ int SpectralEnvelope::lifterFor (double f0Hz) const noexcept
 {
     // Taper end L = 0.85 T0 (voiced) or 0.85 fs / 1000 Hz (coarse); see the class comment.
     const int q = (int) std::lround (0.85 * fs / (f0Hz > 30.0 ? f0Hz : 1000.0));
-    return std::clamp (q, 16, fft.size() / 4);
+    return std::clamp (q, 16, length / 4);
+}
+
+void SpectralEnvelope::cosineTransform (const double* x, int last, int top, double* out) noexcept
+{
+    // F[k] = x[0] / 2 + (-1)^k x[m] / 2 + sum_{j=1}^{m-1} x[j] cos (pi j k / m) for k = 0 .. top, m = N / 2; x is zero beyond
+    // `last`. A log spectrum and its cepstrum are both real and even: a Fourier transform of N points computes everything
+    // twice, this one takes a real FFT of m points (Press et al., Numerical Recipes, 12.4.2). With
+    // y[j] = (x[j] + x[m-j]) / 2 - sin (pi j / m) (x[j] - x[m-j]) and Y its transform, F[2 k] = Re Y[k] and
+    // F[2 k + 1] = F[2 k - 1] - Im Y[k].
+    const int m = length / 2;
+    const auto value = [&] (int j) { return j <= last ? x[j] : 0.0; };
+    const int edge = std::min (last, m / 2);
+    double first = 0.5 * (x[0] - value (m));
+    folded[0] = 0.5 * (x[0] + value (m));
+    for (int j = 1; j <= edge; ++j)
+    {
+        const double a = x[j], b = value (m - j), sum = 0.5 * (a + b), turn = sines[(std::size_t) j] * (a - b);
+        folded[(std::size_t) j] = sum - turn;
+        folded[(std::size_t) (m - j)] = sum + turn; // sin (pi (m - j) / m) = sin (pi j / m)
+        first += sines[(std::size_t) (m / 2 - j)] * (j < m - j ? a - b : a); // cos (pi j / m), odd about m / 2
+    }
+    for (int j = edge + 1; j < m - edge; ++j)
+        folded[(std::size_t) j] = 0.0;
+    fft.forward (folded.data(), spec.data());
+    for (int k = 0; 2 * k <= top; ++k)
+        out[2 * k] = spec[(std::size_t) k].real();
+    double odd = first;
+    for (int k = 0; 2 * k + 1 <= top; ++k)
+    {
+        odd -= k > 0 ? spec[(std::size_t) k].imag() : 0.0;
+        out[2 * k + 1] = odd;
+    }
 }
 
 void SpectralEnvelope::smooth (const double* logSpectrum, int q, double* out) noexcept
 {
-    const int n = fft.size();
-    const int bins = fft.numBins();
-    for (int k = 0; k < bins; ++k)
-        spec[(std::size_t) k] = RealFft::Complex (logSpectrum[k], 0.0);
-    fft.inverse (spec.data(), cep.data()); // real, even cepstrum
-    // Half-Hamming lifter over quefrencies 0..q (and the mirrored N-q..N-1).
+    const int m = length / 2;
+    q = std::min (q, m / 2);
     if (q != lifterQ)
     {
-        for (int qi = 0; qi <= n / 2; ++qi)
-            lifter[(std::size_t) qi] = (qi <= q) ? 0.54 + 0.46 * std::cos (kPi * qi / (q + 1)) : 0.0;
+        // Half-Hamming lifter over the quefrencies 0..q. The two transforms need 1 / m and 2 in all.
+        for (int i = 0; i <= q; ++i)
+            lifter[(std::size_t) i] = (0.54 + 0.46 * std::cos (kPi * i / (q + 1))) * 2.0 / m;
         lifterQ = q;
     }
-    for (int i = 0; i < n; ++i)
-        cep[(std::size_t) i] *= lifter[(std::size_t) ((i <= n / 2) ? i : n - i)];
-    fft.forward (cep.data(), spec.data());
-    for (int k = 0; k < bins; ++k)
-        out[k] = spec[(std::size_t) k].real();
+    cosineTransform (logSpectrum, m, q, cep.data()); // the cepstrum, as far as it is kept
+    for (int i = 0; i <= q; ++i)
+        cep[(std::size_t) i] *= lifter[(std::size_t) i];
+    cosineTransform (cep.data(), q, m, out);
 }
 
 void SpectralEnvelope::estimate (const double* logMag, double f0Hz, double* envelope, int maxIterations) noexcept
 {
-    const int bins = fft.numBins();
+    const int bins = numBins();
     const int q = lifterFor (f0Hz);
 
     // Floor of the dynamic range: below (max - floorDb) a spectrum holds leakage, dither or digital
@@ -76,7 +109,7 @@ void SpectralEnvelope::estimate (const double* logMag, double f0Hz, double* enve
     // band edge (docs/DEVELOPMENT_LOG.md).
     if (useMaxFilter)
     {
-        const double binHz = fs / fft.size();
+        const double binHz = fs / length;
         const double spacing = (f0Hz > 30.0) ? f0Hz : 1000.0;
         const int w = std::clamp ((int) std::lround (0.5 * spacing / binHz), 0, bins / 2);
         if (w > 0)
@@ -113,8 +146,8 @@ void SpectralEnvelope::estimate (const double* logMag, double f0Hz, double* enve
 
 void SpectralEnvelope::estimateHarmonic (const double* logMag, double f0Hz, double* envelope) noexcept
 {
-    const int bins = fft.numBins();
-    const double spacing = f0Hz * fft.size() / fs; // bins
+    const int bins = numBins();
+    const double spacing = f0Hz * length / fs; // bins
     double top = -1.0e300;
     for (int k = 0; k < bins; ++k)
         top = std::max (top, logMag[k]);

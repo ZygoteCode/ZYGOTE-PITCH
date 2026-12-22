@@ -105,6 +105,39 @@ TEST_CASE ("The true envelope follows the formant peaks of a synthetic vowel", "
     CHECK (ripple < 1.0);
 }
 
+TEST_CASE ("Cepstral smoothing equals its definition", "[analysis][envelope]")
+{
+    // The envelope uses cosine transforms of N / 2 points. The definition: inverse transform of N points, half-Hamming
+    // lifter over the quefrencies up to q on both sides, transform back.
+    const int order = GENERATE (9, 11, 12), n = 1 << order, bins = n / 2 + 1;
+    SpectralEnvelope env;
+    env.prepare (order, 48000.0);
+    RealFft fft;
+    fft.prepare (order);
+    std::mt19937 rng (11);
+    std::normal_distribution<double> d (-8.0, 4.0);
+    std::vector<double> x ((std::size_t) bins), y ((std::size_t) bins), cep ((std::size_t) n);
+    std::vector<RealFft::Complex> spec ((std::size_t) bins);
+    double worst = 0.0;
+    for (const int q : { 16, 37, n / 8, n / 4 })
+    {
+        for (int k = 0; k < bins; ++k)
+            spec[(std::size_t) k] = x[(std::size_t) k] = d (rng);
+        fft.inverse (spec.data(), cep.data());
+        for (int i = 0; i < n; ++i)
+        {
+            const int at = std::min (i, n - i);
+            cep[(std::size_t) i] *= at <= q ? 0.54 + 0.46 * std::cos (kPi * at / (q + 1)) : 0.0;
+        }
+        fft.forward (cep.data(), spec.data());
+        env.smooth (x.data(), q, y.data());
+        for (int k = 0; k < bins; ++k)
+            worst = std::max (worst, std::abs (y[(std::size_t) k] - spec[(std::size_t) k].real()));
+    }
+    INFO ("N " << n << ": largest difference " << worst);
+    CHECK (worst < 1.0e-11);
+}
+
 TEST_CASE ("LPC-10 estimates the first formants of synthetic vowels", "[analysis][formants]")
 {
     const double f0 = GENERATE (110.0, 160.0, 230.0);

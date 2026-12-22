@@ -44,20 +44,23 @@ public:
         harmonics, where the true envelope's lifter (0.85 fs / f0) cannot follow level changes from
         one harmonic to the next once the harmonics are few. */
     void estimateHarmonic (const double* logMag, double f0Hz, double* envelope) noexcept;
-    /** One cepstral smoothing pass with lifter order q. */
+    /** One cepstral smoothing pass with lifter order q (at most N / 4). */
     void smooth (const double* logSpectrum, int q, double* out) noexcept;
 
     [[nodiscard]] int lifterFor (double f0Hz) const noexcept;
-    [[nodiscard]] int numBins() const noexcept { return fft.numBins(); }
+    [[nodiscard]] int numBins() const noexcept { return length / 2 + 1; }
     [[nodiscard]] int lastIterations() const noexcept { return iterationsUsed; }
 
     static constexpr double kConvergenceNepers = 0.2302585 ; // 2 dB in natural-log magnitude units
 
 private:
+    void cosineTransform (const double* x, int last, int top, double* out) noexcept;
+
     double fs = 48000.0;
-    RealFft fft;
+    int length = 0;                      // N
+    RealFft fft;                         // N / 2 points: see cosineTransform()
     std::vector<RealFft::Complex> spec;
-    std::vector<double> cep, work, current, padded, prefixMax, suffixMax, harmonicPos, harmonicLevel;
+    std::vector<double> cep, folded, sines, current, padded, prefixMax, suffixMax, harmonicPos, harmonicLevel;
     std::vector<double> lifter; // half-Hamming lifter of the last q, quefrencies 0..q (the same values, computed once)
     int lifterQ = -1;
     int iterationsUsed = 0;
