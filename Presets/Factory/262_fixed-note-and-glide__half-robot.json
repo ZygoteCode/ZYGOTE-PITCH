@@ -1,0 +1,22 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Half Robot",
+  "category": "Fixed Note And Glide",
+  "description": "Takes half of the melody out: the voice still moves, but always leans towards C3.",
+  "intendedSource": "One voice at a time, spoken or sung.",
+  "intendedResult": "A voice held on one note.",
+  "limitations": "Chords are not held: they keep their notes. A note far from the sung pitch (more than an octave) sounds artificial.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "fixedNote": true,
+    "fixedAmount": 0.5
+  }
+}

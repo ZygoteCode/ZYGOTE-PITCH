@@ -1,0 +1,23 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "Monotone Speech",
+  "category": "Fixed Note And Glide",
+  "description": "Flattens speech to a near monotone on D3 and leaves 15 % of the intonation, which keeps it understandable.",
+  "intendedSource": "One voice at a time, spoken or sung.",
+  "intendedResult": "A voice held on one note.",
+  "limitations": "Chords are not held: they keep their notes. A note far from the sung pitch (more than an octave) sounds artificial.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.7,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "fixedNote": true,
+    "note": 50,
+    "fixedAmount": 0.85
+  }
+}

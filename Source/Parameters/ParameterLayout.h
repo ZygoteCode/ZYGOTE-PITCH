@@ -42,7 +42,17 @@ namespace id
     inline constexpr const char* output      = "output";
     inline constexpr const char* autoLevel   = "autoLevel";
     inline constexpr const char* bypass      = "bypass";
+    // 0.5.0: appended after the older ones, so that hosts that address parameters by position keep their automation.
+    inline constexpr const char* fixedNote   = "fixedNote";
+    inline constexpr const char* note        = "note";
+    inline constexpr const char* fixedAmount = "fixedAmount";
+    inline constexpr const char* glide       = "glide";
+    inline constexpr const char* glideTime   = "glideTime";
+    inline constexpr const char* glideLegato = "glideLegato";
 } // namespace id
+
+/** Name of a MIDI note with its octave; middle C (60) is C4, A4 = 440 Hz, as in the pitch monitor. */
+juce::String noteName (int midiNote);
 
 /** Version of the saved state layout (stored as an attribute). 2: autoLevel (0.3.0). */
 inline constexpr int kStateVersion = 2;
@@ -52,7 +62,8 @@ inline constexpr int kStateVersion = 2;
 float valueForOlderSessions (const juce::RangedAudioParameter& parameter);
 
 /** How incoming MIDI moves the pitch: pitch bend (+-bendRange), notes (transposition relative
-    to middle C = MIDI note 60, last note priority, back to 0 when every note is released) or both. */
+    to middle C = MIDI note 60, last note priority, back to 0 when every note is released) or both. With FIXED NOTE on
+    the held note is the one the voice is kept on. */
 enum class MidiMode : int
 {
     Off = 0,
@@ -127,6 +138,12 @@ private:
     std::atomic<float>* lfoDivision {};
     std::atomic<float>* lfoPitch {};
     std::atomic<float>* lfoFormant {};
+    std::atomic<float>* fixedNote {};
+    std::atomic<float>* note {};
+    std::atomic<float>* fixedAmount {};
+    std::atomic<float>* glide {};
+    std::atomic<float>* glideTime {};
+    std::atomic<float>* glideLegato {};
     std::atomic<float>* midiMode {};
     std::atomic<float>* bendRange {};
     std::atomic<float>* mix {};

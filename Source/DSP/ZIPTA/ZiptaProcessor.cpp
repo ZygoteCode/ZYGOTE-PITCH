@@ -173,6 +173,7 @@ void ZiptaProcessor::prepare (double sampleRate, int /*maxBlockSize*/, int numCh
     targetBuf.assign (kControlInterval, 0.0);
     amountBuf.assign (kControlInterval, 0.0);
     granularBuf.assign (kControlInterval, 1.0);
+    slopeBuf.assign (kControlInterval, 0.0);
     alphaBuf.assign (kControlInterval, 1.0);
     for (int c = 0; c < kMaxChannels; ++c)
     {
@@ -573,12 +574,17 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
                     const auto e = st.src.query (now, now);
                     double f0 = e.voiced && e.confidence >= 0.5 ? e.f0Hz : 0.0;
                     const auto p = st.src.query (e.describes - (long long) (0.011 * fs), now);
+                    double slope = 0.0; // of ln f0, per sample
                     if (f0 > 0.0 && p.voiced && p.f0Hz > 0.0 && e.describes > p.describes)
-                        f0 *= std::exp (std::clamp (std::log (f0 / p.f0Hz) * (double) (now - cfg.grLatency - e.describes) / (double) (e.describes - p.describes), -0.06, 0.06));
+                    {
+                        slope = std::clamp (std::log (f0 / p.f0Hz) / (double) (e.describes - p.describes), -4.0 / fs, 4.0 / fs);
+                        f0 *= std::exp (std::clamp (slope * (double) (now - cfg.grLatency - e.describes), -0.06, 0.06));
+                    }
+                    slopeBuf[(std::size_t) n] = -amountBuf[(std::size_t) n] * slope;
                     granularBuf[(std::size_t) n] = heldRatio (ratioBuf[(std::size_t) n], f0, targetBuf[(std::size_t) n], amountBuf[(std::size_t) n]);
                 }
             }
-            st.gr.process (in, out, st.channels, len, holding ? granularBuf.data() : ratioBuf.data());
+            st.gr.process (in, out, st.channels, len, holding ? granularBuf.data() : ratioBuf.data(), holding ? slopeBuf.data() : nullptr);
         }
     }
 

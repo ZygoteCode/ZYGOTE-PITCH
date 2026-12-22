@@ -16,8 +16,8 @@ namespace zygote
 class ZygotePitchProcessor;
 
 /** ZYGOTE PITCH editor: meters, formant / pitch / artifact monitors fed by the ZIPTA monitor,
-    the main pitch and formant controls and a collapsible advanced section with four pages
-    (identity, formants, modulation, engine). Reads meters and monitor snapshots lock-free at 50 Hz. */
+    the main pitch and formant controls and a collapsible advanced section with five pages
+    (identity, formants, note, modulation, engine). Reads meters and monitor snapshots lock-free at 50 Hz. */
 class ZygotePitchEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -35,6 +35,7 @@ public:
     {
         Identity = 0,
         Formants,
+        Note,
         Modulation,
         Engine
     };
@@ -48,6 +49,7 @@ private:
     void updateReadouts();
     void layoutIdentityPage (juce::Rectangle<int> area);
     void layoutFormantsPage (juce::Rectangle<int> area);
+    void layoutNotePage (juce::Rectangle<int> area);
     void layoutModulationPage (juce::Rectangle<int> area);
     void layoutEnginePage (juce::Rectangle<int> area);
 
@@ -76,6 +78,10 @@ private:
     // Formants page.
     std::array<std::unique_ptr<ui::Knob>, 4> formantShift, formantGain;
     juce::Label formantReadout;
+    // Note page.
+    ui::Toggle fixedNote, glide, glideLegato;
+    ui::Knob note, fixedAmount, glideTime;
+    juce::Label noteHint;
     // Modulation page.
     ui::Knob lfoRate, lfoPitch, lfoFormant, bendRange;
     ui::Toggle lfoSync;
@@ -88,7 +94,7 @@ private:
 
     juce::TextButton aButton { "A" }, bButton { "B" }, copyButton { "A > B" };
     juce::TextButton advancedButton { "ADVANCED" };
-    juce::TextButton pageIdentity { "IDENTITY" }, pageFormants { "FORMANTS" }, pageModulation { "MODULATION" }, pageEngine { "ENGINE" };
+    juce::TextButton pageIdentity { "IDENTITY" }, pageFormants { "FORMANTS" }, pageNote { "NOTE" }, pageModulation { "MODULATION" }, pageEngine { "ENGINE" };
     bool advancedVisible = true;
     Page page = Page::Identity;
 

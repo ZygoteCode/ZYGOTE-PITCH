@@ -18,6 +18,7 @@ struct MeterState
     std::atomic<float> inputPeak[2] {}, outputPeak[2] {};
     std::atomic<float> inputRmsDb { -120.0f }, outputRmsDb { -120.0f };
     std::atomic<float> midiOffset { 0.0f };
+    std::atomic<int> midiNote { -1 };   // the key FIXED NOTE follows, -1 = none
     std::atomic<int> numChannels { 2 };
 
     static void raise (std::atomic<float>& a, float v) noexcept
@@ -107,6 +108,7 @@ private:
     // MIDI state (audio thread only).
     std::array<int, 32> heldNotes {};
     int heldCount = 0;
+    bool legato = false; // the note in use came, or came back, while another key was down
     int bendValue = 8192;
     double bendSemis = 0.0;
 

@@ -1,7 +1,7 @@
 // zpitch_ui_snapshot - renders the plugin editor off-screen to a PNG after processing a synthetic
 // sung vowel, so the interface can be reviewed without a host.
 //
-//   zpitch_ui_snapshot <out.png> [width height [identity|formants|modulation|engine]]
+//   zpitch_ui_snapshot <out.png> [width height [identity|formants|note|modulation|engine]]
 
 #include "PluginEditor/PluginEditor.h"
 #include "PluginProcessor/PluginProcessor.h"
@@ -12,7 +12,7 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::printf ("usage: zpitch_ui_snapshot <out.png> [width height [identity|formants|modulation|engine]]\n");
+        std::printf ("usage: zpitch_ui_snapshot <out.png> [width height [identity|formants|note|modulation|engine]]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -28,6 +28,14 @@ int main (int argc, char** argv)
     };
     set (zygote::params::id::pitch, 3.0f);
     set (zygote::params::id::preserve, 1.0f);
+    if (pageName == "note")
+    {
+        // The page in use: the voice held on A3, gliding.
+        set (zygote::params::id::pitch, 0.0f);
+        set (zygote::params::id::fixedNote, 1.0f);
+        set (zygote::params::id::note, 57.0f);
+        set (zygote::params::id::glide, 1.0f);
+    }
     const double fs = 48000.0;
     const int block = 480;
     processor.setPlayConfigDetails (2, 2, fs, block);
@@ -40,6 +48,8 @@ int main (int argc, char** argv)
     editor->setSize (width, height);
     if (pageName == "formants")
         editor->showPage (zygote::ZygotePitchEditor::Page::Formants);
+    else if (pageName == "note")
+        editor->showPage (zygote::ZygotePitchEditor::Page::Note);
     else if (pageName == "modulation")
         editor->showPage (zygote::ZygotePitchEditor::Page::Modulation);
     else if (pageName == "engine")

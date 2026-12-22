@@ -1,0 +1,23 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "MIDI Slow Portamento",
+  "category": "Fixed Note And Glide",
+  "description": "Transposition from the keyboard with a slow 450 ms slide between notes, for sweeps and risers.",
+  "intendedSource": "One voice at a time; route a MIDI track to the plugin.",
+  "intendedResult": "A voice played like an instrument.",
+  "limitations": "Chords are not held: they keep their notes. A note far from the sung pitch (more than an octave) sounds artificial.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "midiMode": "Bend + Notes",
+    "glide": true,
+    "glideTime": 450.0
+  }
+}

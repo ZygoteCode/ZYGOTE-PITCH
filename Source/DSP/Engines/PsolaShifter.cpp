@@ -301,7 +301,7 @@ double GranularShifter::read (int c, double d) const noexcept
 }
 
 void GranularShifter::process (const double* const* in, double* const* out, int numChannels, int numSamples,
-                               const double* ratio) noexcept
+                               const double* ratio, const double* slope) noexcept
 {
     const int channels = std::clamp (numChannels, 1, preparedChannels);
     for (int i = 0; i < numSamples; ++i)
@@ -313,7 +313,7 @@ void GranularShifter::process (const double* const* in, double* const* out, int 
 
         for (int k = 0; k < 2; ++k)
         {
-            delay[(std::size_t) k] += 1.0 - r;
+            delay[(std::size_t) k] += 1.0 - (slope == nullptr ? r : r * std::exp (slope[i] * ((double) latency() - delay[(std::size_t) k])));
             const bool below = delay[(std::size_t) k] < minDelay;
             const bool above = delay[(std::size_t) k] > minDelay + window;
             if (below || above)

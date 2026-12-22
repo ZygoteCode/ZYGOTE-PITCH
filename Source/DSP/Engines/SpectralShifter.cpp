@@ -40,6 +40,7 @@ namespace
     constexpr double kBetween = 0.04;          // -14 dB: strongest partial allowed between the lowest harmonics
     constexpr double kBetweenSeconds = 0.03, kBetweenBlock = 0.05;
     constexpr int kBetweenTop = 2;             // searched up to this harmonic
+    constexpr double kPitchWeight = 0.7;       // exponent of a harmonic's energy in the pitch of a rebuilt voice
     constexpr double kStandsOut = 10.0;        // power against the gaps beside it: a weak harmonic this strong is there
     constexpr double kWeakerOdd = -6.0;        // dB: odd harmonics this much below the even ones may be breath, not a voice's
     constexpr double kSameAgain = 0.005;       // share of the energy: repeats after half the grid's period, not alternating
@@ -1170,6 +1171,11 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
     {
         double advance = kTwoPi * predictedHz * hop / fs;
         const int common = std::min (count, voice.count);
+        // When a vowel changes fast its first formant sweeps across the strongest harmonics and turns their phases: weighted
+        // by energy they moved the pitch by up to 30 cents, which is half the spacing at the 25th harmonic, and the high band
+        // dipped for 10-20 ms. The weaker, higher ones feel it h times less: they count for more. Not in a creaky voice,
+        // whose alternate harmonics are the weak ones and have phases of their own.
+        const bool even = rebuild && voice.evidence < 0.2 && ! voice.alternates && ! voice.lowered;
         for (const int limit : { 4, 12, 40 })
         {
             double num = 0.0, den = 0.0;
@@ -1177,7 +1183,8 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
             {
                 const double expected = h * advance;
                 const double measured = expected + princarg (harmonicPhase[(std::size_t) h - 1] - voice.phase[(std::size_t) h - 1] - expected);
-                const double g = std::abs (refAmplitude[(std::size_t) h - 1]) * voice.level[(std::size_t) h - 1];
+                const double energy = std::abs (refAmplitude[(std::size_t) h - 1]) * voice.level[(std::size_t) h - 1];
+                const double g = even ? std::pow (energy + 1.0e-30, kPitchWeight) : energy;
                 num += g * h * measured;
                 den += g * h * h;
             }

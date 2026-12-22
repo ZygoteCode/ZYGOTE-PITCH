@@ -69,14 +69,48 @@ TEST_CASE ("Parameter IDs are unique and the expected set is present", "[plugin]
                              params::id::brightness, params::id::tilt, params::id::intensity, params::id::smoothness,
                              params::id::lfoRate, params::id::lfoSync, params::id::lfoDivision, params::id::lfoPitch,
                              params::id::lfoFormant, params::id::midiMode, params::id::bendRange, params::id::mix,
-                             params::id::output, params::id::autoLevel, params::id::bypass })
+                             params::id::output, params::id::autoLevel, params::id::bypass, params::id::fixedNote,
+                             params::id::note, params::id::fixedAmount, params::id::glide, params::id::glideTime,
+                             params::id::glideLegato })
         CHECK (ids.count (pid) == 1);
     for (std::size_t i = 0; i < 4; ++i)
     {
         CHECK (ids.count (params::id::formantShift[i]) == 1);
         CHECK (ids.count (params::id::formantGain[i]) == 1);
     }
-    CHECK (ids.size() == 36);
+    CHECK (ids.size() == 42);
+    // The parameters of 0.5.0 come after the older ones: hosts that count positions keep their automation.
+    int position = 0, bypass = -1, first = 1000;
+    for (auto* p : f.proc.getParameters())
+    {
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (p))
+        {
+            if (r->getParameterID() == params::id::bypass)
+                bypass = position;
+            for (const char* pid : { params::id::fixedNote, params::id::note, params::id::fixedAmount, params::id::glide,
+                                     params::id::glideTime, params::id::glideLegato })
+                if (r->getParameterID() == pid)
+                    first = std::min (first, position);
+        }
+        ++position;
+    }
+    CHECK (bypass == 35);
+    CHECK (first == 36);
+}
+
+TEST_CASE ("FIXED NOTE and GLIDE are off unless asked for, and notes read as names", "[plugin][parameters][note]")
+{
+    Fixture f;
+    CHECK (f.get (params::id::fixedNote) < 0.5f);
+    CHECK (f.get (params::id::glide) < 0.5f);
+    auto* note = f.proc.getValueTreeState().getParameter (params::id::note);
+    CHECK (note->getText (note->convertTo0to1 (60.0f), 16) == "C4");
+    CHECK (note->getText (note->convertTo0to1 (69.0f), 16) == "A4");
+    for (const auto& [text, value] : { std::pair<const char*, float> { "A3", 57.0f }, { "c#4", 61.0f }, { "Eb2", 39.0f }, { "48", 48.0f }, { "F", 65.0f } })
+    {
+        INFO (text);
+        CHECK (std::abs (note->convertFrom0to1 (note->getValueForText (text)) - value) < 0.01f);
+    }
 }
 
 TEST_CASE ("State save and restore reproduce every parameter", "[plugin][state]")
@@ -191,6 +225,29 @@ TEST_CASE ("Plugin bypass outputs the input delayed by the reported latency", "[
     const int lat = f.proc.computeLatency();
     for (std::size_t i = (std::size_t) lat + 4800; i < x.size(); ++i)
         REQUIRE (std::abs (y[i] - (float) x[i - (std::size_t) lat]) < 1.0e-6);
+}
+
+TEST_CASE ("With FIXED NOTE the MIDI key is the note, and the NOTE parameter without a key", "[plugin][midi][note]")
+{
+    Fixture f;
+    f.set (params::id::midiMode, (float) params::MidiMode::Notes);
+    f.set (params::id::fixedNote, 1.0f);
+    f.set (params::id::note, 50.0f); // D3
+    const auto x = zp::test::vowel (f.fs, 1.6, 196.0, zp::test::kVowelA, 0.4);
+    const auto cents = [&] (const zp::test::Signal& y, int note) { return zp::test::centsBetween (zp::test::measureF0 (y, f.fs, 0.6), 440.0 * std::exp2 ((note - 69) / 12.0)); };
+    const double rest = cents (f.run (x), 50);
+    juce::MidiBuffer down;
+    down.addEvent (juce::MidiMessage::noteOn (1, 57, (juce::uint8) 100), 0);
+    const double held = cents (f.run (x, &down), 57);
+    CHECK (f.proc.getMeters().midiNote.load() == 57);
+    juce::MidiBuffer up;
+    up.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+    const double released = cents (f.run (x, &up), 50);
+    CHECK (f.proc.getMeters().midiNote.load() == -1);
+    INFO ("cents from the note: no key " << rest << ", key down " << held << ", released " << released);
+    CHECK (std::abs (rest) < 5.0);
+    CHECK (std::abs (held) < 5.0);
+    CHECK (std::abs (released) < 5.0);
 }
 
 TEST_CASE ("MIDI notes transpose relative to middle C and pitch bend follows the bend range", "[plugin][midi]")

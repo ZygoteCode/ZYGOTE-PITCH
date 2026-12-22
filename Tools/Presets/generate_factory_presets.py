@@ -35,7 +35,8 @@ DEFAULTS = dict(pitch=0.0, fine=0.0, formant=0.0, link=False, algorithm="Auto", 
                 integrity="Adaptive", brightness=0.0, tilt=0.0, intensity=1.0,
                 f1Shift=0.0, f2Shift=0.0, f3Shift=0.0, f4Shift=0.0, f1Gain=0.0, f2Gain=0.0, f3Gain=0.0, f4Gain=0.0,
                 lfoRate=2.0, lfoSync=False, lfoDivision="1/4", lfoPitch=0.0, lfoFormant=0.0,
-                midiMode="Off", bendRange=2, mix=1.0, output=0.0)
+                midiMode="Off", bendRange=2, mix=1.0, output=0.0,
+                fixedNote=False, note=48, fixedAmount=1.0, glide=False, glideTime=120.0, glideLegato=False)
 
 INTERVALS = {1: "a semitone", 2: "a whole tone", 3: "a minor third", 4: "a major third", 5: "a perfect fourth",
              6: "a tritone", 7: "a perfect fifth", 8: "a minor sixth", 9: "a major sixth", 10: "a minor seventh",
@@ -510,6 +511,34 @@ for name, mode, settings, desc in production:
     add(name, "Vocal Production", mode, desc,
         "Vocal tracks in a production.", "A production-ready variation of the take.",
         "Settings are a starting point; adjust the amount to the take.",
+        **settings)
+
+
+# 23. Fixed Note And Glide ------------------------------------------------------------------------------
+# (name, settings, description, needs MIDI)
+fixed = [
+    ("Robot C3", dict(fixedNote=True, note=48), "Holds the voice on C3 whatever it sings: the plain robot, with the vowels where they were.", False),
+    ("Robot G3", dict(fixedNote=True, note=55), "The same robot on G3, closer to where a female voice speaks, so the consonants sit better.", False),
+    ("Robot Low A2", dict(fixedNote=True, note=45, formant=-2.0), "Held on A2 with formants two semitones lower, a larger machine.", False),
+    ("Robot Giant", dict(fixedNote=True, note=36, formant=-5.0), "Held on C2 with formants five semitones lower: separate pulses, a very large speaker.", False),
+    ("Robot Small", dict(fixedNote=True, note=60, formant=4.0), "Held on C4 with formants four semitones higher, a small toy-like machine.", False),
+    ("Half Robot", dict(fixedNote=True, note=48, fixedAmount=0.5), "Takes half of the melody out: the voice still moves, but always leans towards C3.", False),
+    ("Monotone Speech", dict(fixedNote=True, note=50, fixedAmount=0.85, transient=0.7), "Flattens speech to a near monotone on D3 and leaves 15 % of the intonation, which keeps it understandable.", False),
+    ("Robot Layer", dict(fixedNote=True, note=48, mix=0.5), "A robot on C3 at 50 % under the untouched voice, for a doubled machine-and-human effect.", False),
+    ("Robot With Vibrato", dict(fixedNote=True, note=50, lfoPitch=0.35, lfoRate=5.5), "Replaces the singer's own vibrato with an even one of a third of a semitone at 5.5 Hz on D3.", False),
+    ("Robot Formant Pulse", dict(fixedNote=True, note=43, lfoFormant=2.5, lfoRate=6.0), "Held on G2 while the formants pulse by two and a half semitones six times a second.", False),
+    ("MIDI Robot", dict(fixedNote=True, note=48, midiMode="Notes"), "Plays the voice from the keyboard: the key you hold is the note it speaks on; with no key down it rests on C3.", True),
+    ("MIDI Robot Glide", dict(fixedNote=True, note=48, midiMode="Bend + Notes", glide=True, glideTime=120.0), "The keyboard plays the voice and every note slides into the next in 120 ms; the wheel bends on top.", True),
+    ("MIDI Robot Legato", dict(fixedNote=True, note=48, midiMode="Notes", glide=True, glideTime=180.0, glideLegato=True), "Overlapping keys slide in 180 ms, detached ones start at their pitch, as on a mono synthesiser.", True),
+    ("MIDI Talking Lead", dict(fixedNote=True, note=57, midiMode="Bend + Notes", glide=True, glideTime=60.0, intensity=1.35), "A talking lead line: quick 60 ms slides and formants 35 % stronger, so the vowels cut through.", True),
+    ("MIDI Transpose Glide", dict(midiMode="Notes", glide=True, glideTime=90.0), "Keys transpose the voice relative to middle C, its own melody kept, and the transposition slides in 90 ms.", True),
+    ("MIDI Slow Portamento", dict(midiMode="Bend + Notes", glide=True, glideTime=450.0), "Transposition from the keyboard with a slow 450 ms slide between notes, for sweeps and risers.", True),
+]
+for name, settings, desc, midi in fixed:
+    add(name, "Fixed Note And Glide", "Vocal", desc,
+        "One voice at a time" + ("; route a MIDI track to the plugin." if midi else ", spoken or sung."),
+        "A voice played like an instrument." if midi else "A voice held on one note.",
+        "Chords are not held: they keep their notes. A note far from the sung pitch (more than an octave) sounds artificial.",
         **settings)
 
 

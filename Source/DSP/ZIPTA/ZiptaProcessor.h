@@ -118,7 +118,7 @@ private:
     std::array<Stream, 2> streams;
 
     // Per-chunk buffers.
-    std::vector<double> ratioBuf, alphaBuf, targetBuf, amountBuf, granularBuf;
+    std::vector<double> ratioBuf, alphaBuf, targetBuf, amountBuf, granularBuf, slopeBuf;
     std::array<std::vector<double>, kMaxChannels> dryIn, wet;
     std::array<DelayLine, kMaxChannels> dryDelay;
     LoudnessMatcher loudness;

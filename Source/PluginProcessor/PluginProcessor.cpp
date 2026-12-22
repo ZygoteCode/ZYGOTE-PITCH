@@ -51,6 +51,7 @@ void ZygotePitchProcessor::prepareToPlay (double sampleRate, int maximumExpected
     zipta.setParameters (reader.read().zipta);
     zipta.prepare (sampleRateHz, maximumExpectedSamplesPerBlock, juce::jmax (1, getTotalNumInputChannels()));
     heldCount = 0;
+    legato = false;
     bendValue = 8192;
     bendSemis = 0.0;
     setLatencySamples (zipta.getLatencySamples());
@@ -85,6 +86,7 @@ void ZygotePitchProcessor::handleMidi (const juce::MidiMessage& m, double bendRa
             if (heldNotes[(std::size_t) i] != note)
                 heldNotes[(std::size_t) w++] = heldNotes[(std::size_t) i];
         heldCount = w;
+        legato = heldCount > 0;
         if (heldCount == (int) heldNotes.size())
         {
             std::move (heldNotes.begin() + 1, heldNotes.end(), heldNotes.begin());
@@ -100,10 +102,12 @@ void ZygotePitchProcessor::handleMidi (const juce::MidiMessage& m, double bendRa
             if (heldNotes[(std::size_t) i] != note)
                 heldNotes[(std::size_t) w++] = heldNotes[(std::size_t) i];
         heldCount = w;
+        legato = heldCount > 0;
     }
     else if (m.isAllNotesOff() || m.isAllSoundOff())
     {
         heldCount = 0;
+        legato = false;
     }
     // Pitch wheel: 14 bits, centre 8192; full deflection = +-bendRange semitones.
     bendSemis = (bendValue - 8192) / 8192.0 * bendRange;
@@ -167,8 +171,13 @@ void ZygotePitchProcessor::runBlock (juce::AudioBuffer<float>& buffer, const juc
         auto z = pp.zipta;
         const double offset = midiOffsetFor (pp.midiMode);
         z.midiPitchOffset = offset;
+        const bool notes = heldCount > 0 && (pp.midiMode == params::MidiMode::Notes || pp.midiMode == params::MidiMode::BendAndNotes);
+        z.midiNote = notes ? heldNotes[(std::size_t) heldCount - 1] : -1;
+        z.midiNoteOffset = notes ? (double) (z.midiNote - 60) : 0.0;
+        z.midiLegato = notes && legato;
+        // With FIXED NOTE the keys choose the note instead of transposing: the formants have no transposition to follow.
         if (pp.link)
-            z.formantSemitones += z.pitchSemitones + z.pitchCents / 100.0 + offset;
+            z.formantSemitones += z.pitchSemitones + z.pitchCents / 100.0 + (z.fixedNote ? offset - z.midiNoteOffset : offset);
         if (pp.lfoSync && playing)
         {
             const double t = (ppq + start / sampleRateHz * bpm / 60.0) / beats;
@@ -192,6 +201,7 @@ void ZygotePitchProcessor::runBlock (juce::AudioBuffer<float>& buffer, const juc
         meters.inputRmsDb.store (t.inputRmsDb, std::memory_order_relaxed);
         meters.outputRmsDb.store (t.outputRmsDb, std::memory_order_relaxed);
         meters.midiOffset.store ((float) offset, std::memory_order_relaxed);
+        meters.midiNote.store (z.midiNote, std::memory_order_relaxed);
     };
 
     // Sample-accurate MIDI: the block is split at each event (the engine's output does not depend

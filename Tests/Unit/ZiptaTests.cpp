@@ -762,6 +762,229 @@ TEST_CASE ("A lip trill an octave up comes out at the new pitch", "[zipta][forma
     CHECK (right >= 0.9 * count);
 }
 
+TEST_CASE ("A vowel whose harmonics are weak between two formants stays one voice", "[zipta][formant][vowels]")
+{
+    // From /a/ to /i/ at 220 Hz: between F1 (270 Hz) and F2 (2290 Hz) the harmonics fall 30-40 dB below the strongest. Until
+    // 0.4.1 they were taken for the missing partials of a chord, the vocoder left the one-voice mode, and an octave down
+    // the band above 2.6 kHz, which the generic mode has to make from 5 kHz up, vanished for 50-150 ms at a time.
+    const double f0 = 220.0, st = GENERATE (-12.0, -5.0);
+    const int n = (int) (1.6 * kFs);
+    Signal x ((std::size_t) n, 0.0);
+    auto mix = [&] (double t) { const double u = std::clamp ((t - 0.6) / 0.3, 0.0, 1.0); return u * u * (3.0 - 2.0 * u); };
+    auto shape = [&] (double t) {
+        std::array<Formant, 4> f {};
+        for (std::size_t i = 0; i < 4; ++i)
+            f[i] = { kVowelA[i].f + mix (t) * (kVowelI[i].f - kVowelA[i].f), kVowelA[i].bw + mix (t) * (kVowelI[i].bw - kVowelA[i].bw) };
+        return f;
+    };
+    for (int k = 1; k * f0 < 9000.0; ++k)
+    {
+        double a = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            if (i % 96 == 0)
+                a = envelopeAt (k * f0, shape (i / kFs));
+            x[(std::size_t) i] += a * std::cos (kTwoPi * std::fmod (k * f0 * i / kFs, 1.0));
+        }
+    }
+    double peak = 1.0e-12;
+    for (double v : x)
+        peak = std::max (peak, std::abs (v));
+    const auto e = noise (kFs, 1.6, 2.0e-5, 9);
+    for (int i = 0; i < n; ++i)
+        x[(std::size_t) i] = 0.3 * x[(std::size_t) i] / peak + e[(std::size_t) i];
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = st;
+    p.autoLevel = false;
+    const auto y = renderAligned (x, p);
+    // Level of 2.6-4.2 kHz every 10 ms, output against input: it may differ, but not drop out.
+    constexpr int order = 12, size = 1 << order;
+    RealFft fft;
+    fft.prepare (order);
+    std::vector<double> frame (size);
+    std::vector<RealFft::Complex> spec (size / 2 + 1);
+    auto band = [&] (const Signal& s, std::size_t c) {
+        for (int i = 0; i < size; ++i)
+            frame[(std::size_t) i] = s[c + (std::size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / size));
+        fft.forward (frame.data(), spec.data());
+        double sum = 1.0e-20;
+        for (int k = (int) (2600.0 * size / kFs); k < (int) (4200.0 * size / kFs); ++k)
+            sum += std::norm (spec[(std::size_t) k]);
+        return 10.0 * std::log10 (sum);
+    };
+    double lowest = 0.0;
+    for (std::size_t c = (std::size_t) (0.3 * kFs); c + size < std::min (x.size(), y.size()) - 4800; c += 480)
+        lowest = std::min (lowest, band (y, c) - band (x, c));
+    INFO ("shift " << st << ": the high band falls at most " << -lowest << " dB below the input's");
+    CHECK (lowest > -10.0);
+}
+
+namespace
+{
+/** f0 (cents from a note, median and largest over 40 ms windows) of a signal between two times. */
+std::pair<double, double> awayFrom (const Signal& y, double note, double from, double to)
+{
+    PitchTracker t;
+    t.prepare (kFs, 40.0, 1200.0);
+    const double hz = 440.0 * std::exp2 ((note - 69.0) / 12.0);
+    std::vector<double> cents;
+    for (std::size_t c = (std::size_t) (from * kFs); c + (std::size_t) t.frameLength() < std::min (y.size(), (std::size_t) (to * kFs)); c += 480)
+    {
+        const auto e = t.analyse (y.data() + c);
+        if (e.voiced)
+            cents.push_back (std::abs (centsBetween (e.f0Hz, hz)));
+    }
+    if (cents.empty())
+        return { 1.0e6, 1.0e6 };
+    std::sort (cents.begin(), cents.end());
+    return { cents[cents.size() / 2], cents.back() };
+}
+
+double largestStep (const Signal& y)
+{
+    double m = 0.0;
+    for (std::size_t i = 1; i < y.size(); ++i)
+        m = std::max (m, std::abs (y[i] - y[i - 1]));
+    return m;
+}
+
+/** Processes x in blocks of 256, calling change (p, seconds) before each. */
+template <typename Change>
+Signal renderChanging (const Signal& x, ZiptaParameters p, Change change)
+{
+    ZiptaProcessor z;
+    change (p, 0.0);
+    z.setParameters (p);
+    z.prepare (kFs, 256, 1);
+    const int latency = z.getLatencySamples();
+    auto b = toFloat (x);
+    b.resize (x.size() + (std::size_t) latency, 0.0f);
+    for (std::size_t off = 0; off < b.size(); off += 256)
+    {
+        change (p, (double) off / kFs);
+        z.setParameters (p);
+        float* ptr[1] = { b.data() + off };
+        z.process (ptr, 1, (int) std::min<std::size_t> (256, b.size() - off));
+    }
+    return toDouble (FSignal (b.begin() + latency, b.end()));
+}
+
+Signal singing (double f0, double seconds, double cents = 60.0)
+{
+    return pulseVoice (kFs, seconds, [=] (double t) { return f0 * std::exp2 (cents / 1200.0 * std::sin (kTwoPi * 5.5 * t)); }, [] (double) { return 1.0; }, kVowelA, 0.003, 0.3, 3);
+}
+} // namespace
+
+TEST_CASE ("FIXED NOTE holds a singing voice on the note, with every engine", "[zipta][note]")
+{
+    const auto [a, largest] = GENERATE (table<Algorithm, double> ({ { Algorithm::PhaseVocoder, 12.0 }, { Algorithm::Psola, 12.0 }, { Algorithm::Hybrid, 12.0 }, { Algorithm::Granular, 120.0 } }));
+    const double note = GENERATE (45.0, 57.0);
+    const auto x = singing (196.0, 1.8);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.algorithm = a;
+    p.autoLevel = false;
+    p.fixedNote = true;
+    p.fixedPitch = note;
+    const auto held = awayFrom (renderAligned (x, p), note, 0.4, 1.6);
+    p.fixedAmount = 0.5;
+    const auto half = awayFrom (renderAligned (x, p), 0.5 * (note + 69.0 + 12.0 * std::log2 (196.0 / 440.0)), 0.4, 1.6);
+    INFO (algorithmName (a) << ", note " << note << ": " << held.first << " cents away (median), " << held.second << " at most; half held " << half.first);
+    CHECK (held.first < 0.3 * largest);
+    CHECK (held.second < largest);
+    CHECK (half.first < 40.0); // half the way there, with half of the 60 cents of vibrato
+}
+
+TEST_CASE ("Low Latency holds the note too, and consonants pass", "[zipta][note][latency]")
+{
+    auto x = singing (196.0, 1.6);
+    const auto hiss = noise (kFs, 1.6, 0.05, 4);
+    for (std::size_t i = (std::size_t) (0.7 * kFs); i < (std::size_t) (0.85 * kFs); ++i)
+        x[i] = hiss[i] - hiss[i - 1];
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.quality = QualityMode::LowLatency;
+    p.autoLevel = false;
+    p.fixedNote = true;
+    p.fixedPitch = 50.0;
+    const auto y = renderAligned (x, p);
+    const auto held = awayFrom (y, 50.0, 0.25, 0.65);
+    INFO ("held " << held.first << " cents away (median), " << held.second << " at most");
+    CHECK (held.second < 20.0);
+    double in = 0.0, out = 0.0;
+    for (std::size_t i = (std::size_t) (0.74 * kFs); i < (std::size_t) (0.81 * kFs); ++i)
+        in += x[i] * x[i], out += y[i] * y[i];
+    INFO ("consonant, output against input: " << 10.0 * std::log10 (out / in) << " dB");
+    CHECK (std::abs (10.0 * std::log10 (out / in)) < 1.5);
+}
+
+TEST_CASE ("GLIDE takes its time from note to note, evenly; LEGATO ONLY needs a key still down", "[zipta][note][glide]")
+{
+    const bool held = GENERATE (true, false), legato = GENERATE (false, true);
+    const auto x = singing (220.0, 1.9, 0.0);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.autoLevel = false;
+    p.fixedNote = held;
+    p.glide = true;
+    p.glideSeconds = 0.4;
+    p.glideLegato = legato;
+    // C4 from the start (from silence, so nothing slides), G4 at 0.8 s with C4 still down.
+    const auto y = renderChanging (x, p, [&] (ZiptaParameters& q, double t) {
+        q.midiNote = t < 0.8 ? 60 : 67;
+        q.midiLegato = t >= 0.8;
+        q.midiNoteOffset = q.midiPitchOffset = q.midiNote - 60.0;
+    });
+    const double base = held ? 60.0 : 57.0; // held on the key, or A3 moved by it
+    const auto before = awayFrom (y, base, 0.4, 0.75), middle = awayFrom (y, base + 3.5, 0.97, 1.05), after = awayFrom (y, base + 7.0, 1.35, 1.8);
+    INFO ("held " << held << " legato " << legato << ": before " << before.second << ", half-way " << middle.first << ", after " << after.second << " cents away");
+    CHECK (before.second < 10.0);
+    CHECK (middle.first < 60.0); // seven semitones in 0.4 s: 175 cents per 0.1 s
+    CHECK (after.second < 10.0);
+}
+
+TEST_CASE ("A detached key does not slide with LEGATO ONLY", "[zipta][note][glide]")
+{
+    const auto x = singing (220.0, 1.5, 0.0);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.autoLevel = false;
+    p.fixedNote = p.glide = p.glideLegato = true;
+    p.glideSeconds = 0.5;
+    p.fixedPitch = 60.0;
+    const auto y = renderChanging (x, p, [] (ZiptaParameters& q, double t) { q.midiNote = t < 0.7 ? -1 : 67; });
+    const auto after = awayFrom (y, 67.0, 0.85, 1.1);
+    INFO ("150 ms after the key: " << after.second << " cents away at most");
+    CHECK (after.second < 10.0);
+}
+
+TEST_CASE ("FIXED NOTE and GLIDE can be switched at any moment without a click, and off they leave no trace", "[zipta][note][realtime]")
+{
+    const auto x = singing (196.0, 2.0);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.pitchSemitones = 3.0;
+    p.autoLevel = false;
+    const auto plain = renderChanging (x, p, [] (ZiptaParameters&, double) {});
+    const auto y = renderChanging (x, p, [] (ZiptaParameters& q, double t) {
+        q.fixedNote = std::fmod (t, 0.4) > 0.2;
+        q.glide = std::fmod (t, 0.6) > 0.3;
+        q.fixedPitch = t > 1.0 ? 57.0 : 48.0;
+    });
+    INFO ("largest step between samples: plain " << largestStep (plain) << ", switched five times " << largestStep (y));
+    CHECK (largestStep (y) < 1.6 * largestStep (plain));
+    // Settings that are off do nothing at all, whatever they are set to.
+    const auto unused = renderChanging (x, p, [] (ZiptaParameters& q, double) { q.fixedPitch = 30.0; q.fixedAmount = 0.3; q.glideSeconds = 2.0; q.glideLegato = true; });
+    CHECK (unused == plain);
+}
+
+TEST_CASE ("A held, gliding voice does not depend on the host block size", "[zipta][note][realtime]")
+{
+    const auto a = GENERATE (Algorithm::PhaseVocoder, Algorithm::Hybrid, Algorithm::Granular);
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.algorithm = a;
+    p.fixedNote = p.glide = true;
+    p.fixedPitch = 52.0;
+    p.pitchLfoDepth = 0.4;
+    const auto x = toFloat (singing (170.0, 1.0));
+    CHECK (render ({ x }, p, 512) == render ({ x }, p, 0, 99));
+}
+
 TEST_CASE ("The monitor runs only while it is read, and never changes the output", "[zipta][monitor]")
 {
     const auto x = toFloat (vowel (kFs, 3.0, 180.0, kVowelA, 0.4));

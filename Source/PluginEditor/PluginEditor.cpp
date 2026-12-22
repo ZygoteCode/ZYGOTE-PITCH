@@ -91,6 +91,21 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
                  "Formant contrast: 100 % as estimated, 0 % flattens the resonances, 200 % exaggerates them."),
       tilt (p.getValueTreeState(), id::tilt, "Tilt", c::formant,
             "Spectral tilt applied with the formant processing, in dB per octave around 1 kHz."),
+      fixedNote (p.getValueTreeState(), id::fixedNote, "FIXED NOTE",
+                 "Holds one voice on a single note, whatever it sings: the robot effect. Consonants and breaths keep their "
+                 "sound, the vowels stay where they are (PRESERVE). With MIDI set to notes the key you hold is the note; with "
+                 "no key down it is NOTE. PITCH, FINE and the LFO move the note. Chords are not held."),
+      glide (p.getValueTreeState(), id::glide, "GLIDE",
+             "Slides from one note to the next instead of jumping: for MIDI notes and for FIXED NOTE."),
+      glideLegato (p.getValueTreeState(), id::glideLegato, "LEGATO ONLY",
+                   "Slides only when a key is pressed while another one is still down; a detached note starts at its pitch."),
+      note (p.getValueTreeState(), id::note, "Note", c::pitch,
+            "The note FIXED NOTE holds while no MIDI key is down (C4 = middle C, A4 = 440 Hz)."),
+      fixedAmount (p.getValueTreeState(), id::fixedAmount, "Amount", c::pitch,
+                   "How much of the sung melody FIXED NOTE takes out: 100 % holds the note exactly, less lets part of the melody "
+                   "and of the vibrato through."),
+      glideTime (p.getValueTreeState(), id::glideTime, "Glide Time", c::modulation,
+                 "Time from one note to the next, the same for every interval."),
       lfoRate (p.getValueTreeState(), id::lfoRate, "LFO Rate", c::modulation,
                "Rate of the sine LFO (Hz). Ignored while SYNC is on."),
       lfoPitch (p.getValueTreeState(), id::lfoPitch, "Pitch Depth", c::modulation,
@@ -104,7 +119,8 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
       lfoDivision (p.getValueTreeState(), id::lfoDivision, "Division", "LFO period in note values when SYNC is on.", false),
       midiMode (p.getValueTreeState(), id::midiMode, "MIDI",
                 "Pitch Bend: the wheel transposes by +- Bend Range. Notes: a held note transposes relative to middle C "
-                "(MIDI note 60, C4), last note wins, release returns to 0. Bend + Notes: both.", false),
+                "(MIDI note 60, C4), last note wins, release returns to 0. Bend + Notes: both. With FIXED NOTE on (NOTE page) "
+                "the held note is the one the voice is kept on.", false),
       stereo (p.getValueTreeState(), id::stereo, "Stereo",
               "Linked: one analysis and identical processing for both channels, so the stereo image is kept. "
               "Independent: each channel analysed and processed on its own. Mid/Side: mid and side processed "
@@ -125,7 +141,7 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
     latencyLabel.setJustificationType (juce::Justification::centredRight);
     latencyLabel.setColour (juce::Label::textColourId, c::textSecondary);
     latencyLabel.setTooltip ("Latency reported to the host for the current quality, mode and engine.");
-    for (auto* l : { &identityHint, &formantReadout, &modulationHint, &engineStatus })
+    for (auto* l : { &identityHint, &formantReadout, &noteHint, &modulationHint, &engineStatus })
         setupHint (*l);
     formantReadout.setJustificationType (juce::Justification::topLeft);
     engineStatus.setJustificationType (juce::Justification::topLeft);
@@ -172,18 +188,21 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
     copyButton.onClick = [this] { processor.copyCurrentToOtherSlot(); };
     updateAbButtons();
 
-    for (auto* b : { &pageIdentity, &pageFormants, &pageModulation, &pageEngine })
+    for (auto* b : { &pageIdentity, &pageFormants, &pageNote, &pageModulation, &pageEngine })
     {
         b->setClickingTogglesState (true);
         b->setRadioGroupId (0x5a18);
         b->setColour (juce::TextButton::buttonOnColourId, c::panelRaised.brighter (0.25f));
+        b->setColour (juce::TextButton::textColourOnId, c::textPrimary); // the page in use: bright on its grey tab
     }
     pageIdentity.setTooltip ("Transients, consonants, breath, brightness and the envelope processing.");
     pageFormants.setTooltip ("Individual control of the tracked formants F1-F4.");
+    pageNote.setTooltip ("Hold the voice on one note (robot effect) and slide between notes.");
     pageModulation.setTooltip ("LFO (free or tempo-synced) and MIDI control of the pitch.");
     pageEngine.setTooltip ("Stereo processing, integrity control and what the engines are doing.");
     pageIdentity.onClick = [this] { if (pageIdentity.getToggleState()) showPage (Page::Identity); };
     pageFormants.onClick = [this] { if (pageFormants.getToggleState()) showPage (Page::Formants); };
+    pageNote.onClick = [this] { if (pageNote.getToggleState()) showPage (Page::Note); };
     pageModulation.onClick = [this] { if (pageModulation.getToggleState()) showPage (Page::Modulation); };
     pageEngine.onClick = [this] { if (pageEngine.getToggleState()) showPage (Page::Engine); };
     pageIdentity.setToggleState (true, juce::dontSendNotification);
@@ -195,7 +214,8 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
              &lfoPitch, &lfoFormant, &bendRange, &lfoSync, &lfoDivision, &midiMode, &modulationHint, &stereo, &integrity,
              &applyRecommended, &engineStatus, &aButton, &bButton, &copyButton, &advancedButton, &pageIdentity,
              &qualitySuggestion,
-             &pageFormants, &pageModulation, &pageEngine })
+             &pageFormants, &pageNote, &fixedNote, &note, &fixedAmount, &glide, &glideTime, &glideLegato, &noteHint,
+             &pageModulation, &pageEngine })
         addAndMakeVisible (comp);
     for (int i = 0; i < 4; ++i)
     {
@@ -238,6 +258,7 @@ void ZygotePitchEditor::showPage (Page newPage)
     page = newPage;
     pageIdentity.setToggleState (page == Page::Identity, juce::dontSendNotification);
     pageFormants.setToggleState (page == Page::Formants, juce::dontSendNotification);
+    pageNote.setToggleState (page == Page::Note, juce::dontSendNotification);
     pageModulation.setToggleState (page == Page::Modulation, juce::dontSendNotification);
     pageEngine.setToggleState (page == Page::Engine, juce::dontSendNotification);
     updatePageVisibility();
@@ -255,6 +276,7 @@ void ZygotePitchEditor::updatePageVisibility()
 {
     const bool idn = advancedVisible && page == Page::Identity;
     const bool frm = advancedVisible && page == Page::Formants;
+    const bool nte = advancedVisible && page == Page::Note;
     const bool mod = advancedVisible && page == Page::Modulation;
     const bool eng = advancedVisible && page == Page::Engine;
     for (juce::Component* comp : std::initializer_list<juce::Component*> {
@@ -266,12 +288,14 @@ void ZygotePitchEditor::updatePageVisibility()
         formantGain[(std::size_t) i]->setVisible (frm);
     }
     formantReadout.setVisible (frm);
+    for (juce::Component* comp : std::initializer_list<juce::Component*> { &fixedNote, &note, &fixedAmount, &glide, &glideTime, &glideLegato, &noteHint })
+        comp->setVisible (nte);
     for (juce::Component* comp : std::initializer_list<juce::Component*> {
              &lfoRate, &lfoPitch, &lfoFormant, &bendRange, &lfoSync, &lfoDivision, &midiMode, &modulationHint })
         comp->setVisible (mod);
     for (juce::Component* comp : std::initializer_list<juce::Component*> { &stereo, &integrity, &applyRecommended, &engineStatus })
         comp->setVisible (eng);
-    for (auto* b : { &pageIdentity, &pageFormants, &pageModulation, &pageEngine })
+    for (auto* b : { &pageIdentity, &pageFormants, &pageNote, &pageModulation, &pageEngine })
         b->setVisible (advancedVisible);
 }
 
@@ -314,6 +338,23 @@ void ZygotePitchEditor::layoutFormantsPage (juce::Rectangle<int> adv)
         formantGain[(std::size_t) i]->setBounds (adv.removeFromLeft (w));
     }
     formantReadout.setBounds (adv.reduced (12, 8));
+}
+
+void ZygotePitchEditor::layoutNotePage (juce::Rectangle<int> adv)
+{
+    const int w = adv.getWidth() / 12;
+    auto toggle = [&adv, w] (ui::Toggle& t) {
+        auto cell = adv.removeFromLeft (w + w / 3).reduced (6, 0);
+        t.setBounds (cell.withSizeKeepingCentre (cell.getWidth(), juce::jmin (30, cell.getHeight() / 3)));
+    };
+    toggle (fixedNote);
+    note.setBounds (adv.removeFromLeft (w));
+    fixedAmount.setBounds (adv.removeFromLeft (w));
+    adv.removeFromLeft (w / 3);
+    toggle (glide);
+    glideTime.setBounds (adv.removeFromLeft (w));
+    toggle (glideLegato);
+    noteHint.setBounds (adv.reduced (12, 8));
 }
 
 void ZygotePitchEditor::layoutModulationPage (juce::Rectangle<int> adv)
@@ -379,10 +420,12 @@ void ZygotePitchEditor::resized()
 
     {
         auto bar = r.removeFromBottom (px (26.0f));
-        const int tabW = px (110.0f);
+        const int tabW = px (100.0f);
         pageIdentity.setBounds (bar.removeFromLeft (tabW));
         bar.removeFromLeft (px (4.0f));
         pageFormants.setBounds (bar.removeFromLeft (tabW));
+        bar.removeFromLeft (px (4.0f));
+        pageNote.setBounds (bar.removeFromLeft (tabW));
         bar.removeFromLeft (px (4.0f));
         pageModulation.setBounds (bar.removeFromLeft (tabW));
         bar.removeFromLeft (px (4.0f));
@@ -401,6 +444,7 @@ void ZygotePitchEditor::resized()
         {
             case Page::Identity:   layoutIdentityPage (adv); break;
             case Page::Formants:   layoutFormantsPage (adv); break;
+            case Page::Note:       layoutNotePage (adv); break;
             case Page::Modulation: layoutModulationPage (adv); break;
             case Page::Engine:     layoutEnginePage (adv); break;
         }
@@ -503,6 +547,23 @@ void ZygotePitchEditor::updateReadouts()
     }
     mh << ".  LFO: " << (synced ? "synced to the host tempo." : "free running.");
     modulationHint.setText (mh, juce::dontSendNotification);
+
+    const bool held = vts.getRawParameterValue (id::fixedNote)->load() >= 0.5f, slides = vts.getRawParameterValue (id::glide)->load() >= 0.5f;
+    const int key = processor.getMeters().midiNote.load (std::memory_order_relaxed);
+    const int n = key >= 0 ? key : juce::roundToInt (vts.getRawParameterValue (id::note)->load());
+    juce::String nh;
+    if (held)
+        nh << "Held on " << noteName (n) << " (" << juce::String (440.0 * std::exp2 ((n - 69) / 12.0), 1) << " Hz), "
+           << (key >= 0 ? "from the MIDI key." : (mm == MidiMode::Notes || mm == MidiMode::BendAndNotes ? "until a MIDI key is down." : "MIDI set to notes can play it."));
+    else
+        nh << "The voice keeps its melody.";
+    if (slides)
+        nh << (held || mm == MidiMode::Notes || mm == MidiMode::BendAndNotes ? "  Notes slide into each other." : "  GLIDE needs notes: FIXED NOTE, or MIDI set to notes (MODULATION).");
+    noteHint.setText (nh, juce::dontSendNotification);
+    for (auto* comp : { &note, &fixedAmount })
+        comp->setAlpha (held ? 1.0f : 0.55f);
+    glideTime.setAlpha (slides ? 1.0f : 0.55f);
+    glideLegato.setAlpha (slides ? 1.0f : 0.55f);
 }
 
 void ZygotePitchEditor::refreshFromProcessor()

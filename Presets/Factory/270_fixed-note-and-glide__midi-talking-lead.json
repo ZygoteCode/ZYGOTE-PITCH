@@ -1,0 +1,26 @@
+{
+  "schema": "zygote-pitch-preset",
+  "schemaVersion": 1,
+  "name": "MIDI Talking Lead",
+  "category": "Fixed Note And Glide",
+  "description": "A talking lead line: quick 60 ms slides and formants 35 % stronger, so the vowels cut through.",
+  "intendedSource": "One voice at a time; route a MIDI track to the plugin.",
+  "intendedResult": "A voice played like an instrument.",
+  "limitations": "Chords are not held: they keep their notes. A note far from the sung pitch (more than an octave) sounds artificial.",
+  "author": "ZygoteCode",
+  "version": "1.0.0",
+  "parameters": {
+    "mode": "Vocal",
+    "preserve": 1.0,
+    "transient": 0.5,
+    "consonants": 1.0,
+    "breath": 1.0,
+    "smoothness": 0.3,
+    "fixedNote": true,
+    "note": 57,
+    "midiMode": "Bend + Notes",
+    "glide": true,
+    "glideTime": 60.0,
+    "intensity": 1.35
+  }
+}

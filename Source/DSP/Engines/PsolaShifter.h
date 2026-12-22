@@ -122,8 +122,10 @@ public:
     void prepare (double sampleRate, int numChannels, double windowMs = 22.0, double minDelayMs = 1.5);
     void reset() noexcept;
     void setPitchQuery (PitchQuery q) { pitchQuery = std::move (q); }
+    /** slope (optional): how fast ln (ratio) must change along the input, per sample. The two taps read moments up to a
+        window apart: held on a note each needs the ratio of the moment it reads; ratio is that of the reported latency. */
     void process (const double* const* in, double* const* out, int numChannels, int numSamples,
-                  const double* ratio) noexcept;
+                  const double* ratio, const double* slope = nullptr) noexcept;
 
     [[nodiscard]] int latency() const noexcept { return (int) std::lround (minDelay + nominalWindow * 0.5); }
     [[nodiscard]] double lastSpliceMismatch() const noexcept { return spliceMismatch; }

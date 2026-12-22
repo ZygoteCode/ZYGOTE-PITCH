@@ -22,6 +22,21 @@ namespace
     juce::String formatPercent (float v, int) { return juce::String (juce::roundToInt (v * 100.0f)) + " %"; }
     juce::String formatHz (float v, int) { return juce::String (v, v < 1.0f ? 2 : 1) + " Hz"; }
     juce::String formatDepth (float v, int) { return juce::String (v, 2) + " st"; }
+    juce::String formatTime (float v, int) { return v < 1000.0f ? juce::String (juce::roundToInt (v)) + " ms" : juce::String (v * 0.001f, 2) + " s"; }
+
+    /** "A3", "C#4", "Eb2" or a MIDI number; what cannot be read is middle C. */
+    int noteFromText (const juce::String& text)
+    {
+        const auto t = text.trim();
+        if (t.isNotEmpty() && t.containsOnly ("0123456789"))
+            return t.getIntValue();
+        const int letter = juce::String ("C D EF G A B").indexOfChar (juce::CharacterFunctions::toUpperCase (t[0]));
+        if (letter < 0 || t[0] == ' ')
+            return 60;
+        const int accidental = t[1] == '#' ? 1 : (t[1] == 'b' ? -1 : 0);
+        const auto octave = t.substring (accidental != 0 ? 2 : 1).trim();
+        return (octave.isEmpty() ? 4 : octave.getIntValue()) * 12 + 12 + letter + accidental;
+    }
 
     NormalisableRange<float> skewed (float lo, float hi, float centre, float step = 0.0f)
     {
@@ -58,6 +73,8 @@ namespace
         }
     }
 } // namespace
+
+juce::String noteName (int midiNote) { return juce::MidiMessage::getMidiNoteName (midiNote, true, true, 4); }
 
 const char* midiModeName (MidiMode m) noexcept
 {
@@ -138,6 +155,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addFloat (layout, id::output, "Output", NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f, formatDb, "dB");
     layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::autoLevel, 1 }, "Auto Level", true));
     layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::bypass, 1 }, "Bypass", false));
+
+    layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::fixedNote, 1 }, "Fixed Note", false));
+    layout.add (std::make_unique<juce::AudioParameterInt> (
+        ParameterID { id::note, 1 }, "Note", 24, 84, (int) d.fixedPitch,
+        juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return noteName (v); })
+            .withValueFromStringFunction ([] (const juce::String& t) { return noteFromText (t); })));
+    addFloat (layout, id::fixedAmount, "Fixed Note Amount", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) d.fixedAmount, formatPercent, "");
+    layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::glide, 1 }, "Glide", false));
+    addFloat (layout, id::glideTime, "Glide Time", skewed (5.0f, 2000.0f, 150.0f, 0.1f), (float) (1000.0 * d.glideSeconds), formatTime, "ms");
+    layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::glideLegato, 1 }, "Glide Legato Only", false));
     return layout;
 }
 
@@ -184,6 +211,12 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     output = get (id::output);
     autoLevel = get (id::autoLevel);
     bypass = get (id::bypass);
+    fixedNote = get (id::fixedNote);
+    note = get (id::note);
+    fixedAmount = get (id::fixedAmount);
+    glide = get (id::glide);
+    glideTime = get (id::glideTime);
+    glideLegato = get (id::glideLegato);
 }
 
 PluginParameters ParameterReader::read() const noexcept
@@ -220,6 +253,12 @@ PluginParameters ParameterReader::read() const noexcept
     z.outputGainDb = output->load (relaxed);
     z.autoLevel = autoLevel->load (relaxed) >= 0.5f;
     z.bypass = bypass->load (relaxed) >= 0.5f;
+    z.fixedNote = fixedNote->load (relaxed) >= 0.5f;
+    z.fixedPitch = note->load (relaxed);
+    z.fixedAmount = fixedAmount->load (relaxed);
+    z.glide = glide->load (relaxed) >= 0.5f;
+    z.glideSeconds = 0.001 * glideTime->load (relaxed);
+    z.glideLegato = glideLegato->load (relaxed) >= 0.5f;
     out.link = link->load (relaxed) >= 0.5f;
     out.midiMode = (MidiMode) index (midiMode, (int) MidiMode::Count);
     out.bendRange = bendRange->load (relaxed);

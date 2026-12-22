@@ -1,6 +1,6 @@
 # ZYGOTE PITCH — Libreria dei preset di fabbrica
 
-257 preset in 22 categorie, generati da `Tools/Presets/generate_factory_presets.py` e inclusi nel plugin. Testi in inglese, come nell'interfaccia. Nessun preset cambia il profilo di qualità (latenza) né il bypass.
+273 preset in 23 categorie, generati da `Tools/Presets/generate_factory_presets.py` e inclusi nel plugin. Testi in inglese, come nell'interfaccia. Nessun preset cambia il profilo di qualità (latenza) né il bypass.
 
 ## Init (1)
 
@@ -368,3 +368,24 @@
 | Rap Octave Down Blend | An octave-down copy at 30 % under a rap vocal for weight, a common production technique. |
 | Ad-Lib Character | A fourth up with lighter formants at 80 % for ad-libs that stand apart from the lead. |
 | Choir Thickener | A copy detuned by 8 cents at 40 % on a choir or ensemble bus for a denser texture. |
+
+## Fixed Note And Glide (16)
+
+| Preset | Description |
+|---|---|
+| Robot C3 | Holds the voice on C3 whatever it sings: the plain robot, with the vowels where they were. |
+| Robot G3 | The same robot on G3, closer to where a female voice speaks, so the consonants sit better. |
+| Robot Low A2 | Held on A2 with formants two semitones lower, a larger machine. |
+| Robot Giant | Held on C2 with formants five semitones lower: separate pulses, a very large speaker. |
+| Robot Small | Held on C4 with formants four semitones higher, a small toy-like machine. |
+| Half Robot | Takes half of the melody out: the voice still moves, but always leans towards C3. |
+| Monotone Speech | Flattens speech to a near monotone on D3 and leaves 15 % of the intonation, which keeps it understandable. |
+| Robot Layer | A robot on C3 at 50 % under the untouched voice, for a doubled machine-and-human effect. |
+| Robot With Vibrato | Replaces the singer's own vibrato with an even one of a third of a semitone at 5.5 Hz on D3. |
+| Robot Formant Pulse | Held on G2 while the formants pulse by two and a half semitones six times a second. |
+| MIDI Robot | Plays the voice from the keyboard: the key you hold is the note it speaks on; with no key down it rests on C3. |
+| MIDI Robot Glide | The keyboard plays the voice and every note slides into the next in 120 ms; the wheel bends on top. |
+| MIDI Robot Legato | Overlapping keys slide in 180 ms, detached ones start at their pitch, as on a mono synthesiser. |
+| MIDI Talking Lead | A talking lead line: quick 60 ms slides and formants 35 % stronger, so the vowels cut through. |
+| MIDI Transpose Glide | Keys transpose the voice relative to middle C, its own melody kept, and the transposition slides in 90 ms. |
+| MIDI Slow Portamento | Transposition from the keyboard with a slow 450 ms slide between notes, for sweeps and risers. |
