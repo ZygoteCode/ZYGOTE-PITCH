@@ -2,7 +2,7 @@
 beyond its measurement tolerance. Exit code 1 when anything regressed.
 
 Usage (repository root):
-    .venv/Scripts/python Analysis/Python/compare_runs.py [--baseline Analysis/Reports/baseline_v0.4.0]
+    .venv/Scripts/python Analysis/Python/compare_runs.py [--baseline Analysis/Reports/baseline_v0.4.1]
                                                          [--new Analysis/Reports/generated] [--allow-latency]
 
 Tolerances are the noise of each measurement (deterministic renders repeat exactly; the VocalSet medians move a
@@ -147,7 +147,7 @@ def compare_vocalset(old: dict, new: dict, out: list, better: list):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--baseline", default=str(ROOT / "Analysis" / "Reports" / "baseline_v0.4.0"))
+    ap.add_argument("--baseline", default=str(ROOT / "Analysis" / "Reports" / "baseline_v0.4.1"))
     ap.add_argument("--new", default=str(ROOT / "Analysis" / "Reports" / "generated"))
     ap.add_argument("--allow-latency", action="store_true")
     args = ap.parse_args()
