@@ -31,6 +31,11 @@ claim below comes from a test or a measurement in this repository.
   - **Link** formants to the pitch.
   - Individual **F1–F4 shift and gain**, scaled by the tracker's confidence.
   - Formant **intensity**, spectral **tilt** and **brightness compensation**.
+- **Fixed note and glide.** Both switch at any moment, without clicks; off, they leave no trace in the sound.
+  - **FIXED NOTE** holds the voice on one note, the "robot" effect: choose the note, how far the voice is brought to it, or
+    play it with MIDI keys. Words and timbre stay.
+  - **GLIDE** slides from note to note in 5–2000 ms, always or only for legato keys, with the held note or with a plain MIDI
+    transposition.
 - **Low latency with formants:** 10.6 ms, vowels stay in place.
 - **AUTO LEVEL:** the transposed signal keeps the loudness of the input (K-weighted, up to 12 dB). With the formants held
   a shift up loses level; the button shows the gain in use.
@@ -55,12 +60,15 @@ claim below comes from a test or a measurement in this repository.
 - **7 modes:** Transparent, Vocal, Polyphonic, Monophonic, Transient Preserve, Creative, Extreme.
 - **Stereo:** Linked, Independent, Mid/Side.
 - **Modulation:** free or tempo-synced LFO for pitch and formants.
-- **MIDI:** pitch bend (±1–24 st) and note transposition (relative to middle C, last note priority).
+- **MIDI:** pitch bend (±1–24 st) and notes: they transpose relative to middle C, or are the note itself with FIXED NOTE (last
+  note priority).
 - **A/B** comparison, resizable editor (960×640 to 1920×1280), click-free bypass.
-- **257 factory presets** in 22 categories, each with a description, intended source, intended result and limitations
+- **273 factory presets** in 23 categories, each with a description, intended source, intended result and limitations
   ([list](docs/PRESETS.md)).
 
 ![Formant page](docs/images/zygote-pitch-formants.png)
+
+![Note page: the voice held on A3](docs/images/zygote-pitch-note.png)
 
 ## Quality profiles and latency (48 kHz)
 
@@ -87,29 +95,42 @@ From the C++ test suites and the Python validation ([`docs/VALIDATION.md`](docs/
 **What changed.** Same measurements on the three versions; their criteria were fixed before the engine changed and have not
 moved since. Medians at −12 / −5 / +5 / +12 semitones; "default" is the Vocal mode at Balanced quality with the engine on Auto.
 
-| Measure | 0.3.0 | 0.4.0 | 0.4.1 |
+| Measure | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
 | Default latency (48 kHz) | 82.2 ms | 42.6 ms | 42.6 ms |
-| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 3.2 / 2.9 / 2.6 / 2.3 dB | 2.6 / 2.5 / 2.2 / 1.9 dB |
+| Octave down, synthetic voices that change vowel (144): time in which a band of the spectrum drops or jumps by more than 8 dB | 2.3 s | 4.5 s | 1.5 s |
+| The same in recordings of e, i, o, u (150) / breathy i, u (80) | 5.5 / 1.3 s | 4.8 / 1.2 s | 1.9 / 0.7 s |
+| Octave down over a 45 Hz tone / strong mains hum: high band lost | 15 / 30 % of the time | 31 / 39 % of the time | 0 / 2 % of the time |
+| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 2.6 / 2.5 / 2.2 / 1.9 dB | 2.4 / 2.4 / 2.0 / 1.6 dB |
 | The same with PSOLA (unchanged) | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB |
-| Recorded singing, default: breath between the harmonics against the input | +8.6 / +4.9 / −1.7 / −6.1 dB | +3.9 / −0.4 / −3.2 / −8.5 dB | +3.4 / −0.5 / −1.2 / −0.7 dB |
-| Synthetic voices with a known tract, default: harmonic levels | 4.0 / 3.1 / 2.7 / 0.3 dB | 1.9 / 1.6 / 2.0 / 0.4 dB | 1.9 / 1.6 / 2.0 / 0.3 dB |
-| The same: phases against the ideal | 20 / 14 / 6 / 1° | 8 / 9 / 4 / 1° | 9 / 9 / 4 / 1° |
-| The same: breath against the ideal | +10.5 / +5.5 / −0.4 / −6.3 dB | −0.2 / −2.0 / −3.1 / −9.6 dB | −0.1 / −1.5 / +0.2 / +0.3 dB |
-| Creaky synthetic voices, default: error of the alternating series | 5.5 / 5.2 / 5.1 / 6.9 dB | 0.5 / 0.9 / 1.1 / 1.1 dB | 0.5 / 0.9 / 1.0 / 1.1 dB |
-| Creaky speech (PTDB-TUG), default: the same | 7.8 / 5.0 / 3.9 / 5.1 dB | 5.5 / 3.8 / 3.1 / 6.0 dB | 5.6 / 3.6 / 2.9 / 4.5 dB |
-| Recorded singing, default: frames within 50 cents of the target | 70 / 82 / 92 / 92 % | 76 / 91 / 98 / 96 % | 75 / 90 / 98 / 95 % |
-| Recorded singing, default: fine pitch error | 5.0 / 5.8 / 6.7 / 7.4 cents | 3.2 / 3.0 / 3.7 / 4.8 cents | 2.9 / 2.6 / 3.2 / 4.3 cents |
-| Lip trills an octave up, default: frames within 50 cents | 45 % | 77 % | 72 % |
-| Vocal fry an octave up, default: the same | 87 % | 92 % | 88 % |
-| Bursts an octave down in 200 recordings, default / phase vocoder High Quality | 10 / 5 | 210 / 446 | 4 / 2 |
-| Loudness with AUTO LEVEL: recordings off by more than 0.5 LU, of 192 | 7 | 11 | 1 |
+| Recorded singing, default: breath between the harmonics against the input | +8.6 / +4.9 / −1.7 / −6.1 dB | +3.4 / −0.5 / −1.2 / −0.7 dB | +3.1 / −0.7 / −1.3 / −0.7 dB |
+| Synthetic voices with a known tract, default: harmonic levels | 4.0 / 3.1 / 2.7 / 0.3 dB | 1.9 / 1.6 / 2.0 / 0.3 dB | 1.4 / 1.6 / 2.0 / 0.3 dB |
+| The same: phases against the ideal | 20 / 14 / 6 / 1° | 9 / 9 / 4 / 1° | 9 / 9 / 4 / 1° |
+| The same: breath against the ideal | +10.5 / +5.5 / −0.4 / −6.3 dB | −0.1 / −1.5 / +0.2 / +0.3 dB | −0.4 / −1.8 / +0.1 / +0.4 dB |
+| Creaky synthetic voices, default: error of the alternating series | 5.5 / 5.2 / 5.1 / 6.9 dB | 0.5 / 0.9 / 1.0 / 1.1 dB | 0.5 / 0.9 / 1.0 / 1.1 dB |
+| Creaky speech (PTDB-TUG), default: the same | 7.8 / 5.0 / 3.9 / 5.1 dB | 5.6 / 3.6 / 2.9 / 4.5 dB | 5.6 / 3.5 / 2.9 / 4.4 dB |
+| Recorded singing, default: frames within 50 cents of the target | 70 / 82 / 92 / 92 % | 75 / 90 / 98 / 95 % | 75 / 90 / 98 / 95 % |
+| Recorded singing, default: fine pitch error | 5.0 / 5.8 / 6.7 / 7.4 cents | 2.9 / 2.6 / 3.2 / 4.3 cents | 2.7 / 2.4 / 3.0 / 4.3 cents |
+| Lip trills an octave up, default: frames within 50 cents | 45 % | 72 % | 72 % |
+| Vocal fry an octave up, default: the same | 87 % | 88 % | 88 % |
+| Bursts an octave down in 200 recordings, default / phase vocoder High Quality | 10 / 5 | 4 / 2 | 4 / 5 |
+| Loudness with AUTO LEVEL: recordings off by more than 0.5 LU, of 192 | 7 | 1 | 1 |
 | Low Latency: formant error | 2.5 dB | 0.6 dB | 0.6 dB |
 | Chords, instruments, attacks, phase relations |  | unchanged | unchanged |
-| CPU, default (share of one core, 48 kHz) | 6.0 % (hybrid) | 5.9 % | 4.9 % |
 
-Fewer frames of lip trills and vocal fry clear the pitch reader's threshold than in 0.4.0 (72 against 77 %, 88 against 92 %): 0.4.0
-left 8 dB of breath out, and breath makes a voice less periodic. The recordings transposed exactly give 60 and 87 %.
+The bursts of the High Quality vocoder an octave down are the same events in both versions, at the same milliseconds: pulses of belted
+notes that lie 25 dB above what is between them, the threshold of the counter, and now pass it by up to 1 dB more often.
+
+**Held note.** FIXED NOTE on synthetic voices that sing vibrato and scales, against the same voice on a constant pitch, and on recordings
+of singing (VocalSet) and speech (PTDB-TUG); [`vowel_eval.py`](Analysis/Python/vowel_eval.py).
+
+| Engine | Off the note, RMS | Harmonic levels | Noise against the ideal | Sung / spoken frames within 25 cents |
+|---|---|---|---|---|
+| Phase vocoder (Auto), Balanced | 1.3 cents | 2.0 dB | −0.9 dB | 99.8 / 97.6 % |
+| Phase vocoder (Auto), Low Latency | 2.6 cents | 1.9 dB | −1.0 dB | 99.9 / 96.5 % |
+| PSOLA | 1.1 cents | 3.1 dB | +5.9 dB | 99.9 / 99.2 % |
+| Hybrid | 1.0 cents | 3.2 dB | +5.4 dB | 99.9 / 98.9 % |
+| Granular (formants follow) | 21.0 cents | 13.3 dB | +19.6 dB | 98.4 / 88.5 % |
 
 **Pitch accuracy.** Specification matrix: 9 fundamentals from 55 to 1760 Hz × ±1, 2, 5, 7, 12, 24 semitones (108
 cases per configuration). Measured as periodicity on the latency-aligned output.
@@ -138,21 +159,20 @@ cases per configuration). Measured as periodicity on the latency-aligned output.
 
 **Real singing (VocalSet).** 200 recordings from VocalSet (20 singers × 10 techniques: belt, breathy, vocal fry,
 lip trill, vibrato, straight and fast scales, messa di voce, speech; Wilkins et al., ISMIR 2018, CC BY 4.0, not
-distributed here), 3200 renders (those of PSOLA and the granular engine, whose output is identical to 0.4.0's sample by sample, are
-0.4.0's). Details in [`docs/VALIDATION_VOCALSET.md`](docs/VALIDATION_VOCALSET.md) (Italian).
+distributed here), 3200 renders (those of PSOLA and the granular engine, whose output is identical sample by sample, are taken from
+0.4.1). Details in [`docs/VALIDATION_VOCALSET.md`](docs/VALIDATION_VOCALSET.md) (Italian).
 
 - **Pitch, default:** within 50 cents of the target in 75 / 90 / 98 / 95 % of the voiced input frames at −12 / −5 / +5 / +12
-  semitones (0.3.0: 70 / 82 / 92 / 92 %); fine error 2.9 / 2.6 / 3.2 / 4.3 cents (0.3.0: 5.0 / 5.8 / 6.7 / 7.4). Frames off by more than
-  50 cents: 1.4 / 0.4 / 0.5 / 1.0 % (0.3.0: 1.3 / 0.7 / 0.8 / 1.0); on exactly resampled input the same reader finds
-  2.6 / 0.9 / 0.7 / 4.5 %, the floor of the measurement.
-- **Formants:** on the harmonics the default keeps the envelope of recorded singing within 2.6 / 2.5 / 2.2 / 1.9 dB, PSOLA
+  semitones (0.3.0: 70 / 82 / 92 / 92 %); fine error 2.7 / 2.4 / 3.0 / 4.3 cents (0.3.0: 5.0 / 5.8 / 6.7 / 7.4). Frames off by more than
+  50 cents: 1.4 / 0.5 / 0.6 / 0.9 % (0.3.0: 1.3 / 0.7 / 0.8 / 1.0); on exactly resampled input the same reader finds
+  2.6 / 0.9 / 0.7 / 4.5 %, the floor of the measurement. An octave down the voice keeps the rate of its vibrato, which is
+  harder to read at half the pitch: the ideal output of synthetic voices with vibrato gets the same share of frames as the plug-in's.
+- **Formants:** on the harmonics the default keeps the envelope of recorded singing within 2.4 / 2.4 / 2.0 / 1.6 dB, PSOLA
   within 4.4 / 3.9 / 3.2 / 1.5 dB ([`docs/VALIDATION.md`](docs/VALIDATION.md), section 6). On the long-term spectrum (third
-  octaves) the distance from the input is 3.7 / 4.9 / 7.9 / 8.6 dB. That measure is no ground truth: on synthetic voices the ideal
-  transposition itself lies 6–11 dB from its input. From the ideal the default is 0.8 / 1.2 / 1.6 / 2.0 dB away, 0.3.0 was 1.4 / 1.4 / 1.7 /
-  4.4 dB.
-- **Glitches:** an octave down the click detector counts 4 events in the 200 recordings with the default and 2 with the phase vocoder
-  in High Quality (0.4.0: 210 and 446, 0.3.0: 10 and 5). The pulses of a rebuilt voice now fall on those of the input. No non-finite
-  output in 3200 renders.
+  octaves) the distance from the input is 3.7 / 4.9 / 7.9 / 8.7 dB. That measure is no ground truth: on synthetic voices the ideal
+  transposition itself lies 6–11 dB from its input.
+- **Glitches:** an octave down the click detector counts 4 events in the 200 recordings with the default and 5 with the phase vocoder
+  in High Quality (0.3.0: 10 and 5). No non-finite output in 3200 renders.
 
 **Speech (PTDB-TUG).** The pitch tracker was tuned on ten speakers and judged on ten others, against the pitch of a
 laryngograph (Pirker et al., Interspeech 2011, ODbL, not distributed here). Octave errors on the held-out speakers went from 3.16
@@ -161,7 +181,7 @@ voices whose vocal folds alternate long and short periods.
 
 **CPU.** Share of one core of the development machine (3.6 GHz), stereo, 48 kHz, +5 semitones. The figures of 0.3.0 and 0.4.0 are
 the fastest of six runs in turns; those of 0.4.1 are 0.3.0's times the ratio of the processor cycles the two versions spend
-(`zpitch_perf --cycles`), which does not depend on what else the machine is doing, with the editor closed.
+(`zpitch_perf --cycles`), which does not depend on what else the machine is doing, with the editor closed. 0.5.0 was not measured again.
 
 | Engine | Quality | 0.3.0 | 0.4.0 | 0.4.1 |
 |---|---|---|---|---|
@@ -178,19 +198,21 @@ computed only while the editor is open.
 **Limits.** No listening test has been run yet, and low measured errors do not rule out audible artifacts. Eco and Low Latency
 are too short-sighted for chords. Large shifts (beyond about ±7 semitones) remain audible with any method.
 
-- An octave up PSOLA still keeps the harmonic levels of recorded singing closer (1.5 against 1.9 dB); Hybrid is still there.
-- Low Latency an octave down leaves 4–5 dB more noise between the harmonics than the ideal: its frames last 10.7 ms.
-- Vocal fry an octave up: 4.5 % of the frames are read at another pitch (0.3.0: 2.9 %). The recordings transposed exactly give 5.1 %, so this
+- An octave up PSOLA and the phase vocoder keep the harmonic levels of recorded singing equally well (1.5 and 1.6 dB).
+- Low Latency an octave down leaves about 2 dB more noise between the harmonics than the ideal: its frames last 10.7 ms.
+- Vocal fry an octave up: 4.0 % of the frames are read at another pitch (0.3.0: 2.9 %). The recordings transposed exactly give 5.1 %, so this
   measure cannot tell better from worse any more; 88 % of the frames come out right (0.3.0: 87 %).
 - Lip trills an octave down are read at the rate of the lips instead of the note. So is the ideal transposition, since the lips do not
   slow down with the pitch.
+- FIXED NOTE with the granular engine wavers by about 20 cents, up to 30 on a low voice with a wide vibrato. Chords are not held.
+- A rumble nearly as strong as the voice still confuses the pitch tracker. A low cut before the plug-in helps.
 
 Where a comparison reads a cleaner output as worse, [`artefacts.py`](Analysis/Python/artefacts.py) shows what the same measure says of the
 ideal transposition.
 
 ## Installation (Windows 10/11 x64)
 
-1. Download `ZYGOTE-PITCH-v0.4.1-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-PITCH-v0.5.0-windows-x64-VST3.zip` from the
    [releases](https://github.com/ZygoteCode/ZYGOTE-PITCH/releases).
 2. Copy the `ZYGOTE PITCH.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 3. Rescan plug-ins in your host. The plug-in appears as **ZYGOTE PITCH** by ZygoteCode, category Fx | Pitch Shift.
@@ -222,6 +244,7 @@ Real-voice evaluation, with a local copy of VocalSet 1.1 (its `FULL` folder):
 ```powershell
 .venv\Scripts\python Analysis\Python\vocalset_eval.py --root "<path>\VocalSet\FULL"
 .venv\Scripts\python Analysis\Python\vocalset_report.py
+.venv\Scripts\python Analysis\Python\vowel_eval.py --vocalset "<path>\VocalSet\FULL"
 ```
 
 ## Documentation

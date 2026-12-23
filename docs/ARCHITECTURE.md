@@ -55,6 +55,10 @@ ingresso ─► SourceTracker (f0, confidenza, livelli, onset)  ──┐ interr
 L'elaborazione procede a blocchi allineati a una griglia globale di 256 campioni (tick di controllo). Parametri, pesi
 e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensione dei blocchi dell'host.
 
+**Nota fissa e glide (0.5.0).** `ZiptaProcessor` calcola per ogni campione la nota (manopola o tasto, più il glide che resta) e la
+quantità, levigate; ogni motore ne ricava il proprio rapporto dall'altezza che legge lui (`heldRatio` in `MathUtils.h`), nell'istante che
+sta scrivendo. Spenta la nota e finita la dissolvenza i motori ricevono puntatori nulli e percorrono il codice di prima.
+
 ## 4. Contratto tempo reale
 
 - Tutta la memoria viene allocata in `prepare()`. Nel callback audio niente allocazioni, lock o I/O; un contatore di
@@ -72,11 +76,12 @@ e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensi
 
 ## 5. Plugin
 
-- **Parametri:** 36, con ID stabili (`Source/Parameters/ParameterLayout.h`); le scelte (modalità, motore…) sono salvate
-  per nome nei preset.
+- **Parametri:** 42, con ID stabili (`Source/Parameters/ParameterLayout.h`); le scelte (modalità, motore…) sono salvate
+  per nome nei preset. I sei della nota fissa e del glide (0.5.0) stanno dopo tutti gli altri, spenti: automazioni e progetti
+  delle versioni precedenti non cambiano.
 - **MIDI:**
   - pitch bend (±1–24 st);
-  - note relative al Do centrale (MIDI 60), ultima nota prioritaria;
+  - note relative al Do centrale (MIDI 60), ultima nota prioritaria; con la nota fissa accesa il tasto premuto **è** la nota;
   - il blocco viene diviso agli eventi; un cambiamento ha effetto al tick successivo (≤ 5.3 ms a 48 kHz).
 - **LFO:** sinusoidale, libero o sincronizzato al tempo dell'host; durante la riproduzione la fase segue la posizione
   del brano.
@@ -96,7 +101,7 @@ lettura (editor chiuso) si ferma, e l'audio è lo stesso in entrambi i casi (tes
 - **Artifact monitor:** sette indicatori con spiegazione nel tooltip, rischio con i sei fattori, miscela dei motori,
   strategie ZAIC o raccomandazione.
 
-Quattro pagine avanzate: Identity, Formants, Modulation, Engine. L'editor si ridimensiona da 960×640 a 1920×1280.
+Cinque pagine avanzate: Identity, Formants, Note, Modulation, Engine. L'editor si ridimensiona da 960×640 a 1920×1280.
 
 ## 7. Preset
 
@@ -109,7 +114,7 @@ File JSON versionati (`schema: zygote-pitch-preset`, `schemaVersion: 1`), leggib
   "parameters": { "mode": "Vocal", "pitch": 3.0, "preserve": 1.0 } }
 ```
 
-- **Fabbrica:** 257 preset in 22 categorie, inclusi nel binario (`juce_add_binary_data`) e generati da
+- **Fabbrica:** 273 preset in 23 categorie, inclusi nel binario (`juce_add_binary_data`) e generati da
   `Tools/Presets/generate_factory_presets.py`.
 - **Utente:** in `Documents/ZYGOTE PITCH/Presets/User`.
 - **Regole di caricamento:**

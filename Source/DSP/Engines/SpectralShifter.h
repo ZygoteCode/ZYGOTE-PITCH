@@ -175,6 +175,7 @@ private:
         bool valid = false;
         double hz = 0.0;                     // f0 at the centre of gravity
         double slope = 0.0;                  // d ln f0 / d sample
+        bool alone = false;                  // nothing between its lowest harmonics in the last frame
         double wander = 0.0;                 // cents: how far the pitch read lands from the one expected, lately
         double reference = 0.0;              // f0 at the reference
         double previousReference = 0.0;
@@ -182,6 +183,7 @@ private:
         double previousTarget = 0.0;         // the note the last frame was held on (Hz), 0 = none
         double heldFollow = 1.0;             // held on a note: share of a new reading that its harmonics take per frame
         int heldCount = 0;                   // and how many of them have an average already
+        int heldGaps = 0;                    // gaps between harmonics whose least noise is known
         double turn = 0.0;                   // phase of the input's fundamental, advanced with f0
         double lean = 0.0;                   // linear phase of the tract against turn (radians per harmonic), continuous
         bool leanValid = false;
@@ -292,6 +294,7 @@ private:
     std::vector<Complex> tractSpectrum;
     std::array<double, kMaxPartials> harmonicLog {}, harmonicExtra {}; // ln level; phase beyond minimum phase and lean
     std::vector<double> gapFloor;                        // noise between the harmonics (mean power per gap)
+    std::array<std::vector<double>, kMaxChannels> heldFloor; // held note: its least share of the harmonics lately, per gap
     std::array<double, kMaxPartials + 1> harmonicSpread {}; // held note: what the voice's movement spread around harmonic h (ln)
     std::array<double, 512> heldLevel {}, heldPhase {};  // held note: averaged tract at output harmonic m (ln, radians)
     struct RebuildRead { int from = -1; bool noise = false, fill = false, turned = false; Complex turn {}; }; // per output bin of a rebuilt voice

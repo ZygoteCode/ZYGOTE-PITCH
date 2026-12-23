@@ -14,7 +14,7 @@ SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "Analysis" / "Reports" 
 OUT = ROOT / "docs" / "VALIDATION.md"
 
 PSOLA_MIN_F0 = 60.0
-BEFORE, CURRENT = ("0.3.0", "0.4.0"), "0.4.1"   # the frozen baselines the sections 5 and 6 compare with, and this release
+BEFORE, CURRENT = ("0.3.0", "0.4.1"), "0.5.0"   # the frozen baselines the sections 5 and 6 compare with, and this release
 
 
 def fmt(v: float, d: int = 2) -> str:
@@ -125,6 +125,49 @@ def voice_section() -> list[str]:
           "sotto le pari). Pavimento della misura: 2.0 dB tra due istanti a 10 ms, 3.7 a 20 ms.", ""]
     L += table("speech", (("octave", 2),), cfg)
     return L + [""]
+
+
+def vowel_section() -> list[str]:
+    """Moments in which the high band drops, rumble under the voice, and the held note (vowel_eval.py)."""
+    every = versions("vowel.json")
+    if not every:
+        return []
+    head = lambda first: ["| " + first + " | " + " | ".join(BEFORE + (CURRENT,)) + " |", "|---|" + "---|" * len(every)]
+    pick = lambda rows, **k: [x for x in rows if all(x.get(a) == b for a, b in k.items())]
+    ms = lambda q: f"{sum(x['holes_ms'] for x in q)} ms in {sum(x['holes_ms'] > 0 for x in q)} su {len(q)}"
+    L = ["## 8. Vocali che cambiano, rombo sotto la voce, nota fissa", "",
+         "`Analysis/Python/vowel_eval.py` (`docs/MEASUREMENT_PROTOCOL.md`, 9). Un buco è un istante in cui una banda dista più di 8 dB dalla "
+         "propria mediana su ±200 ms, contro l'ideale (sintetiche) o l'ingresso (registrazioni).", ""] + head("Buchi")
+    L += [f"| 144 voci sintetiche, vocali che cambiano, {st:+d} st | " + " | ".join(ms(pick(r, suite="vowels", shift=st)) for r in every) + " |" for st in (-12, -5)]
+    for g, n in (("e i o u", "VocalSet, vocali e, i, o, u, −12 st"), ("breathy i u", "VocalSet, voce soffiata su i, u, −12 st")):
+        L.append(f"| {n} | " + " | ".join(ms(pick(r, suite="recorded", group=g)) for r in every) + " |")
+    L += ["", "Voce con un disturbo grave, un'ottava sotto: quota del tempo in cui la banda alta (2.6–4.6 kHz) dista più di 8 dB dall'ideale. Il livello "
+          "è contro l'armonica più forte.", ""] + head("Disturbo")
+    names = {"none 0 dB": "nessuno", "rumble -12 dB": "rumore 25–90 Hz, −12 dB", "rumble -6 dB": "rumore 25–90 Hz, −6 dB", "tone 45 Hz -10 dB": "tono a 45 Hz, −10 dB",
+             "hum -10 dB": "ronzio 50/100/150 Hz, −10 dB", "hum -20 dB": "ronzio, −20 dB"}
+    for u, n in names.items():
+        L.append(f"| {n} | " + " | ".join(f"{100 * sum(x['lost'] for x in q) / len(q):.0f} %" for q in (pick(r, suite="rumble", under=u) for r in every)) + " |")
+    def median(v):
+        v = sorted(v)
+        return 0.5 * (v[(len(v) - 1) // 2] + v[len(v) // 2])
+    rows = every[-1]
+    L += ["", f"**Nota fissa** ({CURRENT}). Diciotto voci sintetiche con vibrato (±60 e ±110 cents) o scale, tenute su una nota; l'ideale è lo stesso tratto "
+          "su un'altezza costante. Mediane.", "", "| Motore | Scarto dalla nota (RMS) | Entro 10 cents | Livelli delle armoniche | Rumore contro l'ideale |", "|---|---|---|---|---|"]
+    for c in dict.fromkeys(x["config"] for x in rows if x["suite"] == "note"):
+        q = pick(rows, suite="note", config=c)
+        L.append(f"| {'Ideale' if c == 'ideal' else c} | {median([x['rms_cents'] for x in q]):.1f} cents | {100 * sum(x['within10'] for x in q) / len(q):.0f} % | "
+                 f"{median([x['levels'] for x in q]):.1f} dB | {median([x['noise'] for x in q]):+.1f} dB |")
+    L += ["", "Il granulare sposta le formanti con l'altezza: i suoi livelli distano dal tratto per scelta.", "",
+          "Registrazioni (canto VocalSet, parlato PTDB-TUG), note a −7, 0 e +5 semitoni dall'altezza media di chi canta o parla:", "",
+          "| Materiale, configurazione | Entro 25 cents | Colpi | Picco contro l'ingresso, al massimo |", "|---|---|---|---|"]
+    for g, n in (("sung", "canto"), ("spoken", "parlato")):
+        for c in dict.fromkeys(x["config"] for x in rows if x["suite"] == "note_recorded" and x["group"] == g):
+            q = pick(rows, suite="note_recorded", group=g, config=c)
+            near = [x["within25"] for x in q if x.get("within25") is not None]
+            label = c.replace("no held note", "senza nota fissa").replace("MIDI keys, glide", "tasti MIDI con glide").replace("Formants move", "formanti libere")
+            L.append(f"| {n}, {label} | " + (f"{100 * sum(near) / len(near):.1f} %" if near else "–") + f" | {sum(x['bursts'] for x in q)} | {max(x['peak'] for x in q):.2f} |")
+    return L + ["", "I colpi del canto a −7 st vengono, tranne uno, da una sola registrazione belt tenuta su 110 Hz: distano sempre periodi interi della nota. "
+                "Sono gli impulsi di una voce grave, che il contatore prende per colpi quando tra l'uno e l'altro c'è silenzio.", ""]
 
 
 def tracker_section() -> list[str]:
@@ -279,9 +322,9 @@ def main() -> None:
         c = json.loads((SRC.parent / "cycles.json").read_text())
         L += ["## 4. Costo CPU", "",
               f"`zpitch_perf --cycles`: stereo, +5 semitoni, preservazione attiva, blocchi da 512, build Release. Cicli di processore "
-              f"spesi dal thread, {CURRENT} divisi per {c['before']}, le due versioni a turni, il valore più basso di due giri: non dipendono "
+              f"spesi dal thread, {c['version']} divisi per {c['before']}, le due versioni a turni, il valore più basso di due giri: non dipendono "
               "da ciò che gira accanto. Editor chiuso (i monitor si calcolano solo quando l'editor li legge). Sotto 1 la "
-              f"{CURRENT} costa meno.", "",
+              f"{c['version']} costa meno." + (f" La {CURRENT} non è stata rimisurata." if c["version"] != CURRENT else ""), "",
               "| Profilo, 48 kHz | Phase vocoder | Hybrid | PSOLA | Granular |", "|---|---|---|---|---|"]
         L += [f"| {q} | " + " | ".join(f"{v:.2f}" for v in r) + " |" for q, r in c["ratio"].items()]
         L += ["", "Configurazione più vicina a 1: " + ", ".join(f"{v:.2f} a {int(k) / 1000:g} kHz" for k, v in c["worst"].items()) + ".", ""]
@@ -289,7 +332,8 @@ def main() -> None:
     L += material_section()
     L += voice_section()
     L += tracker_section()
-    L += ["## 8. Limiti di questa validazione", "",
+    L += vowel_section()
+    L += ["## 9. Limiti di questa validazione", "",
           "- Le sezioni 1–3 usano segnali sintetici; quelle su registrazioni (fase e volume in 5, voce in 6, tracciamento in 7) "
           "dataset non inclusi nel repository. Nessun test d'ascolto è stato svolto.",
           "- Le misure non sostituiscono un giudizio percettivo: un errore basso di pitch o di inviluppo non esclude "

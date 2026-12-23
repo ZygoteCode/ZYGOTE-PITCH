@@ -1,6 +1,6 @@
 # ZYGOTE PITCH — Validazione misurata
 
-Generato il 2026-12-22 21:34 da `Analysis/Python/validate.py` (render con `zpitch_render`, la stessa libreria DSP del plugin) e `Analysis/Python/report.py`. Frequenza di campionamento 48000 Hz. Durata del run: 330.8 s.
+Generato il 2026-12-23 01:20 da `Analysis/Python/validate.py` (render con `zpitch_render`, la stessa libreria DSP del plugin) e `Analysis/Python/report.py`. Frequenza di campionamento 48000 Hz. Durata del run: 235.4 s.
 
 Nelle sezioni 1–3 tutti i segnali sono sintetici con verità nota. Il pitch è misurato sull'uscita allineata (latenza rimossa) come **periodicità**: picco dell'autocorrelazione raffinato a multipli crescenti del periodo. Per confronto si riporta anche la frequenza del picco spettrale della fondamentale (FFT di Hann con zero-padding). Gli stimatori sono indipendenti dall'analisi interna del plugin.
 
@@ -173,7 +173,7 @@ Latenza dichiarata a 48 kHz:
 
 ## 4. Costo CPU
 
-`zpitch_perf --cycles`: stereo, +5 semitoni, preservazione attiva, blocchi da 512, build Release. Cicli di processore spesi dal thread, 0.4.1 divisi per 0.3.0, le due versioni a turni, il valore più basso di due giri: non dipendono da ciò che gira accanto. Editor chiuso (i monitor si calcolano solo quando l'editor li legge). Sotto 1 la 0.4.1 costa meno.
+`zpitch_perf --cycles`: stereo, +5 semitoni, preservazione attiva, blocchi da 512, build Release. Cicli di processore spesi dal thread, 0.4.1 divisi per 0.3.0, le due versioni a turni, il valore più basso di due giri: non dipendono da ciò che gira accanto. Editor chiuso (i monitor si calcolano solo quando l'editor li legge). Sotto 1 la 0.4.1 costa meno. La 0.5.0 non è stata rimisurata.
 
 | Profilo, 48 kHz | Phase vocoder | Hybrid | PSOLA | Granular |
 |---|---|---|---|---|
@@ -192,7 +192,7 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 
 **Accordi** (5 accordi stazionari × ±5 e ±12 semitoni): energia lontana più di 10 cents dai parziali attesi, rispetto ai parziali. Più è bassa, più l'accordo è pulito.
 
-| Misura | 0.3.0 | 0.4.0 | 0.4.1 |
+| Misura | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
 | Vocal / Balanced (predefinita) | -42.8 dB [-53.3 … -22.3] | -42.8 dB [-53.3 … -22.3] | -42.8 dB [-53.3 … -22.3] |
 | Polyphonic / Balanced | -44.0 dB [-54.0 … -22.7] | -44.0 dB [-54.0 … -22.7] | -44.0 dB [-54.0 … -22.7] |
@@ -200,14 +200,14 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 
 **Strumenti sintetici** (archi con vibrati indipendenti, accordi di pianoforte, arpeggio pizzicato): distanza log-spettrale dallo stesso brano sintetizzato già trasposto.
 
-| Misura | 0.3.0 | 0.4.0 | 0.4.1 |
+| Misura | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
-| Polyphonic / Balanced | 3.46 dB [2.39 … 4.31] | 3.46 dB [2.39 … 4.31] | 3.46 dB [2.40 … 4.31] |
+| Polyphonic / Balanced | 3.46 dB [2.39 … 4.31] | 3.46 dB [2.40 … 4.31] | 3.46 dB [2.40 … 4.31] |
 | Polyphonic / High Quality | 3.19 dB [2.12 … 4.08] | 3.19 dB [2.12 … 4.08] | 3.19 dB [2.12 … 4.08] |
 
 **Attacchi** (colpi di batteria sintetici, da soli e su un accordo tenuto; attacco d'ingresso 2 ms).
 
-| Misura | 0.3.0 | 0.4.0 | 0.4.1 |
+| Misura | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
 | Polyphonic / Balanced, tempo d'attacco | 3.0 ms [2.0 … 4.0] | 3.0 ms [2.0 … 4.0] | 3.0 ms [2.0 … 4.0] |
 | Polyphonic / Balanced, pre-eco | -85 dB [-86 … -84] | -85 dB [-86 … -84] | -85 dB [-86 … -84] |
@@ -216,38 +216,38 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 | Transient Preserve / Balanced, tempo d'attacco | 2.0 ms [2.0 … 2.0] | 2.0 ms [2.0 … 2.0] | 2.0 ms [2.0 … 2.0] |
 | Transient Preserve / Balanced, pre-eco | -85 dB [-86 … -84] | -85 dB [-86 … -84] | -85 dB [-86 … -84] |
 | Transient Preserve / High Quality, tempo d'attacco | 2.0 ms [2.0 … 2.0] | 2.0 ms [2.0 … 2.0] | 2.0 ms [2.0 … 2.0] |
-| Transient Preserve / High Quality, pre-eco | -96 dB [-100 … -93] | -96 dB [-100 … -93] | -97 dB [-100 … -93] |
+| Transient Preserve / High Quality, pre-eco | -96 dB [-100 … -93] | -97 dB [-100 … -93] | -97 dB [-100 … -93] |
 
 **Relazioni di fase tra le armoniche** (0° = stessa forma d'onda; a caso 90°). La vocale sintetica è stazionaria e con vibrato ±50 cents; il canto registrato è VocalSet (dritto e vibrato, −5, +5, +12 semitoni).
 
-| Misura | 0.3.0 | 0.4.0 | 0.4.1 |
+| Misura | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
 | Phase vocoder Balanced, sintetica | 1.3° [0.0 … 4.3] | 1.3° [0.0 … 4.3] | 1.3° [0.0 … 4.3] |
-| Phase vocoder Balanced, canto registrato | 3.2° [0.9 … 7.7] | 3.2° [0.9 … 7.7] | 3.2° [0.9 … 7.9] |
+| Phase vocoder Balanced, canto registrato | 3.2° [0.9 … 7.7] | 3.2° [0.9 … 7.9] | 3.2° [0.9 … 7.9] |
 | Phase vocoder High Quality, sintetica | 1.3° [0.0 … 4.3] | 1.3° [0.0 … 4.3] | 1.3° [0.0 … 4.3] |
-| Phase vocoder High Quality, canto registrato | 3.1° [0.9 … 7.7] | 3.1° [0.9 … 7.7] | 3.1° [0.9 … 7.9] |
+| Phase vocoder High Quality, canto registrato | 3.1° [0.9 … 7.7] | 3.1° [0.9 … 7.9] | 3.1° [0.9 … 7.9] |
 | PSOLA, canto registrato | 3.3° [0.9 … 12.1] | 3.3° [0.9 … 12.1] | 3.3° [0.9 … 12.1] |
 
 **Low Latency con motore Auto** (vocale /a/ a 110, 150 e 220 Hz).
 
-| Misura | 0.3.0 | 0.4.0 | 0.4.1 |
+| Misura | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
 | Latenza | 511 campioni [511 … 511] | 511 campioni [511 … 511] | 511 campioni [511 … 511] |
 | Errore dei formanti | 2.5 dB [1.8 … 4.8] | 0.6 dB [0.0 … 1.6] | 0.6 dB [0.0 … 1.6] |
-| Errore di forma | 0.3° [0.0 … 1.1] | 0.3° [0.0 … 1.1] | 0.3° [0.1 … 1.1] |
+| Errore di forma | 0.3° [0.0 … 1.1] | 0.3° [0.1 … 1.1] | 0.3° [0.1 … 1.1] |
 
 **Volume** su canto registrato: differenza di loudness integrata (ITU-R BS.1770) tra uscita e ingresso, con AUTO LEVEL acceso, come nelle istanze nuove.
 
-| Misura | 0.3.0 | 0.4.0 | 0.4.1 |
+| Misura | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
-| Auto (predefinita), -12 st | 0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.3 … 0.2] | -0.0 LU [-0.2 … 0.0] |
-| Auto (predefinita), -5 st | 0.0 LU [-0.2 … 0.3] | -0.0 LU [-0.3 … 0.2] | -0.0 LU [-0.1 … 0.2] |
-| Auto (predefinita), +5 st | 0.0 LU [-0.3 … 0.4] | -0.1 LU [-0.9 … 0.3] | -0.0 LU [-0.3 … 0.2] |
-| Auto (predefinita), +12 st | -0.1 LU [-0.8 … 0.8] | -0.1 LU [-0.8 … 0.8] | -0.0 LU [-0.3 … 0.5] |
-| Phase vocoder, High Quality, -12 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.2 … 0.2] | -0.0 LU [-0.1 … 0.0] |
-| Phase vocoder, High Quality, -5 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.5 … 0.2] | -0.0 LU [-0.1 … 0.2] |
-| Phase vocoder, High Quality, +5 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.8 … 0.3] | -0.0 LU [-0.3 … 0.2] |
-| Phase vocoder, High Quality, +12 st | -0.1 LU [-0.3 … 0.5] | -0.0 LU [-0.8 … 0.8] | 0.0 LU [-0.3 … 0.5] |
+| Auto (predefinita), -12 st | 0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.2 … 0.0] | -0.0 LU [-0.1 … 0.1] |
+| Auto (predefinita), -5 st | 0.0 LU [-0.2 … 0.3] | -0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.1 … 0.2] |
+| Auto (predefinita), +5 st | 0.0 LU [-0.3 … 0.4] | -0.0 LU [-0.3 … 0.2] | -0.0 LU [-0.3 … 0.2] |
+| Auto (predefinita), +12 st | -0.1 LU [-0.8 … 0.8] | -0.0 LU [-0.3 … 0.5] | -0.0 LU [-0.4 … 0.5] |
+| Phase vocoder, High Quality, -12 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.1 … 0.0] | -0.0 LU [-0.1 … 0.1] |
+| Phase vocoder, High Quality, -5 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.1 … 0.2] |
+| Phase vocoder, High Quality, +5 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.3 … 0.2] | -0.0 LU [-0.3 … 0.2] |
+| Phase vocoder, High Quality, +12 st | -0.1 LU [-0.3 … 0.5] | 0.0 LU [-0.3 … 0.5] | 0.0 LU [-0.3 … 0.5] |
 
 ## 6. Voce: inviluppo, fase, respiro, voci roche
 
@@ -260,16 +260,16 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 
 **Voci sintetiche** (7 voci 100–600 Hz, vocali che cambiano, vibrato, glissando, respiro): l'ideale è la stessa voce alla nuova altezza.
 
-| Configurazione | Shift | env_dynamic 0.3.0 → 0.4.0 → 0.4.1 | noise 0.3.0 → 0.4.0 → 0.4.1 | phase 0.3.0 → 0.4.0 → 0.4.1 |
+| Configurazione | Shift | env_dynamic 0.3.0 → 0.4.1 → 0.5.0 | noise 0.3.0 → 0.4.1 → 0.5.0 | phase 0.3.0 → 0.4.1 → 0.5.0 |
 |---|---|---|---|---|
-| Auto (predefinita) | -12 st | 4.04 → 1.92 → 1.92 | 10.5 → -0.2 → -0.1 | 20.1 → 8.4 → 8.5 |
-| Auto (predefinita) | -5 st | 3.13 → 1.61 → 1.62 | 5.5 → -2.0 → -1.5 | 13.8 → 9.5 → 9.5 |
-| Auto (predefinita) | +5 st | 2.65 → 2.05 → 1.98 | -0.4 → -3.1 → 0.2 | 6.2 → 3.6 → 3.6 |
-| Auto (predefinita) | +12 st | 0.34 → 0.38 → 0.34 | -6.3 → -9.6 → 0.3 | 1.2 → 1.2 → 1.2 |
-| Phase vocoder, High Quality | -12 st | 29.79 → 1.91 → 1.92 | -7.0 → -1.1 → -0.1 | 43.8 → 8.4 → 8.5 |
-| Phase vocoder, High Quality | -5 st | 6.87 → 1.62 → 1.62 | -8.9 → -3.2 → -1.4 | 40.1 → 9.4 → 9.5 |
-| Phase vocoder, High Quality | +5 st | 2.33 → 1.98 → 1.98 | -8.1 → -3.7 → 0.3 | 27.9 → 3.6 → 3.6 |
-| Phase vocoder, High Quality | +12 st | 3.17 → 0.32 → 0.34 | -17.0 → -10.1 → 0.3 | 24.8 → 1.2 → 1.2 |
+| Auto (predefinita) | -12 st | 4.04 → 1.92 → 1.44 | 10.5 → -0.1 → -0.4 | 20.1 → 8.5 → 8.5 |
+| Auto (predefinita) | -5 st | 3.13 → 1.62 → 1.62 | 5.5 → -1.5 → -1.8 | 13.8 → 9.5 → 9.5 |
+| Auto (predefinita) | +5 st | 2.65 → 1.98 → 1.98 | -0.4 → 0.2 → 0.1 | 6.2 → 3.6 → 3.6 |
+| Auto (predefinita) | +12 st | 0.34 → 0.34 → 0.33 | -6.3 → 0.3 → 0.4 | 1.2 → 1.2 → 1.2 |
+| Phase vocoder, High Quality | -12 st | 29.79 → 1.92 → 1.44 | -7.0 → -0.1 → -0.6 | 43.8 → 8.5 → 8.5 |
+| Phase vocoder, High Quality | -5 st | 6.87 → 1.62 → 1.62 | -8.9 → -1.4 → -1.8 | 40.1 → 9.5 → 9.5 |
+| Phase vocoder, High Quality | +5 st | 2.33 → 1.98 → 1.98 | -8.1 → 0.3 → 0.1 | 27.9 → 3.6 → 3.6 |
+| Phase vocoder, High Quality | +12 st | 3.17 → 0.34 → 0.33 | -17.0 → 0.3 → 0.4 | 24.8 → 1.2 → 1.2 |
 | PSOLA | -12 st | 4.04 → 4.04 → 4.04 | 10.5 → 10.5 → 10.5 | 20.1 → 20.1 → 20.1 |
 | PSOLA | -5 st | 3.13 → 3.13 → 3.13 | 5.5 → 5.5 → 5.5 | 13.8 → 13.8 → 13.8 |
 | PSOLA | +5 st | 2.65 → 2.65 → 2.65 | -0.4 → -0.4 → -0.4 | 6.2 → 6.2 → 6.2 |
@@ -277,13 +277,13 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 
 **Voci roche sintetiche** (ogni secondo impulso più debole e spostato, da una traccia a mezza ottava sotto).
 
-| Configurazione | Shift | octave 0.3.0 → 0.4.0 → 0.4.1 | env_dynamic 0.3.0 → 0.4.0 → 0.4.1 |
+| Configurazione | Shift | octave 0.3.0 → 0.4.1 → 0.5.0 | env_dynamic 0.3.0 → 0.4.1 → 0.5.0 |
 |---|---|---|---|
-| Auto (predefinita) | -12 st | 5.5 → 0.5 → 0.5 | 8.70 → 2.69 → 2.70 |
-| Auto (predefinita) | -5 st | 5.2 → 0.9 → 0.9 | 4.71 → 1.09 → 1.08 |
-| Auto (predefinita) | +5 st | 5.1 → 1.1 → 1.0 | 3.05 → 0.93 → 0.89 |
+| Auto (predefinita) | -12 st | 5.5 → 0.5 → 0.5 | 8.70 → 2.70 → 2.70 |
+| Auto (predefinita) | -5 st | 5.2 → 0.9 → 0.9 | 4.71 → 1.08 → 1.08 |
+| Auto (predefinita) | +5 st | 5.1 → 1.0 → 1.0 | 3.05 → 0.89 → 0.89 |
 | Auto (predefinita) | +12 st | 6.9 → 1.1 → 1.1 | 3.95 → 0.93 → 0.93 |
-| Phase vocoder, High Quality | -12 st | 0.8 → 0.5 → 0.5 | 22.50 → 2.80 → 2.71 |
+| Phase vocoder, High Quality | -12 st | 0.8 → 0.5 → 0.5 | 22.50 → 2.71 → 2.71 |
 | Phase vocoder, High Quality | -5 st | 0.9 → 0.9 → 0.9 | 4.94 → 1.08 → 1.08 |
 | Phase vocoder, High Quality | +5 st | 2.0 → 1.0 → 1.0 | 2.24 → 0.89 → 0.89 |
 | Phase vocoder, High Quality | +12 st | 1.5 → 1.1 → 1.1 | 3.04 → 0.93 → 0.93 |
@@ -294,16 +294,16 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 
 **Canto registrato** (VocalSet, 200 file).
 
-| Configurazione | Shift | env_dynamic 0.3.0 → 0.4.0 → 0.4.1 | env_static 0.3.0 → 0.4.0 → 0.4.1 | noise 0.3.0 → 0.4.0 → 0.4.1 |
+| Configurazione | Shift | env_dynamic 0.3.0 → 0.4.1 → 0.5.0 | env_static 0.3.0 → 0.4.1 → 0.5.0 | noise 0.3.0 → 0.4.1 → 0.5.0 |
 |---|---|---|---|---|
-| Auto (predefinita) | -12 st | 4.42 → 3.23 → 2.63 | 1.26 → 1.25 → 0.79 | 8.6 → 3.9 → 3.4 |
-| Auto (predefinita) | -5 st | 3.94 → 2.92 → 2.55 | 1.27 → 0.98 → 0.74 | 4.9 → -0.4 → -0.5 |
-| Auto (predefinita) | +5 st | 3.28 → 2.57 → 2.21 | 1.10 → 0.75 → 0.54 | -1.7 → -3.2 → -1.2 |
-| Auto (predefinita) | +12 st | 1.64 → 2.30 → 1.86 | 0.18 → 0.59 → 0.25 | -6.1 → -8.5 → -0.7 |
-| Phase vocoder, High Quality | -12 st | 8.12 → 2.62 → 2.68 | 4.08 → 0.83 → 0.80 | 11.3 → 2.3 → 3.3 |
-| Phase vocoder, High Quality | -5 st | 6.81 → 2.49 → 2.58 | 3.23 → 0.74 → 0.75 | 4.1 → -1.9 → -0.5 |
-| Phase vocoder, High Quality | +5 st | 5.54 → 2.14 → 2.20 | 2.51 → 0.58 → 0.54 | -10.6 → -4.7 → -1.3 |
-| Phase vocoder, High Quality | +12 st | 5.96 → 1.79 → 1.86 | 2.66 → 0.32 → 0.25 | -23.7 → -10.5 → -0.7 |
+| Auto (predefinita) | -12 st | 4.42 → 2.63 → 2.43 | 1.26 → 0.79 → 0.75 | 8.6 → 3.4 → 3.1 |
+| Auto (predefinita) | -5 st | 3.94 → 2.55 → 2.37 | 1.27 → 0.74 → 0.75 | 4.9 → -0.5 → -0.7 |
+| Auto (predefinita) | +5 st | 3.28 → 2.21 → 2.05 | 1.10 → 0.54 → 0.53 | -1.7 → -1.2 → -1.3 |
+| Auto (predefinita) | +12 st | 1.64 → 1.86 → 1.60 | 0.18 → 0.25 → 0.20 | -6.1 → -0.7 → -0.7 |
+| Phase vocoder, High Quality | -12 st | 8.12 → 2.68 → 2.41 | 4.08 → 0.80 → 0.76 | 11.3 → 3.3 → 3.0 |
+| Phase vocoder, High Quality | -5 st | 6.81 → 2.58 → 2.37 | 3.23 → 0.75 → 0.74 | 4.1 → -0.5 → -0.7 |
+| Phase vocoder, High Quality | +5 st | 5.54 → 2.20 → 2.05 | 2.51 → 0.54 → 0.53 | -10.6 → -1.3 → -1.3 |
+| Phase vocoder, High Quality | +12 st | 5.96 → 1.86 → 1.59 | 2.66 → 0.25 → 0.19 | -23.7 → -0.7 → -0.8 |
 | PSOLA | -12 st | 4.35 → 4.35 → 4.35 | 1.25 → 1.25 → 1.25 | 8.5 → 8.5 → 8.5 |
 | PSOLA | -5 st | 3.92 → 3.92 → 3.92 | 1.29 → 1.29 → 1.29 | 4.9 → 4.9 → 4.9 |
 | PSOLA | +5 st | 3.24 → 3.24 → 3.24 | 1.10 → 1.10 → 1.10 | -1.7 → -1.7 → -1.7 |
@@ -311,16 +311,16 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 
 **Parlato roco** (PTDB-TUG, parlanti di sviluppo; frame in cui tutte le armoniche dispari dell'ottava bassa stanno sotto le pari). Pavimento della misura: 2.0 dB tra due istanti a 10 ms, 3.7 a 20 ms.
 
-| Configurazione | Shift | octave 0.3.0 → 0.4.0 → 0.4.1 |
+| Configurazione | Shift | octave 0.3.0 → 0.4.1 → 0.5.0 |
 |---|---|---|
-| Auto (predefinita) | -12 st | 7.78 → 5.47 → 5.63 |
-| Auto (predefinita) | -5 st | 4.98 → 3.76 → 3.58 |
-| Auto (predefinita) | +5 st | 3.91 → 3.05 → 2.88 |
-| Auto (predefinita) | +12 st | 5.07 → 5.97 → 4.47 |
-| Phase vocoder, High Quality | -12 st | 7.76 → 5.13 → 5.38 |
-| Phase vocoder, High Quality | -5 st | 3.06 → 3.64 → 3.58 |
-| Phase vocoder, High Quality | +5 st | 6.96 → 3.08 → 2.93 |
-| Phase vocoder, High Quality | +12 st | 18.27 → 6.64 → 4.68 |
+| Auto (predefinita) | -12 st | 7.78 → 5.63 → 5.63 |
+| Auto (predefinita) | -5 st | 4.98 → 3.58 → 3.46 |
+| Auto (predefinita) | +5 st | 3.91 → 2.88 → 2.90 |
+| Auto (predefinita) | +12 st | 5.07 → 4.47 → 4.38 |
+| Phase vocoder, High Quality | -12 st | 7.76 → 5.38 → 5.57 |
+| Phase vocoder, High Quality | -5 st | 3.06 → 3.58 → 3.53 |
+| Phase vocoder, High Quality | +5 st | 6.96 → 2.93 → 2.98 |
+| Phase vocoder, High Quality | +12 st | 18.27 → 4.68 → 4.57 |
 | PSOLA | -12 st | 7.37 → 7.37 → 7.37 |
 | PSOLA | -5 st | 5.32 → 5.32 → 5.32 |
 | PSOLA | +5 st | 4.15 → 4.15 → 4.15 |
@@ -341,7 +341,73 @@ PTDB-TUG (Pirker, Wohlmayr, Petrik, Pernkopf, Interspeech 2011; ODbL 1.0, non in
 
 Gli errori verso il basso scendono di 3.1–4.5 volte; quelli verso l'alto aumentano, perché nel dubbio vince più spesso il periodo breve. Sono quasi tutti in poche voci roche (F06, F08, F10): le corde vocali alternano i periodi e il laringografo legge metà frequenza, mentre nell'audio, nel 60 % di quei frame, il periodo più breve è almeno altrettanto regolare.
 
-## 8. Limiti di questa validazione
+## 8. Vocali che cambiano, rombo sotto la voce, nota fissa
+
+`Analysis/Python/vowel_eval.py` (`docs/MEASUREMENT_PROTOCOL.md`, 9). Un buco è un istante in cui una banda dista più di 8 dB dalla propria mediana su ±200 ms, contro l'ideale (sintetiche) o l'ingresso (registrazioni).
+
+| Buchi | 0.3.0 | 0.4.1 | 0.5.0 |
+|---|---|---|---|
+| 144 voci sintetiche, vocali che cambiano, -12 st | 2290 ms in 61 su 144 | 4540 ms in 62 su 144 | 1460 ms in 37 su 144 |
+| 144 voci sintetiche, vocali che cambiano, -5 st | 3000 ms in 68 su 144 | 2560 ms in 68 su 144 | 2080 ms in 53 su 144 |
+| VocalSet, vocali e, i, o, u, −12 st | 5450 ms in 45 su 150 | 4750 ms in 55 su 150 | 1880 ms in 27 su 150 |
+| VocalSet, voce soffiata su i, u, −12 st | 1340 ms in 23 su 80 | 1240 ms in 25 su 80 | 650 ms in 16 su 80 |
+
+Voce con un disturbo grave, un'ottava sotto: quota del tempo in cui la banda alta (2.6–4.6 kHz) dista più di 8 dB dall'ideale. Il livello è contro l'armonica più forte.
+
+| Disturbo | 0.3.0 | 0.4.1 | 0.5.0 |
+|---|---|---|---|
+| nessuno | 8 % | 2 % | 0 % |
+| rumore 25–90 Hz, −12 dB | 7 % | 4 % | 0 % |
+| rumore 25–90 Hz, −6 dB | 25 % | 37 % | 1 % |
+| tono a 45 Hz, −10 dB | 15 % | 31 % | 0 % |
+| ronzio 50/100/150 Hz, −10 dB | 30 % | 39 % | 2 % |
+| ronzio, −20 dB | 7 % | 2 % | 0 % |
+
+**Nota fissa** (0.5.0). Diciotto voci sintetiche con vibrato (±60 e ±110 cents) o scale, tenute su una nota; l'ideale è lo stesso tratto su un'altezza costante. Mediane.
+
+| Motore | Scarto dalla nota (RMS) | Entro 10 cents | Livelli delle armoniche | Rumore contro l'ideale |
+|---|---|---|---|---|
+| Ideale | 0.3 cents | 100 % | 0.2 dB | +0.0 dB |
+| Balanced | 1.3 cents | 100 % | 2.0 dB | -0.9 dB |
+| Low Latency | 2.6 cents | 100 % | 1.9 dB | -1.0 dB |
+| PSOLA | 1.1 cents | 100 % | 3.1 dB | +5.9 dB |
+| Hybrid | 1.0 cents | 100 % | 3.2 dB | +5.4 dB |
+| Granular | 21.0 cents | 35 % | 13.3 dB | +19.6 dB |
+
+Il granulare sposta le formanti con l'altezza: i suoi livelli distano dal tratto per scelta.
+
+Registrazioni (canto VocalSet, parlato PTDB-TUG), note a −7, 0 e +5 semitoni dall'altezza media di chi canta o parla:
+
+| Materiale, configurazione | Entro 25 cents | Colpi | Picco contro l'ingresso, al massimo |
+|---|---|---|---|
+| canto, Balanced, -7 st | 99.8 % | 152 | 1.45 |
+| canto, Low Latency, -7 st | 99.9 % | 100 | 1.46 |
+| canto, Balanced, +0 st | 99.8 % | 0 | 1.18 |
+| canto, Low Latency, +0 st | 99.9 % | 0 | 1.21 |
+| canto, PSOLA, +0 st | 99.9 % | 0 | 1.00 |
+| canto, Hybrid, +0 st | 99.9 % | 0 | 1.00 |
+| canto, Granular, +0 st | 98.4 % | 0 | 1.00 |
+| canto, formanti libere, +0 st | 99.7 % | 0 | 1.05 |
+| canto, Balanced, +5 st | 99.8 % | 0 | 1.07 |
+| canto, Low Latency, +5 st | 99.8 % | 0 | 1.08 |
+| canto, tasti MIDI con glide | – | 0 | 1.19 |
+| canto, senza nota fissa, -7 st | – | 0 | 1.57 |
+| parlato, Balanced, -7 st | 97.3 % | 0 | 1.14 |
+| parlato, Low Latency, -7 st | 98.7 % | 0 | 1.23 |
+| parlato, Balanced, +0 st | 97.6 % | 0 | 0.99 |
+| parlato, Low Latency, +0 st | 96.5 % | 0 | 1.01 |
+| parlato, PSOLA, +0 st | 99.2 % | 7 | 1.00 |
+| parlato, Hybrid, +0 st | 98.9 % | 0 | 0.97 |
+| parlato, Granular, +0 st | 88.5 % | 14 | 1.00 |
+| parlato, formanti libere, +0 st | 95.9 % | 0 | 1.01 |
+| parlato, Balanced, +5 st | 95.6 % | 0 | 1.00 |
+| parlato, Low Latency, +5 st | 98.5 % | 1 | 1.00 |
+| parlato, tasti MIDI con glide | – | 0 | 1.00 |
+| parlato, senza nota fissa, -7 st | – | 0 | 1.60 |
+
+I colpi del canto a −7 st vengono, tranne uno, da una sola registrazione belt tenuta su 110 Hz: distano sempre periodi interi della nota. Sono gli impulsi di una voce grave, che il contatore prende per colpi quando tra l'uno e l'altro c'è silenzio.
+
+## 9. Limiti di questa validazione
 
 - Le sezioni 1–3 usano segnali sintetici; quelle su registrazioni (fase e volume in 5, voce in 6, tracciamento in 7) dataset non inclusi nel repository. Nessun test d'ascolto è stato svolto.
 - Le misure non sostituiscono un giudizio percettivo: un errore basso di pitch o di inviluppo non esclude artefatti udibili (phasiness, attacchi ammorbiditi).

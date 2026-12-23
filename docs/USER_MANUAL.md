@@ -89,10 +89,27 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 
 - **FORMANTS:** spostamento e guadagno di F1, F2, F3, F4 singolarmente, scalati dalla confidenza del tracciamento. A
   destra le frequenze misurate. In fonetica F1 è legata all'apertura della vocale, F2 alla sua anteriorità.
+- **NOTE** (dalla 0.5.0): tiene la voce su una nota e fa scivolare un'altezza nell'altra. I due interruttori si accendono e si spengono
+  in ogni momento, anche in automazione, senza click; spenti, il suono è identico a prima.
+
+  | Controllo | Funzione |
+  |---|---|
+  | FIXED NOTE | Accende la nota fissa, l'effetto "robot": qualunque cosa canti la voce, l'uscita sta sulla nota. Vibrato e melodia spariscono, parole e timbro restano. |
+  | NOTE | La nota (C1–C6; C4 è il Do centrale, 60). Si può scrivere: "A3", "F#2". PITCH e FINE la spostano. |
+  | AMOUNT | Quanto la voce viene portata sulla nota: 100 % robot; a metà vibrato e melodia si dimezzano; 0 % nessun effetto. |
+  | GLIDE | L'altezza scivola da una nota alla successiva invece di saltare: vale quando cambia NOTE e per i tasti MIDI, anche senza nota fissa. |
+  | GLIDE TIME | Durata dello scivolamento, 5–2000 ms, uguale per intervalli piccoli e grandi. |
+  | LEGATO ONLY | Scivola solo se il tasto precedente è ancora premuto; con le note staccate salta. |
+
+  - **Suonare il robot:** in MODULATION metti il controllo MIDI su Notes (o Bend + Notes) e accendi FIXED NOTE. Il tasto premuto diventa
+    la nota; al rilascio torna quella di NOTE.
+  - Le consonanti e i respiri non hanno altezza e passano come sono. Un accordo non viene tenuto.
+  - Con Phase Vocoder (Auto) la nota è ferma entro 1–2 cents, con PSOLA e Hybrid entro 1; con Granular oscilla di circa 20, fino a 30 su
+    una voce grave con molto vibrato: per il robot scegli un altro motore.
 - **MODULATION:**
   - LFO: velocità, SYNC al tempo dell'host, divisione, profondità su pitch e formanti;
   - controllo MIDI: Pitch Bend (± Bend Range), Notes (una nota trattenuta traspone rispetto al Do centrale, MIDI 60;
-    vince l'ultima nota; al rilascio si torna a 0), Bend + Notes.
+    vince l'ultima nota; al rilascio si torna a 0), Bend + Notes. Con FIXED NOTE accesa il tasto è la nota stessa.
   - Nell'host instrada una traccia MIDI verso il plug-in.
 - **ENGINE:**
   - Stereo: Linked (stessa analisi per i due canali, immagine conservata), Independent (due mono), Mid/Side.
@@ -129,6 +146,11 @@ l'host compensa da solo la nuova latenza.
 - **Batteria:** TRANSIENT.
 - **Dal vivo:** QUALITY Low Latency con ENGINE Auto (10.6 ms, formanti preservate); ENGINE Granular se la CPU non basta.
 - **Voci basse:** nessun accorgimento, tutte le qualità risolvono fondamentali da 55 Hz in su.
+- **Effetto robot:** VOCAL, FIXED NOTE accesa, AMOUNT 100 %, una nota vicina all'altezza media della voce (più lontana, più artificiale). Per un
+  parlato intonato ma ancora umano AMOUNT 60–80 %.
+- **Scivolate da sintetizzatore:** FIXED NOTE, controllo MIDI su Notes, GLIDE acceso con 80–200 ms, LEGATO ONLY per scegliere le note che scivolano.
+- **Rombo e ronzio** sotto la voce non fanno più cadere la banda alta un'ottava sotto (0.5.0), ma un taglio dei bassi (low cut) a 60–80 Hz
+  prima del plugin aiuta sempre il rilevatore d'altezza.
 - Controlla l'ARTIFACT MONITOR: indicatori alti indicano dove il processo diventa udibile.
 
 ## Limiti noti

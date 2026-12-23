@@ -4,6 +4,71 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-23
+
+A held note (the "robot" effect) and glides between notes, each with its own settings and switchable at any moment; and an octave down
+the high band no longer drops out while the vowels change or over a rumble. With the same frozen comparisons, criteria and
+tolerances, nothing is flagged as worse than in 0.4.1. Against 0.3.0, 753 measures are better and the same 22 as in 0.4.1 are flagged; each was
+checked there against the ideal transposition, which is flagged too.
+
+### Added
+
+- **FIXED NOTE** (new NOTE page): the voice stays on one note, whatever it sings; words and timbre remain. NOTE chooses it (C1–C6), AMOUNT how
+  far the voice is brought there: 100 % is the robot, half of it halves vibrato and melody. With MIDI control on Notes the key held
+  down is the note. It works with every engine, in every mode and quality, Low Latency included.
+- **GLIDE**: the pitch slides from one note to the next in GLIDE TIME (5–2000 ms) instead of jumping, for NOTE and for MIDI keys, with or without
+  FIXED NOTE. LEGATO ONLY slides only while the previous key is still down.
+- Both can be switched and automated at any time without clicks. Off, the output is bit-identical to the engine without them (308 renders).
+- 16 presets in a new category, *Fixed Note And Glide*: 273 presets in 23 categories.
+- `Analysis/Python/vowel_eval.py`: drops of the high band while vowels change, voices over a rumble, held notes against the ideal.
+
+### Fixed
+
+- **An octave down the high band of /i/ and /e/ vanished for 50–150 ms at a time** (since 0.4.0). The harmonics between two formants far apart lie
+  30–40 dB below the strongest; they were taken for the missing partials of a chord, and the voice left the mode that rebuilds it.
+- **Rumble, hum and breath below the voice** took it out of that mode too: anything strong under the fundamental passed for a second note. Over
+  a 45 Hz tone 10 dB under the strongest harmonic the high band was lost for 31 % of the time, now never.
+- **Dips of 9–17 dB for 10–20 ms in low voices while a vowel changes fast.** The moving formant turned the phases of the strongest harmonics
+  and with them the pitch read from them, by up to 30 cents. A second reading that counts the high harmonics for more is used while it goes on
+  from where the pitch was; rough voices keep the first one.
+- **Low Latency an octave down** leaves 2.0 dB more noise between the harmonics than the ideal instead of 4.0 (mean of eight realisations).
+
+### Measured against 0.3.0 and 0.4.1
+
+Medians at −12 / −5 / +5 / +12 semitones. "Default" is the Vocal mode at Balanced quality with the engine on Auto.
+
+| Measure | 0.3.0 | 0.4.1 | 0.5.0 |
+|---|---|---|---|
+| Default latency (48 kHz) | 82.2 ms | 42.6 ms | 42.6 ms |
+| Octave down, synthetic voices that change vowel (144): time in which a band of the spectrum drops or jumps by more than 8 dB | 2.3 s | 4.5 s | 1.5 s |
+| The same in recordings of e, i, o, u (150) / breathy i, u (80) | 5.5 / 1.3 s | 4.8 / 1.2 s | 1.9 / 0.7 s |
+| Octave down over a 45 Hz tone / strong mains hum: high band lost | 15 / 30 % of the time | 31 / 39 % of the time | 0 / 2 % of the time |
+| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 2.6 / 2.5 / 2.2 / 1.9 dB | 2.4 / 2.4 / 2.0 / 1.6 dB |
+| The same with PSOLA (unchanged) | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB |
+| Recorded singing, default: breath between the harmonics against the input | +8.6 / +4.9 / −1.7 / −6.1 dB | +3.4 / −0.5 / −1.2 / −0.7 dB | +3.1 / −0.7 / −1.3 / −0.7 dB |
+| Synthetic voices with a known tract, default: harmonic levels | 4.0 / 3.1 / 2.7 / 0.3 dB | 1.9 / 1.6 / 2.0 / 0.3 dB | 1.4 / 1.6 / 2.0 / 0.3 dB |
+| The same: phases against the ideal | 20 / 14 / 6 / 1° | 9 / 9 / 4 / 1° | 9 / 9 / 4 / 1° |
+| The same: breath against the ideal | +10.5 / +5.5 / −0.4 / −6.3 dB | −0.1 / −1.5 / +0.2 / +0.3 dB | −0.4 / −1.8 / +0.1 / +0.4 dB |
+| Creaky synthetic voices, default: error of the alternating series | 5.5 / 5.2 / 5.1 / 6.9 dB | 0.5 / 0.9 / 1.0 / 1.1 dB | 0.5 / 0.9 / 1.0 / 1.1 dB |
+| Creaky speech (PTDB-TUG), default: the same | 7.8 / 5.0 / 3.9 / 5.1 dB | 5.6 / 3.6 / 2.9 / 4.5 dB | 5.6 / 3.5 / 2.9 / 4.4 dB |
+| Recorded singing, default: frames within 50 cents of the target | 70 / 82 / 92 / 92 % | 75 / 90 / 98 / 95 % | 75 / 90 / 98 / 95 % |
+| Recorded singing, default: fine pitch error | 5.0 / 5.8 / 6.7 / 7.4 cents | 2.9 / 2.6 / 3.2 / 4.3 cents | 2.7 / 2.4 / 3.0 / 4.3 cents |
+| Lip trills an octave up, default: frames within 50 cents | 45 % | 72 % | 72 % |
+| Vocal fry an octave up, default: the same | 87 % | 88 % | 88 % |
+| Bursts an octave down in 200 recordings, default / phase vocoder High Quality | 10 / 5 | 4 / 2 | 4 / 5 |
+| Loudness with AUTO LEVEL: recordings off by more than 0.5 LU, of 192 | 7 | 1 | 1 |
+| Low Latency: formant error | 2.5 dB | 0.6 dB | 0.6 dB |
+| Chords, instruments, attacks, phase relations |  | unchanged | unchanged |
+
+The bursts of the High Quality vocoder an octave down are the same events in both versions, at the same milliseconds: pulses of belted
+notes that lie 25 dB above what is between them, the threshold of the counter, and now pass it by up to 1 dB more often.
+
+A held note lies 1.3 cents off (RMS) with the default, 2.6 in Low Latency, about 1 with PSOLA and Hybrid, 21 with the granular engine. In
+recordings 99.8 % of the sung frames and 97.6 % of the spoken ones lie within 25 cents of it; the peaks are at most 1.5 times the input's, as with a
+plain shift.
+
+The CPU was not measured again for this release.
+
 ## [0.4.1] — 2026-12-22
 
 0.4.0 measured worse than 0.3.0 in 75 places. This release takes every one of them up again with the same frozen comparisons,

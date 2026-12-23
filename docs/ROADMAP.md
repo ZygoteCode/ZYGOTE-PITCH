@@ -2,12 +2,13 @@
 
 Stato per area di lavoro della specifica. "Fatto" significa implementato e coperto da test o misure nel repository.
 
-| Area | Contenuto | Stato v0.4.1 |
+| Area | Contenuto | Stato v0.5.0 |
 |---|---|---|
 | Ricerca | Prodotti, letteratura, matrice delle lamentele | Fatto (`docs/RESEARCH.md`, rapporto completo e note) |
 | Infrastruttura | CMake, JUCE, test, build | Fatto |
 | Analisi della sorgente (SCE) | YIN, livelli, onset, polifonia | Fatto; tracciamento probabilistico in stile pYIN, causale (v0.2.0); decisione d'ottava da armoniche e registro, misurata contro un laringografo (v0.3.0) |
-| Phase vocoder (PTE) | | Fatto; riscritto nella v0.3.0: sinusoidi e residuo, lunghezza d'analisi libera a durata fissa, una voce o più note, attacchi separati. Vibrato, accordi e attacchi risolti; PGHI valutato e non adottato (v0.2.0). Armoniche di una voce ricostruite dall'inviluppo, ottava delle voci roche, Auto sul vocoder a 42.6 ms (v0.4.0); tolte le regressioni della 0.4.0: click, respiro, trilli, fry, volume, CPU (v0.4.1) |
+| Phase vocoder (PTE) | | Fatto; riscritto nella v0.3.0: sinusoidi e residuo, lunghezza d'analisi libera a durata fissa, una voce o più note, attacchi separati. Vibrato, accordi e attacchi risolti; PGHI valutato e non adottato (v0.2.0). Armoniche di una voce ricostruite dall'inviluppo, ottava delle voci roche, Auto sul vocoder a 42.6 ms (v0.4.0); tolte le regressioni della 0.4.0: click, respiro, trilli, fry, volume, CPU (v0.4.1); la banda alta non cade più mentre le vocali cambiano né sopra un rombo (v0.5.0) |
+| Nota fissa (effetto robot) e glide | | Fatto: pagina NOTE, tutti i motori, tasti MIDI, legato (v0.5.0) |
 | Latenza bassa con formanti | | Fatto: 10.6 ms (v0.3.0) |
 | Compensazione del volume | | Fatto: AUTO LEVEL (v0.3.0) |
 | Inviluppo spettrale e preservazione dei formanti (FPE) | | Fatto (true envelope; inviluppo sui picchi armonici per voci acute; limite di correzione proporzionale allo spostamento, v0.2.0); nel vocoder le armoniche prendono il livello dell'inviluppo alla loro frequenza (v0.4.0) |
@@ -18,9 +19,9 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
 | Continuità temporale (TCE) | | Fatto |
 | Verifica e monitor (RVE) | | Fatto (7 indicatori, errore d'inviluppo, errore di pitch) |
 | Interfaccia nello stile di ZYGOTE COMP | | Fatto |
-| Preset (250+) con descrizioni | | Fatto (257) |
-| Validazione | matrice di accuratezza, benchmark, voce reale | Fatto su segnali sintetici (`docs/VALIDATION.md`), su VocalSet (`docs/VALIDATION_VOCALSET.md`) e su voci con ideale noto, voci roche e parlato roco (`voice_eval.py`, v0.4.0), con confronto automatico contro le versioni precedenti (`Analysis/Python/compare_runs.py`) e prova contro la trasposizione ideale di ciò che il confronto segnala (`artefacts.py`, v0.4.1); test d'ascolto da fare |
-| Documentazione e rilascio | | Fatto (v0.4.1) |
+| Preset (250+) con descrizioni | | Fatto (273) |
+| Validazione | matrice di accuratezza, benchmark, voce reale | Fatto su segnali sintetici (`docs/VALIDATION.md`), su VocalSet (`docs/VALIDATION_VOCALSET.md`) e su voci con ideale noto, voci roche e parlato roco (`voice_eval.py`, v0.4.0), con confronto automatico contro le versioni precedenti (`Analysis/Python/compare_runs.py`) e prova contro la trasposizione ideale di ciò che il confronto segnala (`artefacts.py`, v0.4.1), vocali che cambiano, rombo e nota fissa (`vowel_eval.py`, v0.5.0); test d'ascolto da fare |
+| Documentazione e rilascio | | Fatto (v0.5.0) |
 
 ## Prossimi passi
 
@@ -32,5 +33,7 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
    nel dominio del tempo per il monitoraggio dal vivo.
 4. **Un lettore di altezza a impulsi** per fry e trilli, indipendente dall'NCCF: con l'NCCF la trasposizione esatta di un fry
    sbaglia già il 5.1 % dei frame, e sotto quel valore non si può più misurare un miglioramento.
-5. **Formati:** AU e CLAP, build macOS.
-6. **Test nei DAW** e con pluginval (da scaricare con approvazione esplicita).
+5. **Rilevatore d'altezza sopra un rombo forte.** Con un disturbo grave forte quasi quanto la voce il rilevatore perde il periodo: un
+   filtro passa-alto davanti all'analisi, da provare su voci gravi e fry prima di adottarlo.
+6. **Formati:** AU e CLAP, build macOS.
+7. **Test nei DAW** e con pluginval (da scaricare con approvazione esplicita).

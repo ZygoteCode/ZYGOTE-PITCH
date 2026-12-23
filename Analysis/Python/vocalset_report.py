@@ -52,8 +52,8 @@ def main() -> None:
          f"**Selezione.** {len(singers)} cantanti (9 voci femminili, 11 maschili) × {len(techniques)} tecniche, un file "
          f"per cantante e tecnica (vocale /a/ quando disponibile), primi 6 s: {files} file, 44,1 kHz.",
          "Tecniche: " + ", ".join(techniques) + ".", "",
-         "**Che cosa è stato rimisurato.** Default e phase vocoder sul motore 0.4.1. Le righe di PSOLA, del granulare e del "
-         "ricampionamento sono quelle della 0.4.0: su 160 render di 20 registrazioni l'uscita dei due motori è identica campione "
+         "**Che cosa è stato rimisurato.** Default e phase vocoder sul motore 0.5.0. Le righe di PSOLA, del granulare e del "
+         "ricampionamento sono quelle della 0.4.1: su 160 render di 20 registrazioni l'uscita dei due motori è identica campione "
          "per campione, e il ricampionamento non passa dal plugin.", "",
          "**Configurazioni.** Vocal / Balanced / Auto (default del plugin: dalla 0.4.0 il phase vocoder, fino alla 0.3.0 "
          "l'ibrido con PSOLA), Transparent / High / Phase Vocoder, "
@@ -165,6 +165,11 @@ def main() -> None:
           "- **Livello.** AUTO LEVEL tiene la mediana entro pochi decimi di dB in tutti i motori.", "",
           "## Correzioni nate da queste prove", "",
           "Dettagli e misure prima/dopo in `docs/DEVELOPMENT_LOG.md`.", "",
+          "**0.5.0**", "",
+          "1. **Vocali con armoniche deboli** tra due formanti lontane (/i/, /e/): non passano più per un accordo, e un'ottava sotto la "
+          "banda alta non cade più per 50–150 ms. Trovato su registrazioni di e, i, o, u: il canto di questa tabella è quasi tutto su /a/.",
+          "2. **Rombo e fiato sotto la fondamentale** non passano più per una seconda nota.",
+          "3. **Due letture dell'altezza:** mentre la vocale cambia contano di più le armoniche alte, che la formante in movimento non sposta.", "",
           "**0.4.1**", "",
           "1. **Click un'ottava sotto.** Impulsi allineati a quelli dell'ingresso e fasi nuove per la quota di rumore delle armoniche.",
           "2. **Inviluppo un'ottava sopra.** Otto frame sovrapposti per una voce ricostruita, quattro per tutto il resto.",

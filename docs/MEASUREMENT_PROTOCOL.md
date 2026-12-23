@@ -28,8 +28,9 @@ nota su segnali sintetici e lascia la qualità percepita ai test d'ascolto, che 
 | Fondamenti | FFT contro DFT diretta; somma costante dell'overlap-add di Hann; `princarg`; rapporti di pitch esatti |
 | Analisi | YIN alle 9 fondamentali della specifica; rumore e silenzio non vocalizzati; true envelope (errore RMS alle armoniche, ripple tra armoniche < 1 dB); formanti LPC-10 di /a/ a 110/160/230 Hz |
 | Motori | phase vocoder accurato e ritardo puro a r = 1; accordi (energia fuori dai parziali), accordo con periodo comune non scambiato per una voce, relazioni di fase tra armoniche con e senza vibrato, attacchi senza pre-eco, trilli labiali, canali collegati; PSOLA accurato con passaggio invariato del non vocalizzato; granulare accurato e ritardo esatto a r = 1 |
-| ZIPTA | latenza dichiarata per ogni profilo e motore; trasparenza a impostazioni neutre in ogni modalità e motore; formanti in Low Latency e su voci basse; AUTO LEVEL; accordi nella modalità predefinita; suggerimento di High Quality; bypass e mix 0 esatti; accuratezza end-to-end in cents (110/220/440 Hz × ±1, ±5, ±12 st); preservazione dei formanti contro il minimo teorico; nessuna energia creata fuori banda; spostamento dei formanti a pitch invariato; stereo Linked; indipendenza dal blocco dell'host in ogni configurazione; nessuna allocazione e uscita finita su ingressi patologici; PSOLA su vibrato senza ritardo; granulare senza modulazione d'ampiezza profonda |
-| Plugin | ID dei parametri unici; salvataggio e ripristino dello stato; parametri mancanti al default; latenza dichiarata; bypass; MIDI note e pitch bend (con misura del pitch d'uscita); A/B; raccomandazioni delle modalità; Link |
+| ZIPTA | latenza dichiarata per ogni profilo e motore; trasparenza a impostazioni neutre in ogni modalità e motore; formanti in Low Latency e su voci basse; AUTO LEVEL; accordi nella modalità predefinita; suggerimento di High Quality; bypass e mix 0 esatti; accuratezza end-to-end in cents (110/220/440 Hz × ±1, ±5, ±12 st); preservazione dei formanti contro il minimo teorico; nessuna energia creata fuori banda; spostamento dei formanti a pitch invariato; stereo Linked; indipendenza dal blocco dell'host in ogni configurazione; nessuna allocazione e uscita finita su ingressi patologici; PSOLA su vibrato senza ritardo; granulare senza modulazione d'ampiezza profonda; banda alta un'ottava sotto su vocali con armoniche deboli, vocali che cambiano in fretta e voce sopra un rombo (0.5.0) |
+| Nota fissa e glide (0.5.0) | la voce resta sulla nota con ogni motore e in Low Latency, consonanti invariate; nessun picco dove una nota finisce e l'altezza letta salta, anche con canali diversi; durata del glide, legato e tasti staccati; accensione e spegnimento in ogni momento senza click e uscita identica da spenti; indipendenza dal blocco dell'host |
+| Plugin | ID dei parametri unici; salvataggio e ripristino dello stato; parametri mancanti al default; latenza dichiarata; bypass; MIDI note e pitch bend (con misura del pitch d'uscita); 42 ID e posizioni dei parametri, nomi delle note, tasto MIDI come nota fissa (0.5.0); A/B; raccomandazioni delle modalità; Link |
 | Preset | ≥ 250 preset di fabbrica documentati con nomi unici; ogni preset si carica, non cambia qualità né bypass e produce audio finito; salvataggio, ricarica e cancellazione dei preset utente |
 
 ## 3. Validazione Python
@@ -129,7 +130,26 @@ precedente.
 avanzano. Le configurazioni che una versione non tocca non si rimisurano: si dimostra su un campione che l'uscita è identica
 campione per campione e si riusano le righe della versione precedente (0.4.1: PSOLA e granulare, 160 render su 160).
 
-## 9. Test d'ascolto (non ancora svolti)
+## 9. Vocali che cambiano, rombo sotto la voce, nota fissa (dalla 0.5.0)
+
+`Analysis/Python/vowel_eval.py`. Le misure della sezione 7 sono mediane sul tempo e non vedono un difetto di 50 ms. Qui si cerca
+proprio quello.
+
+- **Vocali** (`vowels`): 144 voci sintetiche, dodici passaggi da una vocale a un'altra in 0.3 s, da 110 a 520 Hz, poco e molto respiro.
+  Ogni 10 ms il livello di tre bande (0.3–1.2, 1.2–2.6, 2.6–4.6 kHz) contro l'ideale: la stessa voce sintetizzata alla nuova altezza. Un
+  **buco** è un istante in cui una banda dista più di 8 dB dalla propria mediana su ±200 ms.
+- **Rombo** (`rumble`): una voce con sotto rumore a 25–90 Hz, un tono a 45 Hz o il ronzio di rete, un'ottava sotto. Quota del tempo
+  in cui la banda alta dista più di 8 dB dall'ideale.
+- **Canto registrato** (`recorded`): buchi su 160 registrazioni di e, i, o, u e su 80 soffiate di i, u di VocalSet, un'ottava sotto,
+  uscita contro ingresso, solo nei tratti chiaramente periodici e nelle bande entro 35 dB dalla più forte.
+- **Nota fissa** (`note`): 18 voci sintetiche con vibrato di ±60 e ±110 cents o scale di sei note al secondo, tenute su una nota.
+  Riferimento: lo stesso tratto e lo stesso respiro su un'altezza costante. Cents dalla nota, livelli delle armoniche, rumore a metà
+  tra le armoniche.
+- **Nota fissa su registrazioni** (`note_recorded`): 40 di canto e, con `--ptdb`, 15 di parlato, su tre note, con ogni motore e con
+  tasti MIDI. Quota dei frame entro 25 cents, colpi che l'ingresso non ha, picco contro quello dell'ingresso. Il contatore dei
+  colpi conta anche gli impulsi di una voce grave, quando il periodo supera i 9 ms e tra l'uno e l'altro c'è silenzio.
+
+## 10. Test d'ascolto (non ancora svolti)
 
 Proposta per le prossime versioni, dalle note di ricerca:
 

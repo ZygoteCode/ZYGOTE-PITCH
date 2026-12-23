@@ -40,6 +40,8 @@ namespace
     constexpr double kBetween = 0.04;          // -14 dB: strongest partial allowed between the lowest harmonics
     constexpr double kBetweenSeconds = 0.03, kBetweenBlock = 0.05;
     constexpr int kBetweenTop = 2;             // searched up to this harmonic
+    constexpr double kRumbleHz = 160.0, kBreathHz = 350.0; // below the fundamental: up to there rumble and hum, breath
+    constexpr double kNothing = 0.003;         // -25 dB: nothing between the lowest harmonics
     constexpr int kPitchHarmonics = 40;        // read for the pitch of a voice
     constexpr double kPitchWeight = 0.7;       // exponent of a harmonic's energy in the second reading of the pitch
     constexpr double kWanderSeconds = 0.05, kWanderFrom = 6.0, kWanderTo = 12.0; // cents from the pitch expected: up to there it is believed
@@ -85,6 +87,7 @@ namespace
     constexpr double kTrillFill = 0.75;     // lip trills: the floor between their sidebands is partly sidebands
     constexpr double kTrillSweep = 0.03;    // relative change of the pitch over half a frame taken for granted in a lip trill
     constexpr double kHeldSeconds = 0.04;          // average of what a harmonic held on a note reads from the moving voice
+    constexpr double kHeldFloorSeconds = 0.2;      // a held voice's noise is the least found lately: it may rise by e in this time
     constexpr double kGainStep = 0.06;             // log: a held note's ratio this far from the gain's renews the gain
     constexpr double kNeper = 8.685889638065035;   // dB per neper
 
@@ -152,6 +155,8 @@ void SpectralShifter::prepare (double sampleRate, int maxOrder, int maxSpan, int
     formantMap.assign ((std::size_t) maxBins, 0.0);
     formantTone.assign ((std::size_t) maxBins, 0.0);
     gapFloor.assign ((std::size_t) maxBins + 2, 0.0);
+    for (auto& v : heldFloor)
+        v.assign ((std::size_t) maxBins + 2, 0.0);
     rebuildRead.assign ((std::size_t) maxBins, {});
     rebuildValue.assign ((std::size_t) (4 * maxBins + 4), {}); // output harmonics: spacing >= 2.2 bins x a ratio >= 1/4
     tractOrder = std::clamp ((int) std::lround (std::log2 (fs / 23.4375)), kMinOrder, preparedOrder);
@@ -859,9 +864,9 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
     // A rebuilt voice stays harmonic through lip trills: its harmonics carry their modulation along.
     if (periodic && (trillWaves < kTrillWaves || rebuild) && (voice.valid || (c >= voice.blockedUntil && ! severalNotes)))
     {
-        // Over a rumble the tracker may read three periods of a voice as one. (Partials at the thirds, if there are any, are
-        // found between the harmonics.)
-        if (rebuild && voice.valid && std::abs (std::log (voice.hz / (3.0 * f0))) < 0.06)
+        // Over hum or a rumble the tracker may read three periods of a voice as one. It is right when there are partials at the
+        // thirds (a vocal fry), and wrong when the voice had nothing between its harmonics.
+        if (rebuild && voice.valid && voice.alone && std::abs (std::log (voice.hz / (3.0 * f0))) < 0.06)
             f0 *= 3.0;
         // The shortest analysis that tells the harmonics apart.
         int order = std::min (lay.minOrder, lay.mainOrder);
@@ -1060,6 +1065,8 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
         voice.deviationWeight = voice.inharmonicity = 0.0;
         voice.meanCents = voice.spreadCents2 = 0.0;
         voice.wander = 0.0;
+        voice.alone = false;
+        voice.heldCount = voice.heldGaps = 0;
         voice.oddFrames = voice.betweenFrames = 0;
         voice.oddLevel.fill (0.0);
         voice.oddPhase.fill (0.0);
@@ -1131,15 +1138,10 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
             strongest = std::max (strongest, m);
             ((h & 1) != 0 ? odd : even) = std::max ((h & 1) != 0 ? odd : even, m);
         }
-        // The same for a third of it, which the tracker reads over a rumble; there the lowest places hold the rumble.
-        double third = 0.0, others = 0.0;
-        for (int h = 3; rebuild && restart && h <= std::min (12, count); ++h)
-            (h % 3 == 0 ? third : others) = std::max (h % 3 == 0 ? third : others, std::abs (refAmplitude[(std::size_t) h - 1]));
-        if (top >= 4 && restart && (odd < 0.04 * even || others < 0.04 * third))
+        if (top >= 4 && odd < 0.04 * even && restart)
         {
-            const double factor = odd < 0.04 * even ? 2.0 : 3.0;
-            voice.hz *= factor;
-            reference *= factor;
+            voice.hz *= 2.0;
+            reference *= 2.0;
             place();
         }
         else if (top >= 4)
@@ -1178,18 +1180,27 @@ bool SpectralShifter::harmonicFrame (int channels, const Control& control, doubl
     }
 
     // Strong partials between the harmonics (subharmonics of a vocal fry, another note) do not belong to this voice
-    // and are better moved one by one. Below the fundamental there may be something else: the rumble of the breath on the
-    // microphone, hum, breath sounding at the first formant of a high /i/ or /u/. Another note has harmonics of its own
-    // farther up, those do not: a rebuilt voice goes on over them. (Moved one by one, an octave down, nothing makes its
-    // high band.)
+    // and are better moved one by one. Below the fundamental there may be something else: rumble and hum (below 160 Hz), or
+    // breath sounding at the first formant of a high /i/ or /u/ (below 350 Hz, and nothing between the harmonics farther up,
+    // where another note and the pulses of a fry have partials too). A rebuilt voice goes on over them: moved one by one, an
+    // octave down, nothing makes its high band.
     if (! gated)
     {
-        double top = 0.0, between = 0.0;
+        double top = 0.0;
         for (int h = 1; h <= count; ++h)
             top = std::max (top, std::norm (refAmplitude[(std::size_t) h - 1]) * w.sum * w.sum);
-        for (int h = rebuild ? 1 : 0; h <= std::min (kBetweenTop, count - 1); ++h)
-            for (int k = (int) std::ceil ((h + 0.25) * partialFreq[0]); k <= (int) ((h + 0.75) * partialFreq[0]); ++k)
-                between = std::max (between, std::norm (refResidual[(std::size_t) k]));
+        const auto strongest = [&] (double from, double to) {
+            double m = 0.0;
+            for (int k = (int) std::ceil (from); k <= (int) to; ++k)
+                m = std::max (m, std::norm (refResidual[(std::size_t) k]));
+            return m;
+        };
+        double between = 0.0;
+        for (int h = 1; h <= std::min (kBetweenTop, count - 1); ++h)
+            between = std::max (between, strongest ((h + 0.25) * partialFreq[0], (h + 0.75) * partialFreq[0]));
+        voice.alone = between < kNothing * top;
+        const double tellsFrom = ! rebuild ? 0.0 : (voice.alone ? kBreathHz : kRumbleHz) * binsPerHz;
+        between = std::max (between, strongest (std::max (0.25 * partialFreq[0], tellsFrom), 0.75 * partialFreq[0]));
         voice.betweenFrames = between > kBetween * top && ! middle ? voice.betweenFrames + 1 : 0;
         if (voice.betweenFrames * hop > kBetweenSeconds * fs)
         {
@@ -1978,6 +1989,8 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
         made = m + 1;
     }
     voice.heldCount = still > 0.0 && ! whole ? made : 0;
+    if (! (still > 0.0) || gated)
+        voice.heldGaps = 0;
 
     // 2. Per channel.
     for (int ch = 0; ch < (channelsEqual ? 1 : channels); ++ch)
@@ -2026,6 +2039,22 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                     const double own = gapFloor[(std::size_t) g], next = g + 1 < gaps ? gapFloor[(std::size_t) g + 1] : own;
                     gapFloor[(std::size_t) g] = lowest ? std::min ({ last, own, next }) : std::max ({ last, own, next });
                     last = own;
+                }
+            }
+            // Held on a note nothing of the voice's movement may be left, and vibrato fills the gaps of the high harmonics
+            // with it. It stands still at its turning points, ten times a second or more: the noise is what was found in
+            // the gap, against the harmonics beside it, at the stillest moment lately.
+            if (still > 0.0)
+            {
+                auto& lowest = heldFloor[(std::size_t) ch];
+                const double rise = std::exp (hopSize / (kHeldFloorSeconds * fs));
+                const auto powerOf = [&] (int h) { return h < 1 || h > count ? 0.0 : std::norm (a[h - 1]) * std::exp (2.0 * harmonicSpread[(std::size_t) std::min (h, (int) harmonicSpread.size() - 1)]); };
+                for (int g = 0; g < std::min (gaps, count); ++g)
+                {
+                    const double harmonics = 0.5 * (powerOf (g) + powerOf (g + 1)) * w.sum * w.sum + 1.0e-30, now = gapFloor[(std::size_t) g] / harmonics;
+                    auto& least = lowest[(std::size_t) g];
+                    least = g < voice.heldGaps ? std::min (now, least * rise) : now;
+                    gapFloor[(std::size_t) g] += still * (least * harmonics - gapFloor[(std::size_t) g]);
                 }
             }
         }
@@ -2079,6 +2108,8 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
             }
         }
     }
+    if (still > 0.0 && ! gated)
+        voice.heldGaps = std::min (gaps, count);
 }
 
 void SpectralShifter::translate (const Complex* from, Complex* to, int lo, int hi, int shift, double angle, const double* g, int bins) noexcept

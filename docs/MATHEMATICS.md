@@ -163,6 +163,14 @@ armoniche, prima le basse (4, 12, 40: l'ambiguità cresce con `h`), pesato con `
 frame; la pendenza (levigata su 12 ms) la porta all'istante di riferimento. Il tracker la sostituisce se i due differiscono
 di oltre un semitono per 30 ms, confrontati nell'istante che la stima del tracker descrive.
 
+**Due letture (0.5.0), quando le armoniche vengono ricostruite.** Mentre una vocale cambia in fretta la prima formante passa sulle
+armoniche più forti e ne gira la fase fino a `π`: pesata con l'energia, la lettura si spostava fino a 30 cents per uno o due frame.
+In uscita l'armonica `m` ne riceve `m (r − 1)` volte tanto: un'ottava sotto, a 3 kHz, i frame sovrapposti non erano più in fase e la
+banda alta calava di 9–17 dB per 10–20 ms. Una seconda lettura pesa le armoniche con `(|A_h||A'_h|)^0.7 h`: quelle deboli e alte, che
+risentono `h` volte meno di quella rotazione, contano di più. È creduta finché continua l'altezza che ci si aspettava: `w` è la sua
+distanza da essa in cents (almeno la media sugli ultimi 50 ms), e il suo peso va da 1 a 0 per `w` tra 6 e 12. In una voce roca, le cui
+armoniche alte hanno fasi proprie, salta di decine di cents da un frame all'altro, e resta la prima lettura.
+
 - `N` è la più corta che lascia almeno 2.2 bin tra le armoniche.
 - All'aggancio `D` è, tra 64 valori, quello che le rotazioni dei parziali già seguono meglio.
 - **Una voce o più note?** Si lascia il modo armonico quando i parziali si scostano in media (energia, 0.15 s) di oltre
@@ -170,6 +178,16 @@ di oltre un semitono per 30 ms, confrontati nell'istante che la stima del tracke
   armoniche c'è un parziale sopra −14 dB per 30 ms (sottoarmoniche del fry, un'altra nota); quando mancano armoniche sotto
   quelle forti; durante i trilli labiali, salvo quando le armoniche vengono ricostruite (3.1.5). Non vi si entra se i
   parziali stabili da 0.1 s non stanno su una serie armonica.
+- **Che cosa non è un'altra nota (0.5.0), per una voce ricostruita.** Uscire dal modo armonico un'ottava sotto costa caro: il modo
+  generico deve fare i 3 kHz con i 6 kHz dell'ingresso, e la banda alta cala fino a 80 dB. Tre casi venivano presi per un accordo:
+  - *armoniche deboli tra due formanti lontane* (/i/ a 220 Hz: 30–40 dB sotto la più forte tra 270 e 2290 Hz). Un'armonica sotto il
+    3 % della più forte manca solo se non supera di 10 dB la potenza media del terzo centrale delle lacune ai suoi lati: nel posto
+    di una nota che non c'è si trova lo stesso rumore che accanto;
+  - *ciò che sta sotto la fondamentale:* il rombo del fiato sul microfono o della stanza, il ronzio di rete, il fiato che risuona sulla
+    prima formante di una /i/ o /u/ acuta. Un'altra nota ha armoniche proprie anche tra quelle della voce, quindi si guardano solo
+    le lacune sopra la fondamentale;
+  - *un terzo dell'altezza:* sopra un rombo il tracker può leggere tre periodi come uno. Una voce in corso non gli crede, e una che
+    comincia triplica la griglia se dal quarto posto in su ci sono solo multipli di tre (le altre sotto il 4 %).
 - **Trilli:** livello in dB (finestre di Hann di 21 ms, ogni 5.3 ms) filtrato a 15–40 Hz; sei semionde consecutive di 10–45 ms
   oltre 1.2 dB. Su VocalSet: 82 % dei lip trill, 0.2–0.6 % del canto normale, 3.5 % del parlato. La f0 oscilla con le
   labbra dentro il frame e il modo generico la segue meglio (errore di pitch 17 → 9.5 cents).
@@ -369,6 +387,50 @@ confidenza alta, e PSOLA lo trasporrebbe come una voce.
 - Dalla 0.4.0 nessuna modalità risolve Auto nell'ibrido: lo si sceglie esplicitamente. Prima, con l'integrità Adaptive,
   era il motore Auto di Vocal e Monophonic; PSOLA però riceveva solo lo spostamento globale delle formanti, quindi F1–F4,
   tilt e intensità non agivano sulla voce nella modalità predefinita.
+
+### 3.5 Nota fissa e glide (0.5.0)
+
+**Rapporto.** Una voce di altezza `f0` tenuta sulla nota `f_n` con quantità `a` esce con
+
+`r = r_0^{1−a} (f_n / f0)^a`,
+
+con `r_0` la trasposizione normale (PITCH, FINE, bend, LFO) e `f_n` la nota scelta, o il tasto MIDI premuto, spostata della stessa
+trasposizione. Con `a = 1` l'altezza d'uscita non dipende da quella d'ingresso; con `a` tra 0 e 1 vibrato e intonazione restano in
+proporzione `1 − a`. L'interruttore e la quantità sono levigati in 20 ms; finita la dissolvenza i motori tornano al percorso senza
+nota, identico campione per campione.
+
+**Vocoder.** `f0` è quella del vocoder stesso (3.1.4), letta al centro del frame, non quella del tracker.
+
+- *Fase.* La fondamentale d'uscita avanza della fase della nota (la media geometrica delle note ai due istanti di riferimento),
+  non di `r` volte l'avanzamento misurato: gli errori di lettura dell'altezza d'ingresso non la muovono.
+- *Livelli e fasi delle armoniche.* Un'armonica tenuta sta ferma mentre quelle della voce le passano sopra, e l'inviluppo è noto
+  solo alle armoniche: ciò che si legge oscilla con loro. Livello e fase di ogni armonica d'uscita sono mediati su 40 ms, meno
+  mentre la nota scivola. Le armoniche nuove partono dal valore letto.
+- *Energia dispersa dal vibrato.* Entro il frame il vibrato sparge un'armonica nei bin vicini, tanto più quanto è alta (−7 dB sopra
+  3 kHz con ±110 cents). Una voce trasposta porta con sé quella modulazione; una tenuta non deve muoversi, quindi l'energia trovata
+  attorno all'armonica (oltre il rumore) torna nella sua riga, al massimo 13 dB.
+- *Dintorni.* Il residuo accanto a un'armonica conta come rumore e non supera due volte il fondo. Prende il guadagno
+  dell'inviluppo, non quello della riga: quando l'altezza è letta male per un istante la riga è quasi vuota e il suo guadagno
+  enorme, mentre l'energia sta attorno.
+- *Fondo.* Il vibrato riempie di armoniche le lacune alte e le fa sembrare rumore. Nei punti in cui si inverte, almeno dieci volte al
+  secondo, la voce sta ferma: il fondo di ogni lacuna, in rapporto alle armoniche ai lati, è il minimo recente (può risalire di un
+  fattore `e` in 0.2 s), come nelle statistiche di minimo di Martin 2001.
+- *Guadagno e decisione.* Il rapporto salta con l'altezza letta, e torna a `r_0` dove non c'è una voce sola. Quindi si decide **prima**
+  se c'è una voce o più note, e la curva dei guadagni si rinnova a ogni salto oltre il 6 %. Con la curva fatta per un altro
+  rapporto i passaggi tra due note uscivano da 3 a 8 volte più forti dell'ingresso.
+- *Livello.* Con le formanti ferme la potenza va con `1/r`: il frame è moltiplicato per `(r / r_0)^{p/2}`, con `p` la preservazione, e
+  segue l'ingresso anche quando la voce si allontana di ottave dalla nota.
+- *Altezza incerta.* Per al più 60 ms, e solo se il frame non è rumore (`d' < 0.75`), vale l'ultima altezza sicura. Le consonanti non
+  hanno altezza da tenere e passano con `r_0`. Più note insieme non si tengono: prendono `r_0`.
+
+**PSOLA.** Il rapporto si calcola a ogni marca dal suo periodo, `r = r_0^{1−a} (f_n T_a)^a`, e il passo di sintesi resta `T_a / r`: con
+`a = 1` è il periodo della nota. **Granulare.** Ogni testina legge un istante diverso della voce, quindi ha il rapporto di quell'istante:
+l'altezza del tracker portata avanti con la sua pendenza. L'analisi segue comunque il vibrato con ritardo, e la nota oscilla di circa
+20 cents (30 su una voce grave).
+
+**Glide.** Quando la nota cambia di `Δ` semitoni resta uno scarto `−Δ` che si annulla in linea retta nel tempo scelto; una nuova nota a
+metà strada riparte da dove si è arrivati. Vale per la nota della manopola e per i tasti MIDI, anche senza nota fissa (la
+trasposizione scivola). LEGATO ONLY scivola solo se il tasto precedente è ancora premuto.
 
 ## 4. Inviluppo spettrale e formanti (FPE, FTE)
 
@@ -637,6 +699,8 @@ dell'inviluppo cresce di 12 ms (`smoothness` +0.3; con il valore predefinito da 
 - A. Röbel, X. Rodet, "Efficient spectral envelope estimation and its application to pitch shifting and envelope
   preservation", DAFx 2005.
 - S. Dixon, "Onset detection revisited", DAFx 2006.
+- R. Martin, "Noise power spectral density estimation based on optimal smoothing and minimum statistics", IEEE Trans. Speech and
+  Audio Processing 9(5), 2001.
 - G. Fant, "Acoustic Theory of Speech Production", 1960 (modello sorgente-filtro dei segnali di test).
 - M. van Herk 1992; J. Gil, M. Werman 1993 (massimo mobile in O(N)).
 

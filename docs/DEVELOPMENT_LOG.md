@@ -918,3 +918,98 @@ registrazioni l'uscita dei due motori è identica campione per campione. In Voca
 uguali nella 0.4.0): una misura vale per entrambi. Gli shift verso l'alto sono stati misurati sul motore pubblicato; quelli verso il
 basso su quello prima delle ultime due modifiche, che non li toccano (metà respiro nelle lacune basse: 154 render su 154
 identici; trasformate coseno: scarto massimo 9e-10).
+
+## Release 0.5.0 (2026-12-23)
+
+Richiesta: ottava sotto più nitida, nota fissa (effetto robot) e glide tra le note, nessuna regressione.
+
+### 1. "Dal 75 all'81 %": il traguardo era sbagliato
+
+Sulle 200 registrazioni un'ottava sotto il 75 % dei frame sta entro 50 cents dall'obiettivo; ricampionate esattamente, l'81 %. Sembrava un
+margine di sei punti. Non lo è: il ricampionamento rallenta della metà anche il vibrato e i passaggi tra le note, e un vibrato
+lento si legge meglio. Contro l'ideale vero (stesso vibrato, metà altezza), voci sintetiche con vibrato di ±110 e ±60 cents e scale:
+
+| Frame giusti a −12 st | ±110 cents | ±60 cents | Scale |
+|---|---|---|---|
+| Ideale | 47 % | 70 % | 78 % |
+| 0.4.1 | 47 % | 70 % | 78 % |
+| 0.3.0 | 43 % | 66 % | 73 % |
+
+La nitidezza dei periodi, senza vibrato, è già quella dell'ideale (rumore tra le armoniche −3.1 / −3.7 dB contro −3.4 / −4.8). Un inviluppo
+ricavato da più frame, provato su carta, guadagna 0.08 dB e perde sulle voci gravi: scartato. Il difetto stava altrove.
+
+### 2. La banda alta che cade per 50–150 ms
+
+Le misure usate finora sono mediane sul tempo e le registrazioni cantano quasi tutte /a/. Cercando nel tempo, su altre vocali, sono usciti
+quattro difetti, uno nato con la 0.4.0 e tre più vecchi. Tutti fanno uscire la voce dal modo armonico o ne sfasano la banda alta.
+
+| Difetto | Causa | Rimedio |
+|---|---|---|
+| /i/, /e/ a 220 Hz: −80 dB sopra 2.6 kHz a −12 st, −36 a −5 (dalla 0.4.0) | armoniche 30–40 dB sotto la più forte tra due formanti lontane prese per le armoniche mancanti di un accordo | manca solo ciò che non supera di 10 dB le lacune accanto |
+| Cali di 9–17 dB per 10–20 ms mentre la vocale cambia, voci gravi | la formante che passa sulle armoniche forti ne gira la fase: altezza letta male di 30 cents | seconda lettura, che conta di più le armoniche alte |
+| Rombo, ronzio, fiato sotto la fondamentale: banda alta persa per un terzo del tempo | un parziale forte sotto la fondamentale passava per una seconda nota | si guardano solo le lacune sopra la fondamentale |
+| Lo stesso, con il tracker che legge un terzo dell'altezza | tre periodi letti come uno sopra il rombo | la voce in corso non gli crede; una che comincia triplica la griglia |
+
+Risultati (`vowel_eval.py`), un'ottava sotto, 0.3.0, 0.4.1 e 0.5.0:
+
+| | 0.3.0 | 0.4.1 | 0.5.0 |
+|---|---|---|---|
+| 144 voci sintetiche che cambiano vocale | 2290 ms | 4540 ms | 1460 ms |
+| 150 registrazioni di e, i, o, u | 5450 ms | 4750 ms | 1880 ms |
+| 80 registrazioni soffiate di i, u | 1340 ms | 1240 ms | 650 ms |
+| Voce sopra un tono a 45 Hz (−10 dB), banda alta persa | 15 % | 31 % | 0 % |
+
+Nelle registrazioni il disturbo sotto la voce sta quasi sempre a 43–90 Hz: fiato sul microfono e rumore di stanza. Con un disturbo forte quasi quanto la
+voce cede il tracker, che non è stato toccato: un filtro davanti all'analisi va provato su fry e voci gravi.
+
+**La seconda lettura: tre strade sbagliate prima di quella giusta.** Applicata a ogni voce peggiorava il parlato roco in Low Latency (+0.52 ± 0.12 dB
+a +5 st, pesato sui frame). Escludere le voci con periodi alternati bastava a metà (+0.45), aggiungere la confidenza del tracker pure
+(+0.32). Una prova statistica sull'accordo tra le armoniche alte (scarto diviso l'incertezza, togliendone una alla volta) toglieva quasi
+tutto il beneficio. La mediana tra le due letture e il valore atteso rendeva neutro il parlato ma faceva andare l'altezza per inerzia sulle
+voci gravi (buchi a 110 Hz 10 → 210 ms). Misurate le distribuzioni, il segnale c'era: dove le due letture differiscono, in una voce
+pulita la seconda sta a 2 cents dal valore atteso (mediana; 13 al 95 %), nel parlato roco a 25. Creduta entro 6–12 cents, anche nella media degli
+ultimi 50 ms, lascia il parlato come nella 0.4.1 (+0.01 ± 0.09) e tiene tutto il resto.
+
+### 3. Nota fissa e glide
+
+Sei parametri nuovi in coda ai 36, spenti; pagina NOTE; 16 preset. Spenti, 308 render su 308 identici al bit. Il disegno è in
+`docs/MATHEMATICS.md`, 3.5. Ciò che le misure hanno cambiato:
+
+- **Altezza del vocoder, non del tracker**, letta al centro di ogni frame: con quella del tracker il vibrato passava per il suo ritardo.
+- **Energia sparsa dal vibrato:** senza restituirla la banda alta perdeva 7 dB con ±110 cents.
+- **Media a 40 ms** di livello e fase: un'armonica ferma legge un inviluppo che oscilla con la voce.
+- **Compensare il ritardo comune** (`λ`) peggiorava in due versioni: tolto.
+- **Granulare:** su una voce grave da 33 a 29 cents di scarto quando ogni testina usa il rapporto dell'istante che legge.
+
+**Le registrazioni hanno mostrato ciò che le voci sintetiche nascondevano.** Tra due note di un arpeggio belt l'uscita saliva fino a 8 volte
+l'ingresso. Tre cause, in quest'ordine:
+
+1. il rapporto salta con l'altezza letta, il guadagno dei formanti era rinnovato ogni due frame: per un frame un guadagno di 40–48 dB,
+   giusto per un altro rapporto, alzava ciò che restava fermo. Ora si rinnova a ogni salto;
+2. "una voce o più note?" si decideva dopo aver fatto il guadagno, e la risposta "più note" cambiava il rapporto. Ora prima;
+3. con canali diversi un'altezza letta male per tre frame svuota la riga dell'armonica: il suo guadagno saliva di 29 dB, e con esso il
+   residuo accanto, che teneva tutta l'energia. Ora il residuo prende solo il guadagno dell'inviluppo.
+
+Provato e tolto: far proseguire la voce per conto suo nei momenti incerti. Nel parlato portava i frame all'ottava sbagliata dall'1.3 al 9.1 %.
+
+Il rumore tra le armoniche di una nota tenuta era 13–17 dB sopra l'ideale nella banda alta di una voce a 120 Hz con vibrato: le armoniche che
+spazzano le lacune passavano per fondo. Letto nel punto più fermo degli ultimi istanti, 4–7 dB.
+
+Sulle 18 voci sintetiche il rumore passa da +2.9 a −0.9 dB contro l'ideale (mediana). Sulle registrazioni sta entro 25 cents dalla nota il 99.8 % dei frame di
+canto e il 97.6 % di quelli di parlato, con picchi al massimo 1.46 volte l'ingresso (1.6 per una trasposizione normale di −7 st).
+
+### 4. Risultati finali
+
+| Confronto | Contro la 0.3.0 | Contro la 0.4.1 |
+|---|---|---|
+| Voce registrata (`compare_runs.py`, 200 file, 3200 render) | 134 migliorano, 20 segnalate | 0 segnalate |
+| Voce (`voice_eval.py`, 820 confronti) | 580 migliorano, 238 uguali, 2 segnalate | 11 migliorano, 809 uguali, 0 segnalate |
+| Materiali, fase, volume (`material_eval.py`, 783 confronti) | 15 migliorano, 768 uguali, 0 segnalate | 783 uguali, 0 segnalate |
+| Segnali sintetici (`validate.py`) | 24 migliorano, 0 segnalate | 0 segnalate |
+
+Le 22 segnalazioni contro la 0.3.0 sono le stesse della 0.4.1 (punto 8 di quel rilascio): anche la trasposizione ideale le dà. I colpi un'ottava sotto
+del vocoder in High Quality passano da 2 a 5 senza che ne nasca uno: agli stessi millisecondi, gli stessi impulsi di note belt stanno 25.2–25.9 dB
+sopra la mediana invece di 24.7–25.5, e la soglia del contatore è 25.
+
+**Come è stato misurato.** Motore: il binario valutato e quello pubblicato danno uscite identiche al bit (308 render), perché l'ultima modifica riguarda solo la
+nota tenuta. Le righe di PSOLA e del granulare vengono dalla 0.4.1 (160 render su 160 identici). La CPU non è stata rimisurata.
