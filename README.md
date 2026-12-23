@@ -98,10 +98,10 @@ moved since. Medians at −12 / −5 / +5 / +12 semitones; "default" is the Voca
 | Measure | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
 | Default latency (48 kHz) | 82.2 ms | 42.6 ms | 42.6 ms |
-| Octave down, synthetic voices that change vowel (144): time in which a band of the spectrum drops or jumps by more than 8 dB | 2.3 s | 4.5 s | 1.5 s |
-| The same in recordings of e, i, o, u (150) / breathy i, u (80) | 5.5 / 1.3 s | 4.8 / 1.2 s | 1.9 / 0.7 s |
+| Octave down, synthetic voices that change vowel (144): time in which a band of the spectrum drops or jumps by more than 8 dB | 2.3 s | 4.5 s | 1.9 s |
+| The same in recordings of e, i, o, u (150) / breathy i, u (80) | 5.5 / 1.3 s | 4.8 / 1.2 s | 1.9 / 0.6 s |
 | Octave down over a 45 Hz tone / strong mains hum: high band lost | 15 / 30 % of the time | 31 / 39 % of the time | 0 / 2 % of the time |
-| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 2.6 / 2.5 / 2.2 / 1.9 dB | 2.4 / 2.4 / 2.0 / 1.6 dB |
+| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 2.6 / 2.5 / 2.2 / 1.9 dB | 2.4 / 2.4 / 2.1 / 1.6 dB |
 | The same with PSOLA (unchanged) | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB |
 | Recorded singing, default: breath between the harmonics against the input | +8.6 / +4.9 / −1.7 / −6.1 dB | +3.4 / −0.5 / −1.2 / −0.7 dB | +3.1 / −0.7 / −1.3 / −0.7 dB |
 | Synthetic voices with a known tract, default: harmonic levels | 4.0 / 3.1 / 2.7 / 0.3 dB | 1.9 / 1.6 / 2.0 / 0.3 dB | 1.4 / 1.6 / 2.0 / 0.3 dB |
@@ -112,7 +112,7 @@ moved since. Medians at −12 / −5 / +5 / +12 semitones; "default" is the Voca
 | Recorded singing, default: frames within 50 cents of the target | 70 / 82 / 92 / 92 % | 75 / 90 / 98 / 95 % | 75 / 90 / 98 / 95 % |
 | Recorded singing, default: fine pitch error | 5.0 / 5.8 / 6.7 / 7.4 cents | 2.9 / 2.6 / 3.2 / 4.3 cents | 2.7 / 2.4 / 3.0 / 4.3 cents |
 | Lip trills an octave up, default: frames within 50 cents | 45 % | 72 % | 72 % |
-| Vocal fry an octave up, default: the same | 87 % | 88 % | 88 % |
+| Vocal fry an octave up, default: the same | 87 % | 88 % | 89 % |
 | Bursts an octave down in 200 recordings, default / phase vocoder High Quality | 10 / 5 | 4 / 2 | 4 / 5 |
 | Loudness with AUTO LEVEL: recordings off by more than 0.5 LU, of 192 | 7 | 1 | 1 |
 | Low Latency: formant error | 2.5 dB | 0.6 dB | 0.6 dB |
@@ -164,12 +164,12 @@ distributed here), 3200 renders (those of PSOLA and the granular engine, whose o
 
 - **Pitch, default:** within 50 cents of the target in 75 / 90 / 98 / 95 % of the voiced input frames at −12 / −5 / +5 / +12
   semitones (0.3.0: 70 / 82 / 92 / 92 %); fine error 2.7 / 2.4 / 3.0 / 4.3 cents (0.3.0: 5.0 / 5.8 / 6.7 / 7.4). Frames off by more than
-  50 cents: 1.4 / 0.5 / 0.6 / 0.9 % (0.3.0: 1.3 / 0.7 / 0.8 / 1.0); on exactly resampled input the same reader finds
+  50 cents: 1.3 / 0.4 / 0.5 / 0.9 % (0.3.0: 1.3 / 0.7 / 0.8 / 1.0); on exactly resampled input the same reader finds
   2.6 / 0.9 / 0.7 / 4.5 %, the floor of the measurement. An octave down the voice keeps the rate of its vibrato, which is
   harder to read at half the pitch: the ideal output of synthetic voices with vibrato gets the same share of frames as the plug-in's.
-- **Formants:** on the harmonics the default keeps the envelope of recorded singing within 2.4 / 2.4 / 2.0 / 1.6 dB, PSOLA
+- **Formants:** on the harmonics the default keeps the envelope of recorded singing within 2.4 / 2.4 / 2.1 / 1.6 dB, PSOLA
   within 4.4 / 3.9 / 3.2 / 1.5 dB ([`docs/VALIDATION.md`](docs/VALIDATION.md), section 6). On the long-term spectrum (third
-  octaves) the distance from the input is 3.7 / 4.9 / 7.9 / 8.7 dB. That measure is no ground truth: on synthetic voices the ideal
+  octaves) the distance from the input is 3.7 / 4.9 / 7.8 / 8.7 dB. That measure is no ground truth: on synthetic voices the ideal
   transposition itself lies 6–11 dB from its input.
 - **Glitches:** an octave down the click detector counts 4 events in the 200 recordings with the default and 5 with the phase vocoder
   in High Quality (0.3.0: 10 and 5). No non-finite output in 3200 renders.
@@ -200,8 +200,8 @@ are too short-sighted for chords. Large shifts (beyond about ±7 semitones) rema
 
 - An octave up PSOLA and the phase vocoder keep the harmonic levels of recorded singing equally well (1.5 and 1.6 dB).
 - Low Latency an octave down leaves about 2 dB more noise between the harmonics than the ideal: its frames last 10.7 ms.
-- Vocal fry an octave up: 4.0 % of the frames are read at another pitch (0.3.0: 2.9 %). The recordings transposed exactly give 5.1 %, so this
-  measure cannot tell better from worse any more; 88 % of the frames come out right (0.3.0: 87 %).
+- Vocal fry an octave up: 3.9 % of the frames are read at another pitch (0.3.0: 2.9 %). The recordings transposed exactly give 5.1 %, so this
+  measure cannot tell better from worse any more; 89 % of the frames come out right (0.3.0: 87 %).
 - Lip trills an octave down are read at the rate of the lips instead of the note. So is the ideal transposition, since the lips do not
   slow down with the pitch.
 - FIXED NOTE with the granular engine wavers by about 20 cents, up to 30 on a low voice with a wide vibrato. Chords are not held.

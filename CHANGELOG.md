@@ -7,9 +7,9 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 ## [0.5.0] — 2026-12-23
 
 A held note (the "robot" effect) and glides between notes, each with its own settings and switchable at any moment; and an octave down
-the high band no longer drops out while the vowels change or over a rumble. With the same frozen comparisons, criteria and
-tolerances, nothing is flagged as worse than in 0.4.1. Against 0.3.0, 753 measures are better and the same 22 as in 0.4.1 are flagged; each was
-checked there against the ideal transposition, which is flagged too.
+the high band drops out far less while the vowels change, and hardly ever over a rumble. With the same frozen comparisons, criteria and
+tolerances, nothing is flagged as worse than in 0.4.1. Against 0.3.0, 754 measures are better and 21 are flagged, all of them among
+the 22 of 0.4.1: each was checked there against the ideal transposition, which is flagged too.
 
 ### Added
 
@@ -40,10 +40,10 @@ Medians at −12 / −5 / +5 / +12 semitones. "Default" is the Vocal mode at Bal
 | Measure | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
 | Default latency (48 kHz) | 82.2 ms | 42.6 ms | 42.6 ms |
-| Octave down, synthetic voices that change vowel (144): time in which a band of the spectrum drops or jumps by more than 8 dB | 2.3 s | 4.5 s | 1.5 s |
-| The same in recordings of e, i, o, u (150) / breathy i, u (80) | 5.5 / 1.3 s | 4.8 / 1.2 s | 1.9 / 0.7 s |
+| Octave down, synthetic voices that change vowel (144): time in which a band of the spectrum drops or jumps by more than 8 dB | 2.3 s | 4.5 s | 1.9 s |
+| The same in recordings of e, i, o, u (150) / breathy i, u (80) | 5.5 / 1.3 s | 4.8 / 1.2 s | 1.9 / 0.6 s |
 | Octave down over a 45 Hz tone / strong mains hum: high band lost | 15 / 30 % of the time | 31 / 39 % of the time | 0 / 2 % of the time |
-| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 2.6 / 2.5 / 2.2 / 1.9 dB | 2.4 / 2.4 / 2.0 / 1.6 dB |
+| Recorded singing, default: harmonic levels against the envelope, frame by frame | 4.4 / 3.9 / 3.3 / 1.6 dB | 2.6 / 2.5 / 2.2 / 1.9 dB | 2.4 / 2.4 / 2.1 / 1.6 dB |
 | The same with PSOLA (unchanged) | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB | 4.4 / 3.9 / 3.2 / 1.5 dB |
 | Recorded singing, default: breath between the harmonics against the input | +8.6 / +4.9 / −1.7 / −6.1 dB | +3.4 / −0.5 / −1.2 / −0.7 dB | +3.1 / −0.7 / −1.3 / −0.7 dB |
 | Synthetic voices with a known tract, default: harmonic levels | 4.0 / 3.1 / 2.7 / 0.3 dB | 1.9 / 1.6 / 2.0 / 0.3 dB | 1.4 / 1.6 / 2.0 / 0.3 dB |
@@ -54,7 +54,7 @@ Medians at −12 / −5 / +5 / +12 semitones. "Default" is the Vocal mode at Bal
 | Recorded singing, default: frames within 50 cents of the target | 70 / 82 / 92 / 92 % | 75 / 90 / 98 / 95 % | 75 / 90 / 98 / 95 % |
 | Recorded singing, default: fine pitch error | 5.0 / 5.8 / 6.7 / 7.4 cents | 2.9 / 2.6 / 3.2 / 4.3 cents | 2.7 / 2.4 / 3.0 / 4.3 cents |
 | Lip trills an octave up, default: frames within 50 cents | 45 % | 72 % | 72 % |
-| Vocal fry an octave up, default: the same | 87 % | 88 % | 88 % |
+| Vocal fry an octave up, default: the same | 87 % | 88 % | 89 % |
 | Bursts an octave down in 200 recordings, default / phase vocoder High Quality | 10 / 5 | 4 / 2 | 4 / 5 |
 | Loudness with AUTO LEVEL: recordings off by more than 0.5 LU, of 192 | 7 | 1 | 1 |
 | Low Latency: formant error | 2.5 dB | 0.6 dB | 0.6 dB |

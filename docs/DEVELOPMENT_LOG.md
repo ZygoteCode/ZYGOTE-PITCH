@@ -954,9 +954,9 @@ Risultati (`vowel_eval.py`), un'ottava sotto, 0.3.0, 0.4.1 e 0.5.0:
 
 | | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
-| 144 voci sintetiche che cambiano vocale | 2290 ms | 4540 ms | 1460 ms |
+| 144 voci sintetiche che cambiano vocale | 2290 ms | 4540 ms | 1850 ms |
 | 150 registrazioni di e, i, o, u | 5450 ms | 4750 ms | 1880 ms |
-| 80 registrazioni soffiate di i, u | 1340 ms | 1240 ms | 650 ms |
+| 80 registrazioni soffiate di i, u | 1340 ms | 1240 ms | 620 ms |
 | Voce sopra un tono a 45 Hz (−10 dB), banda alta persa | 15 % | 31 % | 0 % |
 
 Nelle registrazioni il disturbo sotto la voce sta quasi sempre a 43–90 Hz: fiato sul microfono e rumore di stanza. Con un disturbo forte quasi quanto la
@@ -1009,12 +1009,13 @@ canto e il 97.6 % di quelli di parlato, con picchi al massimo 1.46 volte l'ingre
 
 | Confronto | Contro la 0.3.0 | Contro la 0.4.1 |
 |---|---|---|
-| Voce registrata (`compare_runs.py`, 200 file, 3200 render) | 134 migliorano, 20 segnalate | 0 segnalate |
-| Voce (`voice_eval.py`, 820 confronti) | 580 migliorano, 238 uguali, 2 segnalate | 11 migliorano, 809 uguali, 0 segnalate |
+| Voce registrata (`compare_runs.py`, 200 file, 3200 render) | 135 migliorano, 20 segnalate | 0 segnalate |
+| Voce (`voice_eval.py`, 820 confronti) | 580 migliorano, 239 uguali, 1 segnalata | 12 migliorano, 808 uguali, 0 segnalate |
 | Materiali, fase, volume (`material_eval.py`, 783 confronti) | 15 migliorano, 768 uguali, 0 segnalate | 783 uguali, 0 segnalate |
 | Segnali sintetici (`validate.py`) | 24 migliorano, 0 segnalate | 0 segnalate |
 
-Le 22 segnalazioni contro la 0.3.0 sono le stesse della 0.4.1 (punto 8 di quel rilascio): anche la trasposizione ideale le dà. I colpi un'ottava sotto
+Le 21 segnalazioni contro la 0.3.0 erano già tra le 22 della 0.4.1 (punto 8 di quel rilascio): anche la trasposizione ideale le dà. Registrazione
+per registrazione, contro la 0.4.1: 68 frame sbagliati in meno e 162 giusti in più, inviluppo migliore di oltre 0.7 dB in 263 casi e peggiore in 6. I colpi un'ottava sotto
 del vocoder in High Quality passano da 2 a 5 senza che ne nasca uno: agli stessi millisecondi, gli stessi impulsi di note belt stanno 25.2–25.9 dB
 sopra la mediana invece di 24.7–25.5, e la soglia del contatore è 25.
 

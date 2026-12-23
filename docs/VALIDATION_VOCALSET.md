@@ -1,6 +1,6 @@
 # ZYGOTE PITCH — Validazione su voce reale (VocalSet)
 
-Generato il 2026-12-23 01:18 da `Analysis/Python/vocalset_eval.py` e `vocalset_report.py`; durata del run 800 s.
+Generato il 2026-12-23 01:55 da `Analysis/Python/vocalset_eval.py` e `vocalset_report.py`; durata del run 685 s.
 
 **Dataset.** VocalSet 1.1 (J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo, "VocalSet: A Singing Voice Dataset", ISMIR 2018), licenza CC BY 4.0. Il dataset non è incluso nel repository: i file sono stati solo letti da una copia locale.
 
@@ -38,13 +38,13 @@ La voce reale non ha una verità esatta, quindi si misurano proprietà verificab
 | Reference: resampling | -5 st | 200 | 6.9 ct | 0.9 % | – | – | – |
 | Reference: resampling | +5 st | 200 | 7.2 ct | 0.7 % | – | – | – |
 | Reference: resampling | +12 st | 200 | 13.9 ct | 4.5 % | – | – | – |
-| Vocal / Balanced / Auto | -12 st | 200 | 2.7 ct | 1.4 % | 3.7 dB | 4 | 0.0 dB |
-| Vocal / Balanced / Auto | -5 st | 200 | 2.4 ct | 0.5 % | 4.9 dB (senza preservazione 10.8 dB) | 1 | 0.0 dB |
-| Vocal / Balanced / Auto | +5 st | 200 | 3.0 ct | 0.6 % | 7.9 dB (senza preservazione 12.2 dB) | 0 | -0.0 dB |
+| Vocal / Balanced / Auto | -12 st | 200 | 2.7 ct | 1.3 % | 3.7 dB | 4 | 0.0 dB |
+| Vocal / Balanced / Auto | -5 st | 200 | 2.4 ct | 0.4 % | 4.9 dB (senza preservazione 10.8 dB) | 1 | 0.0 dB |
+| Vocal / Balanced / Auto | +5 st | 200 | 3.0 ct | 0.5 % | 7.8 dB (senza preservazione 12.2 dB) | 0 | -0.0 dB |
 | Vocal / Balanced / Auto | +12 st | 200 | 4.3 ct | 0.9 % | 8.7 dB | 0 | -0.0 dB |
 | Transparent / High / PV | -12 st | 200 | 2.6 ct | 1.4 % | 3.5 dB | 5 | 0.0 dB |
-| Transparent / High / PV | -5 st | 200 | 2.3 ct | 0.5 % | 4.9 dB | 0 | 0.0 dB |
-| Transparent / High / PV | +5 st | 200 | 3.0 ct | 0.6 % | 7.9 dB | 0 | -0.0 dB |
+| Transparent / High / PV | -5 st | 200 | 2.4 ct | 0.4 % | 4.9 dB | 0 | 0.0 dB |
+| Transparent / High / PV | +5 st | 200 | 3.0 ct | 0.5 % | 7.9 dB | 0 | -0.0 dB |
 | Transparent / High / PV | +12 st | 200 | 4.2 ct | 0.9 % | 8.6 dB | 1 | -0.0 dB |
 | Vocal / Balanced / PSOLA | -5 st | 200 | 5.8 ct | 0.9 % | 5.2 dB | 15 | 0.0 dB |
 | Vocal / Balanced / PSOLA | +5 st | 200 | 6.8 ct | 0.9 % | 6.2 dB | 7 | -0.1 dB |
@@ -59,13 +59,13 @@ Quota di frame con |errore| > 50 cents, pesata con il numero di frame validi di 
 
 | Tecnica | resampling | Vocal / Balanced / Auto | Transparent / High / PV | Vocal / Balanced / PSOLA | Creative / Balanced / Granular |
 |---|---|---|---|---|---|
-| Arpeggio belt | 0.2 % | 0.2 % | 0.2 % | 0.3 % | 0.1 % |
+| Arpeggio belt | 0.2 % | 0.2 % | 0.1 % | 0.3 % | 0.1 % |
 | Arpeggio breathy | 0.5 % | 0.2 % | 0.2 % | 0.6 % | 0.4 % |
 | Arpeggio lip trill | 2.6 % | 0.6 % | 0.6 % | 1.1 % | 2.7 % |
-| Arpeggio vocal fry | 2.9 % | 2.6 % | 2.6 % | 2.2 % | 1.5 % |
+| Arpeggio vocal fry | 2.9 % | 2.4 % | 2.4 % | 2.2 % | 1.5 % |
 | Excerpt spoken | 1.8 % | 0.9 % | 1.0 % | 1.5 % | 1.6 % |
 | Excerpt vibrato | 0.5 % | 0.2 % | 0.2 % | 1.1 % | 0.3 % |
-| Long tone messa di voce | 0.6 % | 0.9 % | 0.9 % | 0.7 % | 0.5 % |
+| Long tone messa di voce | 0.6 % | 0.5 % | 0.5 % | 0.7 % | 0.5 % |
 | Scale fast forte | 0.7 % | 0.3 % | 0.3 % | 0.7 % | 0.2 % |
 | Scale straight | 0.2 % | 0.1 % | 0.1 % | 0.8 % | 0.1 % |
 | Scale vibrato | 0.5 % | 0.2 % | 0.1 % | 0.9 % | 0.2 % |
@@ -79,10 +79,10 @@ Frame energici con un minimo di periodicità in entrambi i segnali (NCCF > 0,5) 
 | Arpeggio belt | 2.3 % | 2.1 % | 3.9 % | 0.8 % |
 | Arpeggio breathy | 0.6 % | 0.6 % | 1.6 % | 0.4 % |
 | Arpeggio lip trill | 0.5 % | 0.5 % | 2.7 % | 0.6 % |
-| Arpeggio vocal fry | 8.3 % | 8.1 % | 16.7 % | 4.8 % |
+| Arpeggio vocal fry | 8.2 % | 8.1 % | 16.7 % | 4.8 % |
 | Excerpt spoken | 1.2 % | 1.2 % | 4.2 % | 1.3 % |
 | Excerpt vibrato | 0.4 % | 0.4 % | 1.9 % | 0.4 % |
-| Long tone messa di voce | 0.9 % | 0.9 % | 1.2 % | 0.5 % |
+| Long tone messa di voce | 0.7 % | 0.7 % | 1.2 % | 0.5 % |
 | Scale fast forte | 2.8 % | 2.7 % | 5.7 % | 1.2 % |
 | Scale straight | 0.2 % | 0.2 % | 0.6 % | 0.1 % |
 | Scale vibrato | 2.0 % | 2.0 % | 3.8 % | 0.9 % |
@@ -93,7 +93,7 @@ Frame energici con un minimo di periodicità in entrambi i segnali (NCCF > 0,5) 
 |---|---|---|---|---|
 | Arpeggio belt | 3.7 dB | 10.9 dB | 0 | -0.0 dB |
 | Arpeggio breathy | 5.4 dB | 10.2 dB | 0 | 0.0 dB |
-| Arpeggio lip trill | 6.1 dB | 9.7 dB | 1 | 0.0 dB |
+| Arpeggio lip trill | 6.1 dB | 9.7 dB | 1 | 0.1 dB |
 | Arpeggio vocal fry | 3.3 dB | 9.7 dB | 0 | 0.0 dB |
 | Excerpt spoken | 5.8 dB | 8.3 dB | 0 | 0.0 dB |
 | Excerpt vibrato | 9.7 dB | 13.6 dB | 0 | -0.0 dB |

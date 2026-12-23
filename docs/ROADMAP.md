@@ -7,7 +7,7 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
 | Ricerca | Prodotti, letteratura, matrice delle lamentele | Fatto (`docs/RESEARCH.md`, rapporto completo e note) |
 | Infrastruttura | CMake, JUCE, test, build | Fatto |
 | Analisi della sorgente (SCE) | YIN, livelli, onset, polifonia | Fatto; tracciamento probabilistico in stile pYIN, causale (v0.2.0); decisione d'ottava da armoniche e registro, misurata contro un laringografo (v0.3.0) |
-| Phase vocoder (PTE) | | Fatto; riscritto nella v0.3.0: sinusoidi e residuo, lunghezza d'analisi libera a durata fissa, una voce o più note, attacchi separati. Vibrato, accordi e attacchi risolti; PGHI valutato e non adottato (v0.2.0). Armoniche di una voce ricostruite dall'inviluppo, ottava delle voci roche, Auto sul vocoder a 42.6 ms (v0.4.0); tolte le regressioni della 0.4.0: click, respiro, trilli, fry, volume, CPU (v0.4.1); la banda alta non cade più mentre le vocali cambiano né sopra un rombo (v0.5.0) |
+| Phase vocoder (PTE) | | Fatto; riscritto nella v0.3.0: sinusoidi e residuo, lunghezza d'analisi libera a durata fissa, una voce o più note, attacchi separati. Vibrato, accordi e attacchi risolti; PGHI valutato e non adottato (v0.2.0). Armoniche di una voce ricostruite dall'inviluppo, ottava delle voci roche, Auto sul vocoder a 42.6 ms (v0.4.0); tolte le regressioni della 0.4.0: click, respiro, trilli, fry, volume, CPU (v0.4.1); la banda alta cade molto meno mentre le vocali cambiano e quasi mai sopra un rombo (v0.5.0) |
 | Nota fissa (effetto robot) e glide | | Fatto: pagina NOTE, tutti i motori, tasti MIDI, legato (v0.5.0) |
 | Latenza bassa con formanti | | Fatto: 10.6 ms (v0.3.0) |
 | Compensazione del volume | | Fatto: AUTO LEVEL (v0.3.0) |

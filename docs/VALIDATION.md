@@ -1,6 +1,6 @@
 # ZYGOTE PITCH — Validazione misurata
 
-Generato il 2026-12-23 01:20 da `Analysis/Python/validate.py` (render con `zpitch_render`, la stessa libreria DSP del plugin) e `Analysis/Python/report.py`. Frequenza di campionamento 48000 Hz. Durata del run: 235.4 s.
+Generato il 2026-12-23 01:57 da `Analysis/Python/validate.py` (render con `zpitch_render`, la stessa libreria DSP del plugin) e `Analysis/Python/report.py`. Frequenza di campionamento 48000 Hz. Durata del run: 208.1 s.
 
 Nelle sezioni 1–3 tutti i segnali sono sintetici con verità nota. Il pitch è misurato sull'uscita allineata (latenza rimossa) come **periodicità**: picco dell'autocorrelazione raffinato a multipli crescenti del periodo. Per confronto si riporta anche la frequenza del picco spettrale della fondamentale (FFT di Hann con zero-padding). Gli stimatori sono indipendenti dall'analisi interna del plugin.
 
@@ -240,10 +240,10 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 
 | Misura | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
-| Auto (predefinita), -12 st | 0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.2 … 0.0] | -0.0 LU [-0.1 … 0.1] |
+| Auto (predefinita), -12 st | 0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.2 … 0.0] | -0.0 LU [-0.2 … 0.1] |
 | Auto (predefinita), -5 st | 0.0 LU [-0.2 … 0.3] | -0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.1 … 0.2] |
 | Auto (predefinita), +5 st | 0.0 LU [-0.3 … 0.4] | -0.0 LU [-0.3 … 0.2] | -0.0 LU [-0.3 … 0.2] |
-| Auto (predefinita), +12 st | -0.1 LU [-0.8 … 0.8] | -0.0 LU [-0.3 … 0.5] | -0.0 LU [-0.4 … 0.5] |
+| Auto (predefinita), +12 st | -0.1 LU [-0.8 … 0.8] | -0.0 LU [-0.3 … 0.5] | -0.0 LU [-0.3 … 0.5] |
 | Phase vocoder, High Quality, -12 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.1 … 0.0] | -0.0 LU [-0.1 … 0.1] |
 | Phase vocoder, High Quality, -5 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.1 … 0.2] | -0.0 LU [-0.1 … 0.2] |
 | Phase vocoder, High Quality, +5 st | -0.1 LU [-0.6 … 0.1] | -0.0 LU [-0.3 … 0.2] | -0.0 LU [-0.3 … 0.2] |
@@ -297,8 +297,8 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 | Configurazione | Shift | env_dynamic 0.3.0 → 0.4.1 → 0.5.0 | env_static 0.3.0 → 0.4.1 → 0.5.0 | noise 0.3.0 → 0.4.1 → 0.5.0 |
 |---|---|---|---|---|
 | Auto (predefinita) | -12 st | 4.42 → 2.63 → 2.43 | 1.26 → 0.79 → 0.75 | 8.6 → 3.4 → 3.1 |
-| Auto (predefinita) | -5 st | 3.94 → 2.55 → 2.37 | 1.27 → 0.74 → 0.75 | 4.9 → -0.5 → -0.7 |
-| Auto (predefinita) | +5 st | 3.28 → 2.21 → 2.05 | 1.10 → 0.54 → 0.53 | -1.7 → -1.2 → -1.3 |
+| Auto (predefinita) | -5 st | 3.94 → 2.55 → 2.40 | 1.27 → 0.74 → 0.75 | 4.9 → -0.5 → -0.7 |
+| Auto (predefinita) | +5 st | 3.28 → 2.21 → 2.05 | 1.10 → 0.54 → 0.52 | -1.7 → -1.2 → -1.3 |
 | Auto (predefinita) | +12 st | 1.64 → 1.86 → 1.60 | 0.18 → 0.25 → 0.20 | -6.1 → -0.7 → -0.7 |
 | Phase vocoder, High Quality | -12 st | 8.12 → 2.68 → 2.41 | 4.08 → 0.80 → 0.76 | 11.3 → 3.3 → 3.0 |
 | Phase vocoder, High Quality | -5 st | 6.81 → 2.58 → 2.37 | 3.23 → 0.75 → 0.74 | 4.1 → -0.5 → -0.7 |
@@ -314,11 +314,11 @@ Configurazione più vicina a 1: 0.93 a 44.1 kHz, 0.95 a 48 kHz, 0.81 a 96 kHz.
 | Configurazione | Shift | octave 0.3.0 → 0.4.1 → 0.5.0 |
 |---|---|---|
 | Auto (predefinita) | -12 st | 7.78 → 5.63 → 5.63 |
-| Auto (predefinita) | -5 st | 4.98 → 3.58 → 3.46 |
+| Auto (predefinita) | -5 st | 4.98 → 3.58 → 3.48 |
 | Auto (predefinita) | +5 st | 3.91 → 2.88 → 2.90 |
 | Auto (predefinita) | +12 st | 5.07 → 4.47 → 4.38 |
 | Phase vocoder, High Quality | -12 st | 7.76 → 5.38 → 5.57 |
-| Phase vocoder, High Quality | -5 st | 3.06 → 3.58 → 3.53 |
+| Phase vocoder, High Quality | -5 st | 3.06 → 3.58 → 3.55 |
 | Phase vocoder, High Quality | +5 st | 6.96 → 2.93 → 2.98 |
 | Phase vocoder, High Quality | +12 st | 18.27 → 4.68 → 4.57 |
 | PSOLA | -12 st | 7.37 → 7.37 → 7.37 |
@@ -347,10 +347,10 @@ Gli errori verso il basso scendono di 3.1–4.5 volte; quelli verso l'alto aumen
 
 | Buchi | 0.3.0 | 0.4.1 | 0.5.0 |
 |---|---|---|---|
-| 144 voci sintetiche, vocali che cambiano, -12 st | 2290 ms in 61 su 144 | 4540 ms in 62 su 144 | 1460 ms in 37 su 144 |
-| 144 voci sintetiche, vocali che cambiano, -5 st | 3000 ms in 68 su 144 | 2560 ms in 68 su 144 | 2080 ms in 53 su 144 |
+| 144 voci sintetiche, vocali che cambiano, -12 st | 2290 ms in 61 su 144 | 4540 ms in 62 su 144 | 1850 ms in 40 su 144 |
+| 144 voci sintetiche, vocali che cambiano, -5 st | 3000 ms in 68 su 144 | 2560 ms in 68 su 144 | 2150 ms in 55 su 144 |
 | VocalSet, vocali e, i, o, u, −12 st | 5450 ms in 45 su 150 | 4750 ms in 55 su 150 | 1880 ms in 27 su 150 |
-| VocalSet, voce soffiata su i, u, −12 st | 1340 ms in 23 su 80 | 1240 ms in 25 su 80 | 650 ms in 16 su 80 |
+| VocalSet, voce soffiata su i, u, −12 st | 1340 ms in 23 su 80 | 1240 ms in 25 su 80 | 620 ms in 15 su 80 |
 
 Voce con un disturbo grave, un'ottava sotto: quota del tempo in cui la banda alta (2.6–4.6 kHz) dista più di 8 dB dall'ideale. Il livello è contro l'armonica più forte.
 
