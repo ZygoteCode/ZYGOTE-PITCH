@@ -100,6 +100,8 @@ private:
         std::vector<double> pvSeveral;  // 1 where the vocoder finds several notes (hybrid blend)
         DelayLine pvSeveralAlign;
         double voicedLevelDb = -120.0;
+        double heldHz = 0.0;            // FIXED NOTE: the last pitch that was sure, and when
+        long long heldTime = 0;
     };
 
     void applyConfig (const Config& c) noexcept;

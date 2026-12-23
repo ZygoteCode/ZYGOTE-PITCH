@@ -85,6 +85,7 @@ namespace
     constexpr double kTrillFill = 0.75;     // lip trills: the floor between their sidebands is partly sidebands
     constexpr double kTrillSweep = 0.03;    // relative change of the pitch over half a frame taken for granted in a lip trill
     constexpr double kHeldSeconds = 0.04;          // average of what a harmonic held on a note reads from the moving voice
+    constexpr double kGainStep = 0.06;             // log: a held note's ratio this far from the gain's renews the gain
     constexpr double kNeper = 8.685889638065035;   // dB per neper
 
     /** sum of e^{-j phi i}, i = a .. b - 1. */
@@ -733,15 +734,15 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
     specOrder = 0;
     bool gated = false;
     const double* gate = nullptr;
-    double f0 = 0.0, confidence = 0.0;
+    double f0 = 0.0, confidence = 0.0, level = 1.0;
     long long f0Time = c;
     if (frameCallback)
     {
         FrameView v;
-        bool renew = (lay.genericStride > 1 ? index % gainFrames == 0 : gainAge == 0) || fresh;
-        if (renew && between)
+        bool renew = (lay.genericStride > 1 ? index % gainFrames == 0 : gainAge == 0) || fresh, several = chordConfirmed;
+        if ((renew && between) || held)
         {
-            // An onset between two frames of the stride: the gain is renewed now only if a voice may start here.
+            // Only the pitch is asked for.
             FrameView p;
             p.numBins = mainBins;
             p.ratio = ratio;
@@ -751,8 +752,20 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
             p.transient = fresh;
             p.tonality = polyTonal;
             p.severalNotes = chordConfirmed;
+            p.targetHz = held ? control.targetHz : 0.0;
+            p.targetAmount = held ? control.targetAmount : 0.0;
             frameCallback (p);
-            renew = voiceMayStart (p.f0Hz, p.f0Confidence, c);
+            // An onset between two frames of the stride: the gain is renewed now only if a voice may start here.
+            if (between)
+                renew = renew && voiceMayStart (p.f0Hz, p.f0Confidence, c);
+            else
+            {
+                // On a held note the ratio jumps with the pitch that is read, and falls back to the plain one where there
+                // is no single voice: the gain must be the one of the ratio used. One made for another ratio raised what
+                // did not move by up to 17 dB, where a note ended and its last resonance was read as a voice.
+                several = several || (p.f0Hz > 0.0 && p.f0Confidence >= 0.5 && ! voice.valid && notOneVoice (p.f0Hz, c));
+                renew = renew || ! voice.valid || std::abs (std::log ((several ? ratio : p.ratio) / gainRatio)) > kGainStep;
+            }
         }
         if (renew)
         {
@@ -783,7 +796,7 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
         v.endTime = t;
         v.transient = fresh;
         v.tonality = harmonicActive ? 0.0 : polyTonal;
-        v.severalNotes = chordConfirmed;
+        v.severalNotes = several;
         v.targetHz = held ? control.targetHz : 0.0;
         v.targetAmount = held ? control.targetAmount : 0.0;
         frameCallback (v);
@@ -791,12 +804,14 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
         {
             onsetClock += (v.ratio - ratio) * (fresh ? (double) (c - before) : (double) hopSize) / fs;
             ratio = v.ratio;
+            level = v.level;
         }
         f0 = v.f0Hz;
         confidence = v.f0Confidence;
         f0Time = v.f0Time;
         if (v.gain != nullptr)
         {
+            gainRatio = ratio;
             residualLimit = v.residualGainLimit;
             rebuild = v.sourceMap != nullptr && ! v.formantsFollow;
             if (rebuild)
@@ -840,7 +855,7 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
     bool done = false, skipped = false;
     const bool periodic = f0 > 0.0 && confidence >= 0.5;
     if (periodic && ! voice.valid)
-        severalNotes = trillWaves < kTrillWaves && (c < voice.chordUntil || ! tracksHarmonic (f0));
+        severalNotes = notOneVoice (f0, c);
     // A rebuilt voice stays harmonic through lip trills: its harmonics carry their modulation along.
     if (periodic && (trillWaves < kTrillWaves || rebuild) && (voice.valid || (c >= voice.blockedUntil && ! severalNotes)))
     {
@@ -904,7 +919,7 @@ void SpectralShifter::processFrame (int channels, const Control& control) noexce
         }
         auto& a = acc[(std::size_t) ch];
         for (int i = 0; i < lay.span; ++i)
-            a[(std::size_t) ((c - half + i) & accMask)] += timeBuffer[(std::size_t) ((i - half) & mask)] * w.synthesis[(std::size_t) i] * spanGate[(std::size_t) i];
+            a[(std::size_t) ((c - half + i) & accMask)] += timeBuffer[(std::size_t) ((i - half) & mask)] * w.synthesis[(std::size_t) i] * spanGate[(std::size_t) i] * level;
     }
     for (int i = 0; i < lay.span; ++i)
         weight[(std::size_t) ((c - half + i) & accMask)] += bank->product[(std::size_t) i] * spanGate[(std::size_t) i] * spanGate[(std::size_t) i];
@@ -962,7 +977,12 @@ bool SpectralShifter::voiceMayStart (double f0, double confidence, long long c) 
     // The conditions of processFrame for a harmonic frame, with no voice going on.
     if (! (f0 > 0.0 && confidence >= 0.5) || (trillWaves >= kTrillWaves && ! rebuild) || c < voice.blockedUntil)
         return false;
-    return ! (trillWaves < kTrillWaves && (c < voice.chordUntil || ! tracksHarmonic (f0)));
+    return ! notOneVoice (f0, c);
+}
+
+bool SpectralShifter::notOneVoice (double f0, long long c) const noexcept
+{
+    return trillWaves < kTrillWaves && (c < voice.chordUntil || ! tracksHarmonic (f0));
 }
 
 bool SpectralShifter::tracksHarmonic (double hz) const noexcept
@@ -1873,18 +1893,24 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
         if (voice.alternates && m > 0 && ((h ^ m) & 1) != 0)
             h += u > h || h < 2 ? 1 : -1; // from the same series: the other one has another level
         const double tone = onMainGrid (formantTone, target * toMain);
-        Complex c (std::exp (tone), 0.0);
+        Complex c (std::exp (tone), 0.0), around = c;
         if (m > 0 && h > 0)
         {
-            const double level = h <= count ? tractLevel (u, count) - harmonicLog[(std::size_t) h - 1] + (still > 0.0 ? still * spreadAt (u) : 0.0) : 0.0;
+            const double level = h <= count ? tractLevel (u, count) - harmonicLog[(std::size_t) h - 1] : 0.0;
             // The alternation belongs to the source: harmonic m has that of harmonic m of the input.
             const double odd = at (voice.oddLevel, m, count) - at (voice.oddLevel, h, count), turn = at (voice.oddPhase, m, count) - at (voice.oddPhase, h, count);
             c = std::polar (std::exp (std::min (level + odd, 3.0) + tone),
                             whole ? m * voice.rotation + (m - h) * voice.turn
                                   : m * voice.rotation + (m - h) * voice.turn + turn + tractPhase (u, count, f0Hz) - tractPhase (h, count, f0Hz));
+            around = c;
+            // Only the harmonic is brought to the level it has on the note. Where the pitch was misread for a moment its
+            // line is almost empty and the gain large, while what lies around it holds the energy: raised as much, it
+            // came out seven times too loud.
+            if (still > 0.0 && h <= count)
+                c *= std::exp (std::min (level + odd + still * spreadAt (u), 3.0) - std::min (level + odd, 3.0));
             if (still > 0.0 && ! whole && h <= count && m < (int) heldLevel.size())
             {
-                const double own = std::min (level + odd, 3.0) + harmonicLog[(std::size_t) h - 1], phase = tractPhase (u, count, f0Hz) + at (voice.oddPhase, m, count);
+                const double own = std::min (level + odd + still * spreadAt (u), 3.0) + harmonicLog[(std::size_t) h - 1], phase = tractPhase (u, count, f0Hz) + at (voice.oddPhase, m, count);
                 auto& meanLevel = heldLevel[(std::size_t) m];
                 auto& meanPhase = heldPhase[(std::size_t) m];
                 const double follow = m < voice.heldCount ? voice.heldFollow : 1.0; // one that was not there starts as read
@@ -1935,6 +1961,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
         }
         auto& e = rebuildValue[(std::size_t) m];
         e.c = c;
+        e.around = around;
         e.lo = lo;
         e.hi = hi;
         e.h = h;
@@ -2007,7 +2034,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
         for (int m = 0; m < made; ++m)
         {
             const auto& e = rebuildValue[(std::size_t) m];
-            const Complex c = e.c;
+            const Complex c = e.c, around = e.around;
             for (int k = e.lo; k <= e.hi; ++k)
             {
                 const auto& r = rebuildRead[(std::size_t) k];
@@ -2030,7 +2057,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 }
                 if (r.turned)
                     v *= r.turn;
-                o[(std::size_t) k] += v * c;
+                o[(std::size_t) k] += v * around;
             }
             if (e.partial)
             {

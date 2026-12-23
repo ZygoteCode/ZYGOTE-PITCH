@@ -1018,6 +1018,52 @@ TEST_CASE ("FIXED NOTE holds a singing voice on the note, with every engine", "[
     CHECK (half.first < 40.0); // half the way there, with half of the 60 cents of vibrato
 }
 
+TEST_CASE ("A held note does not burst where a note ends and the pitch read jumps", "[zipta][note][level]")
+{
+    // Between two notes the tracker reads what still rings, here a voice at 742 Hz that dies away: from one frame to the
+    // next the way to the note is three times as long. The gain made for the ratio before raised it to 3-8 times the input,
+    // and three times as many harmonics at full level did the rest.
+    const auto quality = GENERATE (QualityMode::Balanced, QualityMode::LowLatency);
+    const double note = GENERATE (40.0, 46.0, 53.0);
+    const bool unequal = GENERATE (false, true);
+    const int n = (int) (2.2 * kFs), first = (int) (0.9 * kFs), second = (int) (1.25 * kFs);
+    Signal x ((std::size_t) n, 0.0);
+    const auto low = vowel (kFs, 0.9, 256.0, kVowelA, 0.3), ring = vowel (kFs, 0.35, 742.0, kVowelA, 0.2), next = vowel (kFs, 0.95, 200.0, kVowelA, 0.3);
+    auto edge = [] (int i, int length) { return std::min (1.0, (double) std::min (i, length - 1 - i) / 480.0); };
+    for (int i = 0; i < first; ++i)
+        x[(std::size_t) i] += low[(std::size_t) i] * edge (i, first);
+    for (int i = 0; i < (int) (0.35 * kFs); ++i)
+        x[(std::size_t) (first - 240 + i)] += ring[(std::size_t) i] * std::exp (-i / (0.12 * kFs));
+    for (int i = second; i < n; ++i)
+        x[(std::size_t) i] += next[(std::size_t) (i - second)] * edge (i - second, 2 * n);
+    double peak = 0.0;
+    for (double v : x)
+        peak = std::max (peak, std::abs (v));
+
+    auto p = modeDefaults (ProcessingMode::Vocal);
+    p.quality = quality;
+    p.autoLevel = false;
+    p.fixedNote = true;
+    p.fixedPitch = note;
+    ZiptaProcessor z;
+    z.setParameters (p);
+    z.prepare (kFs, 256, 2);
+    auto left = toFloat (x), right = left;
+    if (unequal)
+        for (std::size_t i = right.size(); i-- > 20;)
+            right[i] = 0.4f * right[i - 20];
+    double out = 0.0;
+    for (int i = 0; i + 256 <= n; i += 256)
+    {
+        float* c[2] = { left.data() + i, right.data() + i };
+        z.process (c, 2, 256);
+        for (int k = 0; k < 256; ++k)
+            out = std::max (out, (double) std::max (std::abs (c[0][k]), std::abs (c[1][k])));
+    }
+    INFO ((quality == QualityMode::Balanced ? "Balanced" : "Low Latency") << ", note " << note << (unequal ? ", unequal channels" : "") << ": peak " << out / peak << " times the input's");
+    CHECK (out < 2.0 * peak);
+}
+
 TEST_CASE ("Low Latency holds the note too, and consonants pass", "[zipta][note][latency]")
 {
     auto x = singing (196.0, 1.6);

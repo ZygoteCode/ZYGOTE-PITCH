@@ -13,6 +13,7 @@ namespace
     constexpr double kBypassFadeS = 0.020;
     constexpr double kConfigFadeS = 0.030;
     constexpr double kWeightTauS = 0.050;
+    constexpr double kHeldGapSeconds = 0.06, kHeldAperiodicity = 0.75; // FIXED NOTE stays through a gap this short that is no noise
     constexpr double kGranularWindowMs = 22.0;
     constexpr double kGranularMinDelayMs = 1.5;
 
@@ -235,8 +236,26 @@ void ZiptaProcessor::setupStream (Stream& s, int index) noexcept
         v.f0Hz = e.voiced ? e.f0Hz : 0.0;
         v.f0Confidence = e.voiced ? e.confidence : 0.0;
         v.f0Time = e.describes;
-        if (e.voiced && e.confidence >= 0.5 && ! v.severalNotes)
-            v.ratio = heldRatio (v.ratio, e.f0Hz, v.targetHz, v.targetAmount);
+        if (v.targetAmount > 0.0 && ! v.severalNotes)
+        {
+            // Where the pitch is uncertain for a moment, between two notes or in a rough stretch, the voice stays on the
+            // note: at its own pitch for a frame or two it would chirp. Noise has no pitch to hold and passes as it is.
+            if (e.voiced && e.confidence >= 0.5)
+            {
+                st.heldHz = e.f0Hz;
+                st.heldTime = v.centreTime;
+            }
+            const bool holds = st.heldHz > 0.0 && v.centreTime - st.heldTime < (long long) (kHeldGapSeconds * fs)
+                               && (v.centreTime == st.heldTime || e.aperiodicity < kHeldAperiodicity);
+            if (holds)
+            {
+                // A rebuilt voice has as many harmonics under its envelope as its pitch allows: the power goes with
+                // 1 / ratio. The voice wanders by octaves around the note, the level must not.
+                const double plain = v.ratio;
+                v.ratio = heldRatio (plain, st.heldHz, v.targetHz, v.targetAmount);
+                v.level = std::pow (v.ratio / plain, 0.5 * params.preserve);
+            }
+        }
         if (v.gain == nullptr)
             return;
         const bool voiced = e.voiced && ! v.severalNotes;
@@ -307,6 +326,8 @@ void ZiptaProcessor::applyConfig (const Config& c) noexcept
         st.gr.reset();
         st.src.reset(); // keeps the trackers on the engines' time base
         st.voicedLevelDb = -120.0;
+        st.heldHz = 0.0;
+        st.heldTime = 0;
         for (int ch = 0; ch < kMaxChannels; ++ch)
         {
             st.pvAlign[(std::size_t) ch].reset();

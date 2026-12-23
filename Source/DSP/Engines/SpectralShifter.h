@@ -69,7 +69,8 @@ public:
         double ratio = 1.0;
         double formantRatio = 1.0;            // passed through from the caller
         double targetHz = 0.0;                // a note the output is held on (0 = none), and how much of the way there:
-        double targetAmount = 0.0;            // the callback turns ratio into the one that takes f0Hz to it (heldRatio)
+        double targetAmount = 0.0;            // the callback turns ratio into the one that takes f0Hz to it (heldRatio),
+        double level = 1.0;                   // and sets the gain of the whole frame that keeps the power of the input
         long long centreTime = 0;             // input time of the frame's reference
         long long endTime = 0;                // input time of the newest sample
         double levelPower = 0.0;              // mean power within the span
@@ -226,6 +227,7 @@ private:
     [[nodiscard]] double refineF0 (double hz, int bins) const noexcept;
     [[nodiscard]] bool tracksHarmonic (double hz) const noexcept;
     [[nodiscard]] bool voiceMayStart (double f0, double confidence, long long c) const noexcept;
+    [[nodiscard]] bool notOneVoice (double f0, long long c) const noexcept;
     void describeTract (int count, int channels, double f0Hz) noexcept;
     struct OddStats { double mean = 0.0, spread = 0.0, present = 1.0; };
     [[nodiscard]] OddStats oddAgainstEven (int count, double f0Hz) const noexcept;
@@ -293,10 +295,11 @@ private:
     std::array<double, kMaxPartials + 1> harmonicSpread {}; // held note: what the voice's movement spread around harmonic h (ln)
     std::array<double, 512> heldLevel {}, heldPhase {};  // held note: averaged tract at output harmonic m (ln, radians)
     struct RebuildRead { int from = -1; bool noise = false, fill = false, turned = false; Complex turn {}; }; // per output bin of a rebuilt voice
-    struct RebuildValue { Complex c {}, turn {}; double target = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
+    struct RebuildValue { Complex c {}, around {}, turn {}; double target = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
     std::vector<RebuildRead> rebuildRead;
     std::vector<RebuildValue> rebuildValue;
     int mainBins = 0;
+    double gainRatio = 1.0;                  // the ratio the gain was made for
     int gainFrames = 1, gainAge = 0;         // frames per renewal of the gain
 
     std::vector<Peak> peaks;
