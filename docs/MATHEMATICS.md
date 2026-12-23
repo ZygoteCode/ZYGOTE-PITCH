@@ -183,11 +183,11 @@ armoniche alte hanno fasi proprie, salta di decine di cents da un frame all'altr
   - *armoniche deboli tra due formanti lontane* (/i/ a 220 Hz: 30–40 dB sotto la più forte tra 270 e 2290 Hz). Un'armonica sotto il
     3 % della più forte manca solo se non supera di 10 dB la potenza media del terzo centrale delle lacune ai suoi lati: nel posto
     di una nota che non c'è si trova lo stesso rumore che accanto;
-  - *ciò che sta sotto la fondamentale:* il rombo del fiato sul microfono o della stanza, il ronzio di rete, il fiato che risuona sulla
-    prima formante di una /i/ o /u/ acuta. Un'altra nota ha armoniche proprie anche tra quelle della voce, quindi si guardano solo
-    le lacune sopra la fondamentale;
-  - *un terzo dell'altezza:* sopra un rombo il tracker può leggere tre periodi come uno. Una voce in corso non gli crede, e una che
-    comincia triplica la griglia se dal quarto posto in su ci sono solo multipli di tre (le altre sotto il 4 %).
+  - *ciò che sta sotto la fondamentale:* il rombo del fiato sul microfono o della stanza e il ronzio di rete, sotto 160 Hz, non contano
+    mai. Tra 160 e 350 Hz può risuonare il fiato sulla prima formante di una /i/ o /u/ acuta: non conta se tra le armoniche più in alto
+    non c'è nulla (sotto −25 dB), perché un'altra nota e gli impulsi di un fry hanno parziali anche lì;
+  - *un terzo dell'altezza:* sopra un rombo o un ronzio il tracker può leggere tre periodi come uno. La voce in corso non gli crede se tra
+    le sue armoniche non c'era nulla. In un fry i parziali ai terzi ci sono, e il tracker ha ragione.
 - **Trilli:** livello in dB (finestre di Hann di 21 ms, ogni 5.3 ms) filtrato a 15–40 Hz; sei semionde consecutive di 10–45 ms
   oltre 1.2 dB. Su VocalSet: 82 % dei lip trill, 0.2–0.6 % del canto normale, 3.5 % del parlato. La f0 oscilla con le
   labbra dentro il frame e il modo generico la segue meglio (errore di pitch 17 → 9.5 cents).

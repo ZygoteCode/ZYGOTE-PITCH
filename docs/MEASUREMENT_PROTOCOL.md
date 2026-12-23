@@ -149,6 +149,11 @@ proprio quello.
   tasti MIDI. Quota dei frame entro 25 cents, colpi che l'ingresso non ha, picco contro quello dell'ingresso. Il contatore dei
   colpi conta anche gli impulsi di una voce grave, quando il periodo supera i 9 ms e tra l'uno e l'altro c'è silenzio.
 
+**Registrazione per registrazione.** `Analysis/Python/compare_each.py vecchia nuova` elenca, per ogni misura, i casi che peggiorano e che
+migliorano oltre un passo minimo. I comparatori giudicano mediane, e una mediana nasconde una registrazione in cui una nota si perde: nella
+0.5.0 una regola nuova triplicava l'altezza di una nota morbida per 0.35 s e teneva un fry sulla griglia sbagliata, e nessuna mediana
+lo segnalava. Non dà un verdetto: ogni caso in cima all'elenco va aperto.
+
 ## 10. Test d'ascolto (non ancora svolti)
 
 Proposta per le prossime versioni, dalle note di ricerca:

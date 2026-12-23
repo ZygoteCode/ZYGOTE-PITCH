@@ -947,8 +947,8 @@ quattro difetti, uno nato con la 0.4.0 e tre più vecchi. Tutti fanno uscire la 
 |---|---|---|
 | /i/, /e/ a 220 Hz: −80 dB sopra 2.6 kHz a −12 st, −36 a −5 (dalla 0.4.0) | armoniche 30–40 dB sotto la più forte tra due formanti lontane prese per le armoniche mancanti di un accordo | manca solo ciò che non supera di 10 dB le lacune accanto |
 | Cali di 9–17 dB per 10–20 ms mentre la vocale cambia, voci gravi | la formante che passa sulle armoniche forti ne gira la fase: altezza letta male di 30 cents | seconda lettura, che conta di più le armoniche alte |
-| Rombo, ronzio, fiato sotto la fondamentale: banda alta persa per un terzo del tempo | un parziale forte sotto la fondamentale passava per una seconda nota | si guardano solo le lacune sopra la fondamentale |
-| Lo stesso, con il tracker che legge un terzo dell'altezza | tre periodi letti come uno sopra il rombo | la voce in corso non gli crede; una che comincia triplica la griglia |
+| Rombo, ronzio, fiato sotto la fondamentale: banda alta persa per un terzo del tempo | un parziale forte sotto la fondamentale passava per una seconda nota | sotto 160 Hz non conta; tra 160 e 350 Hz solo se c'è qualcosa anche tra le armoniche |
+| Lo stesso, con il tracker che legge un terzo dell'altezza | tre periodi letti come uno sopra il rombo | la voce in corso non gli crede se tra le sue armoniche non c'era nulla |
 
 Risultati (`vowel_eval.py`), un'ottava sotto, 0.3.0, 0.4.1 e 0.5.0:
 
@@ -969,6 +969,13 @@ tutto il beneficio. La mediana tra le due letture e il valore atteso rendeva neu
 voci gravi (buchi a 110 Hz 10 → 210 ms). Misurate le distribuzioni, il segnale c'era: dove le due letture differiscono, in una voce
 pulita la seconda sta a 2 cents dal valore atteso (mediana; 13 al 95 %), nel parlato roco a 25. Creduta entro 6–12 cents, anche nella media degli
 ultimi 50 ms, lascia il parlato come nella 0.4.1 (+0.01 ± 0.09) e tiene tutto il resto.
+
+**Le regole sul rombo erano troppo larghe, e le mediane non lo dicevano.** La prima versione ignorava tutto ciò che sta sotto la fondamentale, non
+credeva mai a un tracker che legge un terzo e triplicava la griglia di una voce che comincia con soli multipli di tre dal quarto posto in su.
+I comparatori: nessuna segnalazione. Registrazione per registrazione (`compare_each.py`) sono usciti due guasti: una nota morbida a 450 Hz,
+con la terza armonica sulla seconda formante, triplicata per 0.35 s (+1900 cents), e un fry in Low Latency agganciato alla griglia sbagliata
+(inviluppo da 3.8 a 10.7 dB). La terza regola è stata tolta: non serviva. Le altre due valgono solo se tra le armoniche non c'è nulla, tranne
+sotto 160 Hz, dove c'è solo rombo e ronzio.
 
 ### 3. Nota fissa e glide
 
@@ -1011,5 +1018,4 @@ Le 22 segnalazioni contro la 0.3.0 sono le stesse della 0.4.1 (punto 8 di quel r
 del vocoder in High Quality passano da 2 a 5 senza che ne nasca uno: agli stessi millisecondi, gli stessi impulsi di note belt stanno 25.2–25.9 dB
 sopra la mediana invece di 24.7–25.5, e la soglia del contatore è 25.
 
-**Come è stato misurato.** Motore: il binario valutato e quello pubblicato danno uscite identiche al bit (308 render), perché l'ultima modifica riguarda solo la
-nota tenuta. Le righe di PSOLA e del granulare vengono dalla 0.4.1 (160 render su 160 identici). La CPU non è stata rimisurata.
+**Come è stato misurato.** Il motore valutato è quello pubblicato. Le righe di PSOLA e del granulare vengono dalla 0.4.1 (160 render su 160 identici). La CPU non è stata rimisurata.
