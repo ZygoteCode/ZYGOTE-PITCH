@@ -260,6 +260,7 @@ Written in Italian, like the rest of the project documentation.
 | [Architecture](docs/ARCHITECTURE.md) | Layers, the nine ZIPTA engines in the code, real-time contract |
 | [Measurement protocol](docs/MEASUREMENT_PROTOCOL.md) | What is tested and why |
 | [Research](docs/RESEARCH.md) | Products, literature, user complaints and the decisions taken ([full report](docs/research/reports/Pitch%20shifting%20e%20formanti.md)) |
+| [Neural study](docs/NEURAL_STUDY.md) | Where small networks or an assistant would raise the quality, and where not (study only, nothing implemented) |
 | [Development log](docs/DEVELOPMENT_LOG.md) | Measurements behind each decision, including the failed hypotheses |
 | [Roadmap](docs/ROADMAP.md) | Status and next steps |
 | [Changelog](CHANGELOG.md) | English |

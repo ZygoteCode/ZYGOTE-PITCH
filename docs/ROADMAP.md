@@ -25,6 +25,8 @@ Stato per area di lavoro della specifica. "Fatto" significa implementato e coper
 
 ## Prossimi passi
 
+0. **Intelligenza artificiale:** studio fatto il 26 dicembre 2026, niente di deciso né di scritto in codice. Dove serve, dove no e che cosa misurare prima:
+   [`NEURAL_STUDY.md`](NEURAL_STUDY.md).
 1. **Test d'ascolto** MUSHRA su materiale reale con licenza permissiva (VocalSet, già usato per le misure),
    confrontando i motori e baseline esterne usate solo per A/B.
 2. **Confronto con i concorrenti** sulle stesse misure (segnali con ideale noto, canto registrato, latenza, CPU): dice dove
