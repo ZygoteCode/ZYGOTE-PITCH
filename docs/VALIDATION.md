@@ -407,7 +407,117 @@ Registrazioni (canto VocalSet, parlato PTDB-TUG), note a −7, 0 e +5 semitoni d
 
 I colpi del canto a −7 st vengono, tranne uno, da una sola registrazione belt tenuta su 110 Hz: distano sempre periodi interi della nota. Sono gli impulsi di una voce grave, che il contatore prende per colpi quando tra l'uno e l'altro c'è silenzio.
 
-## 9. Limiti di questa validazione
+## 9. Pagina VOICE (0.6.0)
+
+Spenta, l'uscita è quella della 0.5.0 bit per bit (308 render): le sezioni 1–8 valgono anche per la 0.6.0. Metodo nel protocollo di misura, sezione 10.
+
+### Modello della voce, quattro cantanti mai sentiti
+
+Errore sistematico a metà tra le armoniche (dB), voci acute ricavate da note gravi:
+
+| Materiale, altezza | | Tutto | sotto 1 kHz | 1–2 kHz | 2–5 kHz | nuova fondamentale |
+|---|---|---|---|---|---|---|
+| canzoni, 200–300 Hz | 0.5.0 | 2.17 | 2.55 | 2.86 | 1.70 | 4.8 |
+| canzoni, 200–300 Hz | voce generale | 2.11 | 2.63 | 2.48 | 1.77 | 6.7 |
+| canzoni, 200–300 Hz | impronta | 2.04 | 2.28 | 2.69 | 1.64 | 5.0 |
+| canzoni, 300–420 Hz | 0.5.0 | 2.89 | 3.31 | 2.67 | 2.87 | 5.2 |
+| canzoni, 300–420 Hz | voce generale | 2.75 | 2.54 | 2.47 | 2.88 | 5.3 |
+| canzoni, 300–420 Hz | impronta | 2.52 | 2.41 | 2.89 | 2.41 | 4.8 |
+| canzoni, 420–560 Hz | 0.5.0 | 4.10 | 4.20 | 2.75 | 4.69 | 12.6 |
+| canzoni, 420–560 Hz | voce generale | 3.97 | 4.88 | 2.08 | 4.61 | 8.0 |
+| canzoni, 420–560 Hz | impronta | 2.85 | 4.38 | 2.18 | 2.91 | 7.7 |
+| vocali, 200–300 Hz | 0.5.0 | 3.06 | 5.54 | 2.64 | 1.71 | 6.4 |
+| vocali, 200–300 Hz | voce generale | 2.65 | 4.25 | 2.04 | 2.06 | 6.3 |
+| vocali, 200–300 Hz | impronta | 2.75 | 4.41 | 2.08 | 2.15 | 5.8 |
+| vocali, 300–420 Hz | 0.5.0 | 3.18 | 6.22 | 2.97 | 2.40 | 8.6 |
+| vocali, 300–420 Hz | voce generale | 2.83 | 4.90 | 2.72 | 2.36 | 8.6 |
+| vocali, 300–420 Hz | impronta | 2.79 | 5.21 | 2.48 | 2.26 | 7.5 |
+| vocali, 420–560 Hz | 0.5.0 | 4.34 | 7.37 | 3.82 | 4.12 | 15.2 |
+| vocali, 420–560 Hz | voce generale | 3.95 | 7.19 | 3.01 | 3.90 | 9.0 |
+| vocali, 420–560 Hz | impronta | 3.39 | 5.56 | 2.57 | 3.49 | 9.2 |
+
+### VOICE PRINT nel plug-in, un'ottava sotto
+
+Registrazioni di due cantanti mai sentiti dal modello (24 brani, 48 voci). Tra parentesi l'errore dei singoli istanti, che contiene stanza e fiato.
+
+| Voce a | | Nuova fondamentale: errore (media) | Nuove armoniche, 250 Hz – 5 kHz |
+|---|---|---|---|
+| 180–300 Hz | 0.5.0 | 7.2 dB (-3.9) | 3.90 dB (5.4) |
+| 180–300 Hz | voce generale | 5.2 dB (+2.3) | 3.91 dB (5.2) |
+| 180–300 Hz | impronta | 4.4 dB (+2.0) | 3.69 dB (5.1) |
+| 300–420 Hz | 0.5.0 | 9.1 dB (+2.7) | 5.30 dB (7.0) |
+| 300–420 Hz | voce generale | 9.9 dB (+6.5) | 4.82 dB (6.6) |
+| 300–420 Hz | impronta | 7.2 dB (+2.5) | 4.41 dB (6.2) |
+| 420–700 Hz | 0.5.0 | 12.7 dB (-8.3) | 6.90 dB (9.1) |
+| 420–700 Hz | voce generale | 6.0 dB (-1.4) | 6.17 dB (8.4) |
+| 420–700 Hz | impronta | 5.2 dB (-1.8) | 4.99 dB (7.7) |
+
+### BREATH PULSE
+
+Indice del battito del fiato (0 = fruscio fermo), mediana su 80 registrazioni:
+
+| Voci a | 3–6 kHz | 6–10 kHz |
+|---|---|---|
+| 100–160 Hz, per natura | 0.39 | 0.55 |
+| 160–230 Hz, per natura | 0.22 | 0.42 |
+| 230–320 Hz, per natura | 0.21 | 0.31 |
+| 320–420 Hz, per natura | 0.19 | 0.17 |
+| 420–560 Hz, per natura | 0.08 | 0.06 |
+
+| Trasposizione, da | 3–6 kHz: spento → acceso (voci vere lì) | 6–10 kHz |
+|---|---|---|
+| −12 st, 160–230 Hz | 0.45 → 0.45 | 0.57 → 0.57 |
+| −12 st, 230–320 Hz | 0.40 → 0.40 (0.39) | 0.49 → 0.49 (0.55) |
+| −12 st, 320–420 Hz | 0.37 → 0.37 (0.22) | 0.40 → 0.40 (0.42) |
+| −5 st, 160–230 Hz | 0.17 → 0.29 (0.39) | 0.37 → 0.45 (0.55) |
+| −5 st, 230–320 Hz | 0.09 → 0.18 (0.22) | 0.16 → 0.29 (0.42) |
+| −5 st, 320–420 Hz | 0.06 → 0.12 (0.21) | 0.14 → 0.22 (0.31) |
+| +5 st, 160–230 Hz | 0.01 → 0.13 (0.21) | 0.09 → 0.23 (0.31) |
+| +5 st, 230–320 Hz | 0.02 → 0.08 (0.19) | 0.03 → 0.14 (0.17) |
+| +5 st, 320–420 Hz | 0.01 → 0.09 (0.08) | 0.01 → 0.06 (0.06) |
+| +12 st, 160–230 Hz | 0.01 → 0.08 (0.19) | 0.02 → 0.13 (0.17) |
+| +12 st, 230–320 Hz | −0.00 → 0.05 (0.08) | 0.01 → 0.07 (0.06) |
+| +12 st, 320–420 Hz | 0.03 → 0.04 | −0.01 → −0.01 |
+
+Voci sintetiche con un battito noto (test automatici): a −5 semitoni 0.00 spento, 0.40 acceso, 0.44 l'ideale; a +5 semitoni 0.02, 0.28, 0.29.
+
+### Tutto il resto, con le manopole accese
+
+34 registrazioni (canto e parlato):
+
+| | | Frame giusti | Altezza sbagliata | Cents | Colpi | Fiato contro l'ingresso |
+|---|---|---|---|---|---|---|
+| −12 st | spento | 6689 | 71 | 2.6 | 0 | +3.5 dB |
+| −12 st | VOICE PRINT | 6803 | 74 | 2.7 | 0 | +3.5 dB |
+| −12 st | BREATH PULSE | 6689 | 71 | 2.6 | 0 | +3.5 dB |
+| −12 st | tutte e due | 6803 | 74 | 2.7 | 0 | +3.5 dB |
+| −5 st | spento | 8233 | 40 | 2.5 | 1 | −0.2 dB |
+| −5 st | VOICE PRINT | 8301 | 46 | 2.9 | 1 | −0.2 dB |
+| −5 st | BREATH PULSE | 8244 | 43 | 2.5 | 1 | −0.1 dB |
+| −5 st | tutte e due | 8306 | 49 | 2.9 | 1 | −0.0 dB |
+| +5 st | spento | 9093 | 71 | 3.4 | 0 | −1.2 dB |
+| +5 st | VOICE PRINT | 9097 | 75 | 4.4 | 0 | −1.0 dB |
+| +5 st | BREATH PULSE | 9051 | 61 | 3.4 | 0 | −0.5 dB |
+| +5 st | tutte e due | 9061 | 67 | 4.2 | 0 | −0.4 dB |
+| +12 st | spento | 8816 | 155 | 5.4 | 0 | −1.2 dB |
+| +12 st | VOICE PRINT | 8816 | 154 | 5.4 | 0 | −1.2 dB |
+| +12 st | BREATH PULSE | 8762 | 151 | 5.3 | 0 | −1.1 dB |
+| +12 st | tutte e due | 8760 | 157 | 5.4 | 0 | −1.1 dB |
+
+Con VOICE PRINT l'altezza letta oscilla mezzo cent o uno in più. Non è un difetto: su 15 voci sintetiche con vibrato la trasposizione ideale si legge a 3.1 e 3.9 cents (−5 e +5 semitoni), la 0.5.0 a 2.0, con
+l'impronta a 2.2 e 2.7. Le armoniche seguono di più le formanti che attraversano, come in una voce vera.
+
+Le altre suite con tutte e due accese e la voce generale (`voice_eval.py`, mediane a −12 / −5 / +5 / +12): inviluppo delle voci sintetiche 1.4 / 1.6 / 2.0 / 0.3 → 1.6 / 1.7 / 1.4 / 0.3 dB, fiato contro l'ideale
+−0.4 / −1.8 / +0.1 / +0.4 → +1.0 / −1.7 / +2.0 / +0.2 dB, voci roche invariate entro 0.1 dB, parlato roco entro 0.4 dB (39 frasi).
+
+Buchi della banda alta (sezione 8) con tutte e due: voci sintetiche 1850 → 1730 ms a −12 e 2150 → 2040 a −5; canto registrato 1880 → 1630 ms; registrazioni soffiate 620 → 240 ms.
+
+### TASTE
+
+Ottanta ascoltatori simulati (test automatici), trecento nella prova di progetto: dopo otto risposte la distanza mediana dalla regolazione preferita scende da 1.7 a 0.7 passi appena
+udibili, nel decimo peggiore da 2.7 a 1.5. Con coppie a caso si ferma a 1.05.
+
+## 10. Limiti di questa validazione
 
 - Le sezioni 1–3 usano segnali sintetici; quelle su registrazioni (fase e volume in 5, voce in 6, tracciamento in 7) dataset non inclusi nel repository. Nessun test d'ascolto è stato svolto.
 - Le misure non sostituiscono un giudizio percettivo: un errore basso di pitch o di inviluppo non esclude artefatti udibili (phasiness, attacchi ammorbiditi).

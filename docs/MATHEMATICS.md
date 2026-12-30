@@ -204,7 +204,7 @@ una voce: il guadagno arrivava al suo limite e l'errore sulle voci sintetiche er
 - **Livello:** `L_h = ln |A_h|` dalle ampiezze dei minimi quadrati, cubica di Catmull-Rom in `h`: `E(u)`, esatta a ogni
   armonica. Un'armonica in una valle conta al massimo 30 dB sotto le vicine e 90 dB sotto la più forte (la cubica non deve
   rimbalzare). Sotto la prima armonica `E(u) = L_1 + ln u`: la voce scende di 6 dB per ottava (radiazione dalle labbra), e
-  un'ottava sotto la nuova fondamentale ha 6 dB meno della vecchia.
+  un'ottava sotto la nuova fondamentale ha 6 dB meno della vecchia. Con VOICE PRINT tra le armoniche e sotto la prima parla il modello della voce (4.9).
 - **Fase:** `φ_h = h Θ + h λ + ψ_min(h f0) + ε_h`. `Θ` è la fase della fondamentale avanzata con `f0`; `λ` il ritardo
   (passo medio di fase da un'armonica alla successiva, seguito con continuità tra i frame); `ψ_min` la fase minima
   dell'inviluppo (cepstrum piegato su 2^11 punti a 48 kHz); `ε_h` il resto, interpolato per la via più corta. In
@@ -334,6 +334,35 @@ forma pubblicata: modifica della durata di `r` con integrazione a heap del gradi
 `1/r`. Errore di forma 68–100° con il gradiente temporale dal modulo e 32–98° dalla fase, come il vocoder della 0.1.1
 (62–128°): ricostruisce la fase dal modulo, e il modulo di armoniche risolte non contiene le relazioni di fase della
 voce. Non è stato adottato.
+
+#### 3.1.10 Respiro a tempo, BREATH PULSE (0.6.0)
+
+Il respiro di una voce è rumore che si gonfia a ogni periodo (Mehta e Quatieri 2005, 2006); un rumore fermo l'orecchio lo prende per una sorgente
+separata (Hermes 1991). Il rumore riletto nelle lacune con fasi nuove (3.1.5) è fermo.
+
+**Quanto si gonfia.** Rumore con potenza `1 + 2 Re(c e^{jφ(t)})`, `φ` la fase degli impulsi: `c` è l'indice, tra 0 e 1. Un rumore così è
+correlato con sé stesso una fondamentale più in là:
+
+`E[R(k + f0) R*(k)] = c e^{jφ} W₂(δ) E|R|²`,
+
+con `W₂` la trasformata di `w_a²` e `δ` lo scarto tra la fondamentale e un numero intero di bin. I centri di due lacune vicine distano proprio una
+fondamentale e contengono solo respiro: da lì si legge `c`, in quattro bande (0.3–1.5, 1.5–3, 3–6, 6–10 kHz), media su 0.25 s, ogni coppia pesata
+con le armoniche accanto, solo dove il vibrato non spazza le lacune. `φ` è riferita agli impulsi **della stessa banda**: il passo medio di fase da
+un'armonica alla successiva, tolti il giro della fondamentale, il ritardo e la fase minima del tratto. Con il solo ritardo delle armoniche gravi si
+perdeva metà dell'effetto sulle registrazioni.
+
+**In uscita** ogni bin di rumore tiene il modulo che ha e prende una fase nuova con la correlazione giusta: se `N(k)` sono fasi a caso,
+
+`T(k) = [N(k) + b N(k − r f0) + b* N(k + r f0)] / √(1 + 2|b|²)`,  `c = 2b / (1 + 2|b|²)`,
+
+moltiplicato per la fase dei nuovi impulsi, `(k / r f0)·(Θ + D) + ψ_min + u λ`, che avanza con continuità da un'armonica alla successiva. Una fase costante
+per armonica saltava proprio a metà lacuna, dove il respiro si sente, e lì annullava tutto. `c` è moltiplicato per 1.6: i moduli a caso ne tolgono
+`π/4`, una fondamentale che non è un numero intero di bin 1.09, la lettura 1.15 (voci sintetiche di indice noto). Con due canali il rumore tiene
+la differenza di fase e di livello che ciascuno ha rispetto alla somma.
+
+**Dove non serve.** Il rumore copiato con la rotazione della sua armonica si gonfia già: un'ottava sotto, e in Low Latency scendendo, l'uscita ha
+l'indice di una voce vera. BREATH PULSE lavora dunque da −7.5 semitoni in su (in Low Latency solo salendo), mai nei frame attraversati da un
+attacco né nei lip trill. La quantità è una dissolvenza a potenza costante tra il rumore di prima e questo.
 
 ### 3.2 TD-PSOLA
 
@@ -561,6 +590,43 @@ ritardato e segnale trasposto passano per la ponderazione K di ITU-R BS.1770 e p
 Con tutto a zero (pitch, formanti, LFO) l'uscita è l'ingresso ritardato in ogni modalità e motore. Fino alla 0.2.0 PSOLA, e
 con essa la modalità predefinita, restituiva la stessa forma d'onda spostata di una frazione di periodo.
 
+### 4.9 Che cosa c'è tra le armoniche: modello della voce e VOICE PRINT (0.6.0)
+
+Una voce trasposta chiede l'inviluppo a frequenze in cui la nota cantata non ha armoniche. Un'ottava sotto, metà delle armoniche nuove cade a metà strada
+tra due vecchie: a 440 Hz l'una dista 220 Hz dalla più vicina, e una formante è larga 60–150. La cubica di 3.1.5 lì tira a indovinare: su voci acute di cui la verità è
+nota sbaglia di 4–7 dB, e la nuova fondamentale (regola dei 6 dB per ottava) di 7–13.
+
+**Modello.** Livelli `y_h` delle armoniche `h f0`, in dB, su una griglia mel di 96 nodi tra 80 Hz e 9 kHz:
+
+`y_h = g + μ_k(h f0) + L_k(h f0) z + e`,  `z ~ N(0, I₆)`,  `e ~ N(0, ψ_k(h f0))`,  `k` una di 25 forme.
+
+È una mistura di analizzatori fattoriali (Ghahramani e Hinton 1996). Ciò che sta tra le armoniche è un dato mancante: i passi EM restano in forma chiusa, e
+bastano voci di ogni altezza, perché melodia e vibrato portano le armoniche ovunque. Il guadagno `g` è ignoto (100 dB). Media e fattori hanno un prior
+gaussiano liscio in frequenza: dove una forma non è mai stata sentita torna alla curva comune. Dati: VocalSet, 16 cantanti, vocali e canzoni, letti dal motore
+stesso (`zpitch_harmonics`); quattro cantanti restano fuori ed esaminano il modello. 38 400 letture, 20 passi, meno di tre minuti di processore: nessuna discesa del
+gradiente (`Analysis/Python/voice_model.py`, tabelle in `VoiceModelData.inc`).
+
+**Lettura, in ogni frame.** Per ogni forma, con `A` le righe `[1, L_k]` alle armoniche e `P = diag(1/ψ_k)`: `V = (A'PA + diag(10⁻⁴, 1…1))⁻¹`, `ẑ = V A'P(y − μ_k)`, e la
+verosimiglianza esatta. La vocale del frame prima probabilmente continua (memoria di 0.2 s sulle quote). Attesa: `M(f) = Σ_k p_k [μ_k(f) + L_k(f) ẑ_k]`, mediata su
+60 ms. Sono 25 sistemi 7 × 7.
+
+**Curva.** Con `C[·]` la cubica attraverso le armoniche, a `u = f / f0`:
+
+`E(u) = C[y](u) + q · { M(u f0) − C[M](u) − 0.3 b(u)² · (C[y](u) − C[M](u) − ḡ) }`,  `b = 4x(1 − x)`, `x` la parte frazionaria di `u`.
+
+- Alle armoniche è esatta: ciò che la voce mostra non si tocca. Con `q = 0` è la curva di 3.1.5, le stesse operazioni.
+- L'ultimo termine toglie, a metà strada, il 30 % dello scarto delle singole armoniche dal modello: stanza e fiato le spostano di 4–5 dB a caso, e quel caso non
+  va steso tra l'una e l'altra.
+- Sotto la prima armonica `E(u) = y_1 + M(u f0) − M(f0)`: quanto è forte la fondamentale di una voce a quell'altezza.
+- `q` = VOICE PRINT × fiducia × `smoothstep(f0; 130, 230 Hz)`. In basso le armoniche sono più fitte delle formanti e dicono tutto loro. La fiducia cade da 1 a 0 quando lo scarto
+  quadratico medio, in unità di quello atteso, va da 3 a 6: voci registrate 0.95–1, un'onda quadra 0. La correzione non passa 15.6 dB.
+
+**Impronta.** Dieci secondi di A, E, I, O, U scivolando di un'ottava: le armoniche spazzano tutte le frequenze. Le medie si spostano di una parte comune a tutte le forme e di una
+propria a ciascuna, `μ_k + δ + δ_k`, con prior gaussiani lisci (6 dB e 4 nodi, 5 dB e 3 nodi). Date le quote e gli `ẑ` la soluzione è in forma chiusa,
+`δ = K (I + N K)⁻¹ r`; sei giri. Frame vicini di una vocale tenuta dicono la stessa cosa e contano per la metà. Sotto la nota più bassa cantata lo scarto resta quello di
+quella nota: il prior da solo lo riporterebbe a zero, e la nuova fondamentale uscirebbe sbagliata di quella differenza. L'impronta è fatta di 2400 numeri, non contiene
+suono e si salva con la sessione.
+
 ## 5. Identity Preservation (IPE) e Temporal Continuity (TCE)
 
 - **Consonanti e respiri:**
@@ -677,6 +743,26 @@ Errore d'inviluppo: RMS tra inviluppo obiettivo e d'uscita, 150 Hz – 6 kHz, to
 L'indicatore Formants non serve solo al display: in modalità Adaptive, sopra 0.05 ottave la costante di tempo
 dell'inviluppo cresce di 12 ms (`smoothness` +0.3; con il valore predefinito da 12 a 24 ms).
 
+## 9. Gusto, TASTE TEST (0.6.0)
+
+Nessuna misura sa quanto devono seguire le formanti perché *quella* voce piaccia. Lo sa chi ascolta: otto confronti A/B sulla propria frase.
+
+**Che cosa si sceglie.** A una trasposizione di `S` semitoni le formanti stanno a `FORMANT + (1 − PRESERVE) S` semitoni da dove le ha la voce: due manopole, una cosa sola. I gusti
+sono quindi tre: il posto delle formanti, il tilt, il contrasto (INTENSITY). Alla fine un posto tra quello della voce e quello trasposto diventa PRESERVE, che resta giusto se la
+trasposizione cambia; ciò che sta oltre diventa FORMANT. Con LINK o con la nota fissa lo scarto non è un numero solo: si muove FORMANT e basta.
+
+**Modello** (punto ideale, Coombs 1964; confronto a coppie, Thurstone 1927). Chi ascolta ha una regolazione preferita `t`; tra due piace di più la più vicina:
+
+`z = κ (|b − t| − |a − t|) / √2 + n`,  `n ~ N(0, 1)`,
+
+con le distanze in passi appena udibili (1.6 semitoni, 1 dB/ottava, 25 %) e `κ` l'acutezza di chi ascolta. `z` cade in una di cinque risposte (molto meglio, meglio, nessuna
+differenza…; soglie 0.5 e 1.6); una risposta su 25 può essere una svista. A priori `t` sta intorno a come erano le manopole. Su una griglia di 1683 punti per 3 acutezze ogni passo è esatto.
+
+**La coppia successiva** è quella la cui risposta dice di più: massima informazione mutua tra risposta e `(t, κ)` tra coppie a cavallo della stima, in nove direzioni e quattro
+distanze. **Il risultato** è la media a posteriori: risposte contraddittorie lasciano tutto com'era.
+
+Le due versioni sono fatte dal motore vero sulla frase vera (sei secondi, mezzo di rincorsa) e portate al volume della frase (BS.1770): più forte sembra sempre meglio.
+
 ## Fonti
 
 - A. de Cheveigné, H. Kawahara, "YIN, a fundamental frequency estimator for speech and music", JASA 111(4), 2002.
@@ -703,5 +789,11 @@ dell'inviluppo cresce di 12 ms (`smoothness` +0.3; con il valore predefinito da 
   Audio Processing 9(5), 2001.
 - G. Fant, "Acoustic Theory of Speech Production", 1960 (modello sorgente-filtro dei segnali di test).
 - M. van Herk 1992; J. Gil, M. Werman 1993 (massimo mobile in O(N)).
+- D. Mehta, T. F. Quatieri, "Synthesis, analysis, and pitch modification of the breathy vowel", IEEE WASPAA 2005, e "Pitch-scale modification using the
+  modulated aspiration noise source", Interspeech 2006.
+- D. J. Hermes, "Synthesis of breathy vowels: some research methods", Speech Communication 10, 1991.
+- J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo, "VocalSet: a singing voice dataset", ISMIR 2018 (CC BY 4.0).
+- Z. Ghahramani, G. E. Hinton, "The EM algorithm for mixtures of factor analyzers", Università di Toronto, 1996.
+- L. L. Thurstone, "A law of comparative judgment", 1927; C. H. Coombs, "A theory of data", 1964 (punto ideale).
 
 Le note di ricerca complete con link e livello di verifica sono in `docs/research/`.

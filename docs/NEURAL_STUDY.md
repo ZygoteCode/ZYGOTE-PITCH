@@ -3,6 +3,9 @@
 26 dicembre 2026. Solo studio: nessuna riga di codice, nessuna rete, nessun training. Domanda: dove una rete neurale, anche piccola, o un
 assistente che ascolta una breve registrazione alzano davvero la qualità del plugin, e dove sarebbero decorazione.
 
+> **Aggiornamento del 30 dicembre 2026.** Impronta (4.2), Gusto (4.3) e Respiro a tempo (4.4) sono nella 0.6.0. Il tetto T3 è stato misurato: su cantanti mai sentiti l'impronta toglie 1.0–1.3 dB da 420 Hz in su, 0.4 tra 300 e 420, quasi
+> nulla sotto; la nuova fondamentale un'ottava sotto migliora di più. Che cosa è cambiato rispetto a queste pagine: `docs/DEVELOPMENT_LOG.md`, release 0.6.0. T1, T2, T4 e T5 restano da misurare.
+
 ## 1. In breve
 
 | Proposta | Quando | Che cosa fa | Serve una rete? | Senso | Che cosa lo decide |

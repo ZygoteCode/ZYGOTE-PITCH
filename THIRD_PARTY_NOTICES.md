@@ -82,6 +82,14 @@ source tree at the paths listed in that file.
 VST is a registered trademark of Steinberg Media Technologies GmbH. The VST 3 SDK interfaces (3.8.0, MIT licence) are
 included in JUCE.
 
+## VocalSet
+
+The voice model of VOICE PRINT (`Source/DSP/Voice/VoiceModelData.inc`, compiled into the plug-in) is a set of statistics learned from recordings of 16
+of the 20 singers of **VocalSet**: J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo, "VocalSet: A Singing Voice Dataset", ISMIR 2018,
+https://doi.org/10.5281/zenodo.1193957, licensed under **Creative Commons Attribution 4.0** (https://creativecommons.org/licenses/by/4.0/). The recordings were
+analysed (levels of the harmonics) and reduced to the averages and variations of 25 spectral shapes; no recording, and nothing that can be turned back into
+one, is part of ZYGOTE PITCH.
+
 ## Development-only tools (not distributed with the plug-in)
 
 | Tool | Licence |

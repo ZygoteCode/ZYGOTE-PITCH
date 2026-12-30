@@ -170,6 +170,15 @@ def vowel_section() -> list[str]:
                 "Sono gli impulsi di una voce grave, che il contatore prende per colpi quando tra l'uno e l'altro c'è silenzio.", ""]
 
 
+def voice_page_section() -> list[str]:
+    """Section 9, the VOICE page (0.6.0), is written by hand from voice_page_eval.py and voice_model.py: it is kept as it is."""
+    if not OUT.exists():
+        return []
+    text = OUT.read_text(encoding="utf-8")
+    start, end = text.find("## 9. Pagina VOICE"), text.find("## 10. Limiti di questa validazione")
+    return text[start:end].rstrip("\n").split("\n") + [""] if 0 <= start < end else []
+
+
 def tracker_section() -> list[str]:
     new, old = SRC.parent / "tracker.json", ROOT / "Analysis" / "Reports" / "baseline_v0.2.0" / "tracker.json"
     if not new.exists() or not old.exists():
@@ -333,7 +342,8 @@ def main() -> None:
     L += voice_section()
     L += tracker_section()
     L += vowel_section()
-    L += ["## 9. Limiti di questa validazione", "",
+    L += voice_page_section()
+    L += ["## 10. Limiti di questa validazione", "",
           "- Le sezioni 1–3 usano segnali sintetici; quelle su registrazioni (fase e volume in 5, voce in 6, tracciamento in 7) "
           "dataset non inclusi nel repository. Nessun test d'ascolto è stato svolto.",
           "- Le misure non sostituiscono un giudizio percettivo: un errore basso di pitch o di inviluppo non esclude "

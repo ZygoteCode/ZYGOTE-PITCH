@@ -39,19 +39,27 @@ void VoiceAssistant::awaitJobs()
         pool->removeAllJobs (true, 10000);
 }
 
-void VoiceAssistant::prepare (double sampleRate, int numChannels)
+void VoiceAssistant::prepare (double sampleRate, int numChannels) noexcept
 {
-    const bool changed = sampleRate != fs || numChannels != channels;
-    if (now != Stage::Idle)
-        cancel();
-    fs = sampleRate;
-    channels = juce::jlimit (1, 2, numChannels);
+    const int c = juce::jlimit (1, 2, numChannels);
+    if (sampleRate != rate.load() || c != width.load())
+    {
+        capture.store (0);
+        wanted.store (-1);
+        rate.store (sampleRate);
+        width.store (c);
+        outdated.store (true);
+    }
     playing = -1;
     level = share = 0.0f;
     inUse.store (-1);
-    if (! changed)
+}
+
+void VoiceAssistant::releaseMemory()
+{
+    // Ten to thirty megabytes that nobody needs any more: the audio thread has let go of the clips, no job is left.
+    if (now != Stage::Idle || (take.empty() && phrase[0].empty()) || wanted.load() >= 0 || inUse.load() >= 0 || (pool != nullptr && pool->getNumJobs() > 0))
         return;
-    awaitJobs();
     take = {};
     phrase = {};
     slots = {};
@@ -85,6 +93,9 @@ void VoiceAssistant::recordVoice()
 {
     cancel();
     awaitJobs();
+    outdated.store (false);
+    fs = rate.load();
+    channels = width.load();
     take.resize ((std::size_t) (kLongestTake * fs));
     written.store (0);
     sung.store (0);
@@ -115,6 +126,9 @@ void VoiceAssistant::startTaste()
 {
     cancel();
     awaitJobs();
+    outdated.store (false);
+    fs = rate.load();
+    channels = width.load();
     base = host.parameters();
     const auto engine = pitch::ZiptaProcessor::engineFor (base.zipta);
     if (engine == pitch::Algorithm::Granular)
@@ -252,6 +266,9 @@ void VoiceAssistant::undo()
 //==================================================================================================
 void VoiceAssistant::update()
 {
+    if (outdated.exchange (false) && now != Stage::Idle)
+        cancel();
+    releaseMemory();
     const unsigned b = blocks.load (std::memory_order_relaxed);
     idleUpdates = b == blocksSeen ? idleUpdates + 1 : 0;
     blocksSeen = b;
@@ -358,7 +375,7 @@ void VoiceAssistant::heard (double f0Hz, double confidence, double levelDb, int 
 
 void VoiceAssistant::play (juce::AudioBuffer<float>& output, int numChannels, int numSamples) noexcept
 {
-    const float fade = (float) (1.0 / (0.012 * fs));
+    const float fade = (float) (1.0 / (0.012 * rate.load (std::memory_order_relaxed)));
     int want = wanted.load();
     if (want != playing && level <= 0.0f)
     {

@@ -42,6 +42,10 @@ VST3 installation (Windows 10/11 x64)
 Standalone
 Run "ZYGOTE PITCH.exe" and choose the audio device in its settings.
 
+Your voice
+The VOICE page learns a voice from ten seconds of A E I O U and finds settings by ear. It is off until
+you use it. Voices you save are in Documents\ZYGOTE PITCH\Voices; nothing leaves your computer.
+
 MIDI
 The VST3 accepts MIDI input: route a MIDI track to it and choose MIDI control (Pitch Bend, Notes
 or both) on the MODULATION page. With FIXED NOTE on (NOTE page) the key held down is the note the

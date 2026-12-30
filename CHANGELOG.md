@@ -4,6 +4,56 @@ All notable changes to ZYGOTE PITCH are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-30
+
+A new **VOICE** page with three things that start from the singer: a voice print, a breath in time with the new pitch, and settings found by ear.
+All of it is off until you turn it on. Off, the output is bit-identical to 0.5.0 (308 renders: eleven materials, 28 configurations), so nothing that
+was measured before has changed.
+
+### Added
+
+- **VOICE PRINT.** An octave down, half of the new harmonics fall half-way between two old ones. On a high note nothing is there to be read, and the curve
+  drawn between the harmonics guesses. The plug-in now knows what the envelopes of voices look like: 25 shapes with six factors each,
+  learned from 16 singers of VocalSet in closed form, no neural network. Given the harmonics of a frame, what is to be expected between them follows from
+  Bayes' rule; at the harmonics themselves nothing changes. It also knows how strong the fundamental of a voice is at the new pitch, where
+  0.5.0 is 7 to 13 dB off.
+- **RECORD MY VOICE.** Ten seconds of A, E, I, O, U, each sliding up an octave and back, move the model to your voice. Only singing counts, there is no
+  hurry, and you hear yourself untouched meanwhile. The print is saved with the session, on request as a file
+  (`Documents\ZYGOTE PITCH\Voices`). It holds the shape of a vocal tract, no recording, and stays on your computer.
+- **BREATH PULSE.** The noise between the harmonics swells with every period of a voice. After a transposition it was a steady hiss; now it can swell with the
+  new periods, as much as the breath of the input does with the old ones.
+- **TASTE TEST.** Eight A/B comparisons of your own phrase, rendered by the real engine and equally loud; every next pair is the one whose answer
+  says most about what you like. PRESERVE, FORMANT, TILT and INTENSITY go there when you keep the result; UNDO puts them back.
+- Two parameters, *Voice Print* and *Breath Pulse*, after all the others: automation and sessions of older versions are unaffected. Presets neither store nor
+  change them.
+- `zpitch_harmonics`, `Analysis/Python/voice_model.py` (makes and examines the voice model) and `Analysis/Python/voice_page_eval.py`.
+
+### Measured
+
+Singers the model never heard; high voices made from low recordings by keeping one harmonic in two or four, so that the truth is known.
+
+| An octave down: 0.5.0 → general voice → print of the singer | Voice at 180–300 Hz | 300–420 Hz | 420–700 Hz |
+|---|---|---|---|
+| New fundamental, distance from the singer's own | 7.2 → 5.2 → **4.4 dB** | 9.1 → 9.9 → **7.2 dB** | 12.7 → 6.0 → **5.2 dB** |
+| New overtones, 250 Hz – 5 kHz | 3.9 → 3.9 → **3.7 dB** | 5.3 → 4.8 → **4.4 dB** | 6.9 → 6.2 → **5.0 dB** |
+
+| Swell of the breath, 3–6 kHz (0 = steady hiss) | 0.5.0 | BREATH PULSE | Real voices at that pitch |
+|---|---|---|---|
+| −5 semitones, from 160–230 Hz | 0.17 | 0.29 | 0.39 |
+| −5 semitones, from 230–320 Hz | 0.09 | 0.18 | 0.22 |
+| +5 semitones, from 160–230 Hz | 0.01 | 0.13 | 0.21 |
+| +5 semitones, from 230–320 Hz | 0.02 | 0.08 | 0.19 |
+
+TASTE TEST on 300 simulated listeners with a hidden favourite, ears of their own and one slip in 25 answers: eight answers bring the setting from 1.7 to 0.7 just
+noticeable steps from the favourite (median). Whether you like the result only you can tell.
+
+With both on, everything else stays where it was or improves: frames at the right pitch, bursts, and the drops of the high band while vowels change (recorded
+singing 1.88 → 1.63 s, breathy recordings 0.62 → 0.24 s, an octave down). CPU was not measured. No listening test has been run.
+
+### Changed
+
+- The tabs of the advanced section are a little narrower to make room for VOICE.
+
 ## [0.5.0] — 2026-12-23
 
 A held note (the "robot" effect) and glides between notes, each with its own settings and switchable at any moment; and an octave down

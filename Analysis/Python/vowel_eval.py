@@ -45,7 +45,7 @@ VOWELS = dict(W.VOWELS, u=((310, 60), (870, 90), (2250, 150), (3300, 250), (4400
 PAIRS = [(a, b) for a, b in itertools.permutations("aeiou", 2) if a < b or (a, b) in (("i", "e"), ("i", "a"))]
 BANDS = ((300, 1200), (1200, 2600), (2600, 4600))
 HOLE_DB = 8.0
-VOCAL = dict(mode="Vocal", quality="Balanced", preserve=1.0, autolevel=0)
+VOCAL = dict(mode="Vocal", quality="Balanced", preserve=1.0, autolevel=0, **json.loads(os.environ.get("ZP_EVAL_SET", "{}")))  # --set
 UNDER = (("none", 0), ("rumble", -12), ("rumble", -6), ("tone 45 Hz", -10), ("hum", -10), ("hum", -20))
 ENGINES = {"Balanced": dict(quality="Balanced"), "Low Latency": dict(quality="Low Latency"), "PSOLA": dict(algorithm="PSOLA"),
            "Hybrid": dict(algorithm="Hybrid"), "Granular": dict(algorithm="Granular"), "Formants move": dict(preserve=0)}
@@ -298,8 +298,11 @@ def main() -> int:
     ap.add_argument("--vocalset")
     ap.add_argument("--ptdb")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    ap.add_argument("--set", action="append", default=[], help="key=value for every render (voicePrint=1)")
     ap.add_argument("--out")
     a = ap.parse_args()
+    if a.set:
+        os.environ["ZP_EVAL_SET"] = json.dumps(dict(s.split("=", 1) for s in a.set))  # the workers read it when they start
     jobs = []
     if "vowels" in a.suite:
         jobs += [(vowels_case, (f, p, b, a.exe)) for f in (110, 160, 220, 300, 400, 520) for p in PAIRS for b in (0.002, 0.01)]

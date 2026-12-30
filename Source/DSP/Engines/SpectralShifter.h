@@ -273,6 +273,7 @@ private:
     [[nodiscard]] double tractLevel (double u, int count) const noexcept;
     [[nodiscard]] double pulsePhase (double u, double f0Hz) const noexcept;
     void listenToBreath (const WindowSet& w, int channels, int count, double f0Hz) noexcept;
+    [[nodiscard]] static double betweenBands (double hz, int& band) noexcept;
     [[nodiscard]] double tractPhase (double u, int count, double f0Hz) const noexcept;
     [[nodiscard]] double onMainGrid (const std::vector<double>& v, double bin) const noexcept;
     void rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated, double still) noexcept;
@@ -333,7 +334,9 @@ private:
     double voiceShare = 0.0, shapeShare = 0.0, shapeGain = 0.0, tractHz = 0.0;
     // BREATH PULSE: complex correlation of the breath with itself one fundamental away, per band, against the pulses.
     static constexpr int kBreathBands = 4;
-    std::array<Complex, kBreathBands> breathIndex {};
+    std::array<Complex, kBreathBands> breathIndex {}, breathStep {}; // breathStep: how much later or earlier the pulses of a band
+                                         // are than those of the strong low harmonics, as a turn per harmonic
+    std::array<double, kMaxPartials + 1> breathLate {}; // the same added up, per harmonic
     double breathShare = 0.0;
     std::vector<Complex> phasors, freshNoise; // unit phasors; those drawn for this frame, one per bin
     std::vector<double> gapFloor;                        // noise between the harmonics (mean power per gap)

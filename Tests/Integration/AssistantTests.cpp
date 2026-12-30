@@ -292,9 +292,13 @@ TEST_CASE ("TASTE says why it cannot start, and a cancelled assistant leaves not
     a.cancel();
     CHECK (a.stage() == Stage::Idle);
     CHECK_FALSE (a.wantsDry());
-    // A change of sample rate in the middle ends it, and it can begin again.
+    // Hosts that prepare again whenever playback starts do not disturb it; another sample rate ends it, and it can begin again.
     a.startTaste();
+    p.proc.prepareToPlay (48000.0, 480);
+    a.update();
+    CHECK (a.stage() == Stage::CapturePhrase);
     p.proc.prepareToPlay (96000.0, 480);
+    a.update();
     CHECK (a.stage() == Stage::Idle);
     a.startTaste();
     at = 0;

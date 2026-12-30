@@ -154,7 +154,28 @@ migliorano oltre un passo minimo. I comparatori giudicano mediane, e una mediana
 0.5.0 una regola nuova triplicava l'altezza di una nota morbida per 0.35 s e teneva un fry sulla griglia sbagliata, e nessuna mediana
 lo segnalava. Non dà un verdetto: ogni caso in cima all'elenco va aperto.
 
-## 10. Test d'ascolto (non ancora svolti)
+## 10. Pagina VOICE (dalla 0.6.0)
+
+**Spenta non cambia nulla.** Le due manopole a zero danno la stessa uscita della versione precedente, campione per campione: 308 render (undici materiali, 28
+configurazioni) confrontati bit per bit. Per questo le righe delle altre sezioni restano quelle della 0.5.0.
+
+**Modello della voce** (`voice_model.py exam`). Quattro cantanti di VocalSet, mai usati per il modello. Di una nota grave si tiene un'armonica ogni `D`: è una voce acuta di cui si
+conosce la verità, le armoniche tolte. Impronta: due secondi di scala veloce su ciascuna di cinque vocali, registrazioni diverse da quelle d'esame. Stanza e fiato spostano le singole
+armoniche di 4–5 dB da un istante all'altro: l'errore **sistematico** è la media per registrazione e nodo di frequenza, tolta la parte che quella dispersione vi lascia.
+
+**Dentro il plug-in** (`voice_page_eval.py`).
+
+- `print`: la stessa idea con suono vero. La media di `D` copie spostate di `1/D` di periodo lascia passare un'armonica ogni `D`. Il plug-in canta il risultato un'ottava sotto e le armoniche
+  nuove si confrontano con quelle tolte. Controllo: le armoniche vecchie devono uscire com'erano.
+- `breath`: indice del battito del fiato (`docs/MATHEMATICS.md`, 3.1.10), letto fuori dal motore. In ingresso per altezza: com'è per natura. In uscita, spento e acceso, accanto al valore
+  delle voci vere a quell'altezza.
+- `side`: tutto il resto su registrazioni, con ciascuna manopola e con tutte e due: frame giusti e sbagliati, cents, colpi, livello del fiato.
+- `vowel_eval.py --set voicePrint=1 --set breathPulse=1` ripete buchi e rombo con le manopole accese.
+
+**Gusto.** Ascoltatori simulati con una regolazione preferita nascosta, acutezza diversa e una svista ogni 25 risposte: distanza dalla preferita, in passi appena udibili, prima e
+dopo otto risposte. Dice se il metodo trova un gusto che c'è, non se il risultato piace.
+
+## 11. Test d'ascolto (non ancora svolti)
 
 Proposta per le prossime versioni, dalle note di ricerca:
 

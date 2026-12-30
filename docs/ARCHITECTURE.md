@@ -8,11 +8,15 @@ Source/DSP        zpitch_dsp: tutta l'elaborazione, C++20, nessuna dipendenza da
   Analysis/       pitch probabilistico (PitchTracker), descrittori della sorgente (SourceTracker),
                   true envelope e formanti LPC (SpectralEnvelope)
   Engines/        SpectralShifter (vocoder a sinusoidi e residuo), PsolaShifter, GranularShifter
+  Voice/          modello della voce: VoiceReader (tempo reale), VoiceLearner (impronta), tabelle VoiceModelData.inc
+  Assist/         TasteTest (confronti A/B) e volume di un brano (BS.1770)
   ZIPTA/          ZiptaProcessor (coordinamento), FormantProcessor, LoudnessMatcher (AUTO LEVEL), parametri, telemetria
 Source/           plugin JUCE (processor, editor, parametri, preset, UI): adatta host, parametri,
                   MIDI, trasporto, stato e misuratori alla libreria DSP
+  Assistant/      VoiceAssistant (registra l'impronta, prepara e fa ascoltare i confronti), VoiceProfile (voce in sessioni e file)
 Tools/            zpitch_render (render offline per la validazione), zpitch_perf (CPU), zpitch_analyze e
-                  zpitch_trackbench (stime del tracker su uno o molti file), zpitch_ui_snapshot (render dell'editor in PNG), Presets/ (generatore dei preset)
+                  zpitch_trackbench (stime del tracker su uno o molti file), zpitch_harmonics (armoniche lette dal motore: dati del modello
+                  della voce), zpitch_ui_snapshot (render dell'editor in PNG), Presets/ (generatore dei preset)
 Tests/            zpitch_tests (DSP), zpitch_plugin_tests (plugin, stato, preset)
 Analysis/Python   suite di validazione (numpy/scipy) che usa zpitch_render
 ```
@@ -59,6 +63,22 @@ e strategie cambiano solo ai tick, quindi il risultato non dipende dalla dimensi
 quantità, levigate; ogni motore ne ricava il proprio rapporto dall'altezza che legge lui (`heldRatio` in `MathUtils.h`), nell'istante che
 sta scrivendo. Spenta la nota e finita la dissolvenza i motori ricevono puntatori nulli e percorrono il codice di prima.
 
+**Pagina VOICE (0.6.0).** Il modello della voce entra solo in `SpectralShifter::tractLevel`, la curva tra le armoniche; il respiro a tempo solo nei bin di
+rumore di `rebuildVoice`. A zero le due quote saltano il codice nuovo e l'uscita è identica bit per bit alla 0.5.0. L'impronta passa dal thread dei messaggi a quello audio per un triplo
+buffer e viene presa a un tick di controllo.
+
+`VoiceAssistant` è una macchina a stati mossa dal timer dell'editor:
+
+```
+RecordVoice ─► LearnVoice ─► VoiceLearned            (impronta)
+CapturePhrase ─► Prepare ─► Ask ─► Prepare ─► … ─► Decide   (gusto)
+```
+
+- Il thread audio copia campioni in memoria allocata prima e legge clip che nessuno sta scrivendo; non aspetta mai. Tre posti per le coppie: uno si sente, uno può stare sfumando, uno è
+  libero. Il thread audio annuncia il posto prima di leggerlo e ricontrolla.
+- Apprendimento e render stanno su un thread di servizio con un motore proprio (`learnVoice`, `ZiptaProcessor`).
+- Mentre l'host renderizza offline l'assistente non partecipa: niente di tutto questo può finire in un bounce. Chiudere l'editor lo annulla.
+
 ## 4. Contratto tempo reale
 
 - Tutta la memoria viene allocata in `prepare()`. Nel callback audio niente allocazioni, lock o I/O; un contatore di
@@ -76,9 +96,9 @@ sta scrivendo. Spenta la nota e finita la dissolvenza i motori ricevono puntator
 
 ## 5. Plugin
 
-- **Parametri:** 42, con ID stabili (`Source/Parameters/ParameterLayout.h`); le scelte (modalità, motore…) sono salvate
-  per nome nei preset. I sei della nota fissa e del glide (0.5.0) stanno dopo tutti gli altri, spenti: automazioni e progetti
-  delle versioni precedenti non cambiano.
+- **Parametri:** 44, con ID stabili (`Source/Parameters/ParameterLayout.h`); le scelte (modalità, motore…) sono salvate
+  per nome nei preset. I sei della nota fissa e del glide (0.5.0) e i due della voce (0.6.0) stanno dopo tutti gli altri, spenti: automazioni e
+  progetti delle versioni precedenti non cambiano.
 - **MIDI:**
   - pitch bend (±1–24 st);
   - note relative al Do centrale (MIDI 60), ultima nota prioritaria; con la nota fissa accesa il tasto premuto **è** la nota;
@@ -86,7 +106,7 @@ sta scrivendo. Spenta la nota e finita la dissolvenza i motori ricevono puntator
 - **LFO:** sinusoidale, libero o sincronizzato al tempo dell'host; durante la riproduzione la fase segue la posizione
   del brano.
 - **Link:** la formante segue la trasposizione (e quella MIDI); il controllo FORMANT diventa un offset.
-- **Stato:** XML dell'APVTS con `stateVersion`. I parametri assenti in una sessione vecchia prendono il valore di
+- **Stato:** XML dell'APVTS con `stateVersion` (3 dalla 0.6.0), più un nodo `VOICE` con l'impronta, se c'è. I parametri assenti in una sessione vecchia prendono il valore di
   default, tranne AUTO LEVEL che resta spento: quella sessione era stata bilanciata senza.
 - **A/B:** due copie complete dello stato (thread dei messaggi); il primo passaggio a B parte da A.
 
@@ -101,7 +121,8 @@ lettura (editor chiuso) si ferma, e l'audio è lo stesso in entrambi i casi (tes
 - **Artifact monitor:** sette indicatori con spiegazione nel tooltip, rischio con i sei fattori, miscela dei motori,
   strategie ZAIC o raccomandazione.
 
-Cinque pagine avanzate: Identity, Formants, Note, Modulation, Engine. L'editor si ridimensiona da 960×640 a 1920×1280.
+Sei pagine avanzate: Identity, Formants, Voice, Note, Modulation, Engine. Il pannello guidato (`UI/AssistantPanel`) copre i monitor mentre si registra una voce o si
+risponde ai confronti. L'editor si ridimensiona da 960×640 a 1920×1280.
 
 ## 7. Preset
 
@@ -121,7 +142,9 @@ File JSON versionati (`schema: zygote-pitch-preset`, `schemaVersion: 1`), leggib
   - i parametri mancanti tornano al default, così un preset suona sempre uguale;
   - le chiavi sconosciute vengono ignorate;
   - i valori vengono limitati all'intervallo del parametro;
-  - qualità (latenza), AUTO LEVEL e bypass non vengono mai salvati né applicati.
+  - qualità (latenza), AUTO LEVEL, bypass e le due manopole della voce (VOICE PRINT, BREATH PULSE) non vengono mai salvati né applicati.
+- **Voci** (0.6.0): `Documents/ZYGOTE PITCH/Voices/<nome>.json` (`schema: zygote-pitch-voice`), scritte solo su richiesta. Contengono la forma del tratto vocale, nessun suono; il campo
+  `model` lega un'impronta alle tabelle con cui è stata fatta.
 
 ## 8. Build e rilascio
 

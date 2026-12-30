@@ -36,6 +36,15 @@ claim below comes from a test or a measurement in this repository.
     play it with MIDI keys. Words and timbre stay.
   - **GLIDE** slides from note to note in 5–2000 ms, always or only for legato keys, with the held note or with a plain MIDI
     transposition.
+- **Your voice** (VOICE page). Three things that start from the singer instead of from the sound; all off until you turn them on.
+  - **VOICE PRINT.** An octave down, half of the new harmonics fall half-way between two old ones, where the sung note says nothing. The plug-in
+    knows what voices look like there, and ten seconds of A, E, I, O, U teach it yours: high notes and large shifts down come out closer to
+    what the same singer would sound like, with a fundamental as strong as it should be. The print is saved with the session or as a file,
+    holds no recording and never leaves the computer.
+  - **BREATH PULSE.** The breath of a voice swells with every period; transposed it turns into a steady hiss that the ear takes for a second
+    sound. This lets it swell with the new periods, as much as voices do at that pitch.
+  - **TASTE TEST.** Eight A/B comparisons on your own phrase, equally loud, then PRESERVE, FORMANT, TILT and INTENSITY go where you liked them
+    best. Nothing changes until you keep it, and it can be undone.
 - **Low latency with formants:** 10.6 ms, vowels stay in place.
 - **AUTO LEVEL:** the transposed signal keeps the loudness of the input (K-weighted, up to 12 dB). With the formants held
   a shift up loses level; the button shows the gain in use.
@@ -66,6 +75,10 @@ claim below comes from a test or a measurement in this repository.
 - **273 factory presets** in 23 categories, each with a description, intended source, intended result and limitations
   ([list](docs/PRESETS.md)).
 
+![Recording a voice print](docs/images/zygote-pitch-voice.png)
+
+![Taste test: the same phrase in two versions](docs/images/zygote-pitch-taste.png)
+
 ![Formant page](docs/images/zygote-pitch-formants.png)
 
 ![Note page: the voice held on A3](docs/images/zygote-pitch-note.png)
@@ -91,6 +104,24 @@ with Auto in the Vocal mode now open with 42.6 ms instead of 82.2 (Balanced); th
 ## Measured results
 
 From the C++ test suites and the Python validation ([`docs/VALIDATION.md`](docs/VALIDATION.md), Italian), at 48 kHz.
+
+**New in 0.6.0, the VOICE page.** Turned off, the output is the one of 0.5.0 sample by sample (308 renders), so every table further down holds
+unchanged. Turned on ([`voice_page_eval.py`](Analysis/Python/voice_page_eval.py), [`voice_model.py`](Analysis/Python/voice_model.py)):
+
+| An octave down: 0.5.0 → general voice → print of the singer | Voice at 180–300 Hz | 300–420 Hz | 420–700 Hz |
+|---|---|---|---|
+| New fundamental, distance from the singer's own | 7.2 → 5.2 → **4.4 dB** | 9.1 → 9.9 → **7.2 dB** | 12.7 → 6.0 → **5.2 dB** |
+| New overtones, 250 Hz – 5 kHz | 3.9 → 3.9 → **3.7 dB** | 5.3 → 4.8 → **4.4 dB** | 6.9 → 6.2 → **5.0 dB** |
+
+| Swell of the breath, 3–6 kHz (0 = steady hiss) | 0.5.0 | BREATH PULSE | Real voices at that pitch |
+|---|---|---|---|
+| −5 semitones, from 160–230 Hz | 0.17 | 0.29 | 0.39 |
+| −5 semitones, from 230–320 Hz | 0.09 | 0.18 | 0.22 |
+| +5 semitones, from 160–230 Hz | 0.01 | 0.13 | 0.21 |
+| +5 semitones, from 230–320 Hz | 0.02 | 0.08 | 0.19 |
+
+TASTE TEST on 300 simulated listeners with a hidden favourite, ears of their own and one slip in 25 answers: eight answers bring the setting from 1.7 to 0.7 just
+noticeable steps from the favourite (median). Whether you like the result only you can tell.
 
 **What changed.** Same measurements on the three versions; their criteria were fixed before the engine changed and have not
 moved since. Medians at −12 / −5 / +5 / +12 semitones; "default" is the Vocal mode at Balanced quality with the engine on Auto.
@@ -181,7 +212,7 @@ voices whose vocal folds alternate long and short periods.
 
 **CPU.** Share of one core of the development machine (3.6 GHz), stereo, 48 kHz, +5 semitones. The figures of 0.3.0 and 0.4.0 are
 the fastest of six runs in turns; those of 0.4.1 are 0.3.0's times the ratio of the processor cycles the two versions spend
-(`zpitch_perf --cycles`), which does not depend on what else the machine is doing, with the editor closed. 0.5.0 was not measured again.
+(`zpitch_perf --cycles`), which does not depend on what else the machine is doing, with the editor closed. 0.5.0 and 0.6.0 were not measured.
 
 | Engine | Quality | 0.3.0 | 0.4.0 | 0.4.1 |
 |---|---|---|---|---|
@@ -206,13 +237,16 @@ are too short-sighted for chords. Large shifts (beyond about ±7 semitones) rema
   slow down with the pitch.
 - FIXED NOTE with the granular engine wavers by about 20 cents, up to 30 on a low voice with a wide vibrato. Chords are not held.
 - A rumble nearly as strong as the voice still confuses the pitch tracker. A low cut before the plug-in helps.
+- VOICE PRINT does little for low voices, whose harmonics already say it all, and nothing below 130 Hz. It works in the phase vocoder (Auto), with the
+  formants held. Without a recording it uses a general voice made from real singers: on synthetic vowels that is slightly less exact than no print.
+- BREATH PULSE is a subtle improvement. Far upwards there is little to restore: the breath of real high voices hardly swells either.
 
 Where a comparison reads a cleaner output as worse, [`artefacts.py`](Analysis/Python/artefacts.py) shows what the same measure says of the
 ideal transposition.
 
 ## Installation (Windows 10/11 x64)
 
-1. Download `ZYGOTE-PITCH-v0.5.0-windows-x64-VST3.zip` from the
+1. Download `ZYGOTE-PITCH-v0.6.0-windows-x64-VST3.zip` from the
    [releases](https://github.com/ZygoteCode/ZYGOTE-PITCH/releases).
 2. Copy the `ZYGOTE PITCH.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 3. Rescan plug-ins in your host. The plug-in appears as **ZYGOTE PITCH** by ZygoteCode, category Fx | Pitch Shift.
@@ -245,6 +279,7 @@ Real-voice evaluation, with a local copy of VocalSet 1.1 (its `FULL` folder):
 .venv\Scripts\python Analysis\Python\vocalset_eval.py --root "<path>\VocalSet\FULL"
 .venv\Scripts\python Analysis\Python\vocalset_report.py
 .venv\Scripts\python Analysis\Python\vowel_eval.py --vocalset "<path>\VocalSet\FULL"
+.venv\Scripts\python Analysis\Python\voice_page_eval.py --vocalset "<path>\VocalSet\FULL"
 ```
 
 ## Documentation
@@ -260,7 +295,7 @@ Written in Italian, like the rest of the project documentation.
 | [Architecture](docs/ARCHITECTURE.md) | Layers, the nine ZIPTA engines in the code, real-time contract |
 | [Measurement protocol](docs/MEASUREMENT_PROTOCOL.md) | What is tested and why |
 | [Research](docs/RESEARCH.md) | Products, literature, user complaints and the decisions taken ([full report](docs/research/reports/Pitch%20shifting%20e%20formanti.md)) |
-| [Neural study](docs/NEURAL_STUDY.md) | Where small networks or an assistant would raise the quality, and where not (study only, nothing implemented) |
+| [Neural study](docs/NEURAL_STUDY.md) | Where small networks or an assistant would raise the quality, and where not; three of its six proposals are in 0.6.0 |
 | [Development log](docs/DEVELOPMENT_LOG.md) | Measurements behind each decision, including the failed hypotheses |
 | [Roadmap](docs/ROADMAP.md) | Status and next steps |
 | [Changelog](CHANGELOG.md) | English |

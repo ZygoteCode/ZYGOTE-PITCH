@@ -54,8 +54,9 @@ public:
     explicit VoiceAssistant (Host host);
     ~VoiceAssistant();
 
-    /** Audio is stopped. Whatever was going on ends. */
-    void prepare (double sampleRate, int numChannels);
+    /** Audio is stopped (any thread). Some hosts prepare again whenever playback starts: only another sample rate or number
+        of channels ends what is going on, at the next update(). */
+    void prepare (double sampleRate, int numChannels) noexcept;
 
     void recordVoice();
     void startTaste();
@@ -110,6 +111,7 @@ private:
 
     void run (std::function<void()> work);
     void awaitJobs();
+    void releaseMemory();
     void stopCapture() noexcept;
     void stopPlaying() noexcept { wanted.store (-1); }
     void fail (const juce::String& why);
@@ -117,7 +119,10 @@ private:
     [[nodiscard]] pitch::TasteKnobs knobs (const pitch::TasteOffset& taste) const noexcept;
 
     Host host;
-    double fs = 48000.0;
+    std::atomic<double> rate { 48000.0 };
+    std::atomic<int> width { 2 };
+    std::atomic<bool> outdated { false };
+    double fs = 48000.0;                      // of what is going on (message thread and its jobs)
     int channels = 2;
     Stage now = Stage::Idle;
     juce::String text;

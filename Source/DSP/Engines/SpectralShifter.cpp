@@ -93,12 +93,14 @@ namespace
     constexpr double kOwnDeviation = 0.7;          // half-way between two harmonics, the share of their own distance from the model that stays
     constexpr double kMostShape = 1.8;             // ln: the model moves the curve by at most 15.6 dB
     constexpr double kShapeFrom = 130.0, kShapeTo = 230.0; // Hz: below, the harmonics lie closer than the formants are wide and say it all
-    // BREATH PULSE. Recordings of 20 singers: the breath above 3 kHz swells with an index of 0.25 .. 0.42, in time with the pulses
-    // of the harmonics, below 1.5 kHz hardly at all. What is assumed until it has been heard:
+    // BREATH PULSE. Recordings of 20 singers: between 3 and 6 kHz the breath swells in time with the pulses of the harmonics, the
+    // less the higher the note (index 0.39 at 100-160 Hz, 0.21 at 230-320 Hz, 0.08 at 420-560 Hz), more above 6 kHz, hardly at
+    // all below 1.5 kHz. What is assumed until it has been heard:
     constexpr double kBreathEdges[] = { 300.0, 1500.0, 3000.0, 6000.0, 10000.0 };
     constexpr double kBreathCentres[] = { 800.0, 2100.0, 4200.0, 7700.0 };
     constexpr double kBreathStart[] = { 0.05, 0.15, 0.3, 0.35 };
     constexpr double kBreathSeconds = 0.25;        // average of the index
+    constexpr double kBreathStepSeconds = 0.06;    // and of the place of a band's pulses
     constexpr double kBreathMost = 0.70;           // the largest index of noise that swells with one cosine (1 / sqrt 2)
     // What the index is multiplied by: 4 / pi because the bins keep magnitudes of their own, 1.09 for the two taps of a
     // fundamental that is no whole number of bins, 1.15 for what reading takes off it (synthetic voices of a known index).
@@ -386,7 +388,11 @@ void SpectralShifter::reset() noexcept
     voiceReader.reset();
     shapeShare = 0.0;
     for (std::size_t b = 0; b < breathIndex.size(); ++b)
+    {
         breathIndex[b] = kBreathStart[b];
+        breathStep[b] = 1.0;
+    }
+    breathLate.fill (0.0);
     std::fill (gain.begin(), gain.end(), 1.0);
 }
 
@@ -1584,10 +1590,20 @@ double SpectralShifter::tractPhase (double u, int count, double f0Hz) const noex
 
 double SpectralShifter::pulsePhase (double u, double f0Hz) const noexcept
 {
-    // tractPhase without what single harmonics have of their own: where the pulses of the source are, seen through the tract.
+    // tractPhase without what single harmonics have of their own: where the pulses of the source are, seen through the tract. In
+    // the high bands they need not come at the same moment as in the low harmonics, which set the lean.
+    const double v = std::clamp (u, 0.0, (double) kMaxPartials - 1.0), late = breathLate[(std::size_t) v] + (v - (int) v) * (breathLate[(std::size_t) v + 1] - breathLate[(std::size_t) v]);
     const double g = std::clamp (u * f0Hz * (double) tractCepstrum.size() / fs, 0.0, (double) (tractLog.size() - 1));
     const int k = std::min ((int) g, (int) tractLog.size() - 2);
-    return tractMinimumPhase[(std::size_t) k] + (g - k) * (tractMinimumPhase[(std::size_t) k + 1] - tractMinimumPhase[(std::size_t) k]) + u * voice.lean;
+    return tractMinimumPhase[(std::size_t) k] + (g - k) * (tractMinimumPhase[(std::size_t) k + 1] - tractMinimumPhase[(std::size_t) k]) + u * voice.lean + late;
+}
+
+double SpectralShifter::betweenBands (double hz, int& band) noexcept
+{
+    band = 0;
+    while (band + 2 < kBreathBands && hz > kBreathCentres[band + 1])
+        ++band;
+    return clamp01 (std::log (std::max (hz, 1.0) / kBreathCentres[band]) / std::log (kBreathCentres[band + 1] / kBreathCentres[band]));
 }
 
 void SpectralShifter::listenToBreath (const WindowSet& w, int channels, int count, double f0Hz) noexcept
@@ -1595,6 +1611,33 @@ void SpectralShifter::listenToBreath (const WindowSet& w, int channels, int coun
     // Breath that swells once per period, n (t) with the power 1 + 2 Re (c e^{j phi (t)}), phi the phase of the pulses, is
     // correlated with itself one fundamental away: E [R (k + f0) R* (k)] = c e^{j phi} E |R|^2. The middles of two neighbouring
     // gaps are that far apart and hold nothing but breath, as long as vibrato does not sweep the harmonics into them.
+    //
+    // First the pulses of every band: the mean step of the phase from one of its harmonics to the next, against the turn of the
+    // fundamental, the lean and the tract.
+    breathLate.fill (0.0);
+    {
+        std::array<Complex, kBreathBands> steps {};
+        for (int h = 1, band = 0; h < count; ++h)
+        {
+            while (band < kBreathBands && (h + 0.5) * f0Hz >= kBreathEdges[band + 1])
+                ++band;
+            if (band >= kBreathBands)
+                break;
+            const Complex z = refAmplitude[(std::size_t) h] * std::conj (refAmplitude[(std::size_t) h - 1]);
+            steps[(std::size_t) band] += std::exp (-harmonicLog[(std::size_t) h] - harmonicLog[(std::size_t) h - 1]) * z
+                                         * std::polar (1.0, -voice.turn - pulsePhase (h + 1.0, f0Hz) + pulsePhase (h, f0Hz));
+        }
+        const double follow = 1.0 - std::exp (-hopSize / (kBreathStepSeconds * fs));
+        for (std::size_t b = 0; b < steps.size(); ++b)
+            if (std::norm (steps[b]) > 0.0)
+                breathStep[b] += follow * (steps[b] / std::abs (steps[b]) - breathStep[b]);
+        for (int h = 1; h < (int) breathLate.size(); ++h)
+        {
+            int b = 0;
+            const double x = betweenBands ((h - 0.5) * f0Hz, b);
+            breathLate[(std::size_t) h] = breathLate[(std::size_t) h - 1] + std::arg (breathStep[(std::size_t) b] + x * (breathStep[(std::size_t) b + 1] - breathStep[(std::size_t) b]));
+        }
+    }
     const double w0 = partialFreq[0], sweep = 0.25 * w.n * std::abs (voice.slope) * w0;
     const int reach = (int) (w0 / 6.0), bins = w.n / 2 + 1;
     std::array<Complex, kBreathBands> sum {};
@@ -2006,9 +2049,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     }
     const auto swellAt = [&] (double hz) { // b at a frequency, from the index c = 2 b / (1 + 2 b^2)
         int i = 0;
-        while (i + 2 < kBreathBands && hz > kBreathCentres[i + 1])
-            ++i;
-        const double x = clamp01 (std::log (hz / kBreathCentres[i]) / std::log (kBreathCentres[i + 1] / kBreathCentres[i]));
+        const double x = betweenBands (hz, i);
         const Complex c = breathIndex[(std::size_t) i] + x * (breathIndex[(std::size_t) i + 1] - breathIndex[(std::size_t) i]);
         const double size = std::abs (c), index = std::min (kBreathMost, kBreathLost * size);
         return size > 1.0e-6 ? c / size * ((1.0 - std::sqrt (std::max (0.0, 1.0 - 2.0 * index * index))) / (2.0 * index)) : Complex {};

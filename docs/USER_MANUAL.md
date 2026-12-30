@@ -89,6 +89,30 @@ timbro e l'identità delle vocali. L'interfaccia è in inglese; questo manuale u
 
 - **FORMANTS:** spostamento e guadagno di F1, F2, F3, F4 singolarmente, scalati dalla confidenza del tracciamento. A
   destra le frequenze misurate. In fonetica F1 è legata all'apertura della vocale, F2 alla sua anteriorità.
+- **VOICE** (dalla 0.6.0): tre cose che partono dalla *tua* voce. Spente all'inizio; i preset non le toccano, il progetto le salva.
+
+  | Controllo | Funzione |
+  |---|---|
+  | VOICE PRINT | Quanto il plug-in usa ciò che sa delle voci per riempire quello che la nota cantata non dice. Un'ottava sotto, metà delle armoniche nuove cade a metà strada tra due vecchie, e su note acute lì non c'è nulla da leggere. 0 % spento. |
+  | RECORD MY VOICE | Dieci secondi di canto e il plug-in impara la forma della *tua* bocca (vedi sotto). |
+  | VOICES | Voci salvate, voce generale, salvataggio, cartella. |
+  | BREATH PULSE | Il fiato di una voce si gonfia a ogni periodo; trasposto diventa un fruscio fermo, che l'orecchio sente come un secondo suono. Qui torna a gonfiarsi con la nota nuova. Si sente da circa −7 semitoni in su; più in basso il fiato lo fa già da solo. 0 % spento. |
+  | TASTE TEST | Otto confronti A/B sulla tua frase, poi PRESERVE, FORMANT, TILT e INTENSITY vanno dove ti piacevano. |
+  | UNDO | Rimette le quattro manopole com'erano prima dell'ultimo test. |
+
+  - **Registrare la voce.** Metti il plug-in sulla traccia del microfono, senza effetti prima, e premi RECORD MY VOICE. Canta **A, E, I, O, U**: su ogni
+    vocale sali di un'ottava scivolando e torna giù. Conta solo il canto: respira quando vuoi, ogni cerchio si chiude con due secondi di voce. Mentre registri ti
+    senti senza trasposizione. La striscia in basso mostra le frequenze già sentite: un'ottava le copre quasi tutte. Alla fine VOICE PRINT va al 100 %.
+  - L'impronta resta nel progetto. Con SAVE VOICE diventa un file in `Documenti\ZYGOTE PITCH\Voices`, da ricaricare in altri progetti. Contiene la forma del tratto
+    vocale (quanto sono forti le armoniche delle vocali), **nessuna registrazione**, e non lascia il computer.
+  - Il canto di una canzone non va bene per l'impronta: misurato, non migliora la voce generale. Servono le cinque vocali tenute.
+  - **Senza registrazione** VOICE PRINT usa la voce generale, che su voci vere dà già una parte del vantaggio. La nota a destra dice se ciò che suona sembra una voce.
+  - **Quando si sente:** voci sopra i 250–300 Hz, trasposizioni grandi verso il basso, e la nuova fondamentale, che senza esce troppo debole. Sotto i 130 Hz non fa nulla: le
+    armoniche sono fitte e dicono già tutto. Lavora con il phase vocoder (Auto) quando le formanti restano ferme; PSOLA e Granular non lo usano.
+  - **Fare il TASTE TEST.** Prima imposta PITCH: il gusto dipende dalla trasposizione. Premi TASTE TEST e fai suonare sei secondi della parte. Poi passa da A a B quante volte vuoi (stanno allo
+    stesso volume) e rispondi con uno dei cinque pulsanti; NO DIFFERENCE è una risposta utile. Dalla sesta domanda puoi chiudere prima, con BACK torni indietro. Alla fine
+    confronti PRIMA e DOPO: KEEP muove le manopole, DISCARD lascia tutto com'era.
+  - Se non senti nulla, l'host fa lavorare i plug-in solo mentre suona: premi play. In un bounce il test non entra mai.
 - **NOTE** (dalla 0.5.0): tiene la voce su una nota e fa scivolare un'altezza nell'altra. I due interruttori si accendono e si spengono
   in ogni momento, anche in automazione, senza click; spenti, il suono è identico a prima.
 
@@ -136,6 +160,9 @@ l'host compensa da solo la nuova latenza.
 ## Consigli
 
 - **Voce naturale:** VOCAL, PRESERVE 100 %, trasposizioni entro ±5 semitoni.
+- **Voce acuta un'ottava sotto:** registra l'impronta (pagina VOICE) e lascia VOICE PRINT al 100 %.
+- **Voce soffiata salendo di pochi semitoni:** BREATH PULSE al 100 %.
+- **Non sai dove mettere le formanti?** TASTE TEST, con PITCH già impostato.
 - **Trasposizioni grandi:** PRESERVE tra 40 e 65 % (le formanti seguono in parte). Con
   PRESERVE al 100 % le vocali restano al loro posto anche a ±12 semitoni (errore misurato fino a 1.6 dB sulla vocale di
   prova, 13–15 dB senza preservazione).
@@ -155,6 +182,8 @@ l'host compensa da solo la nuova latenza.
 
 ## Limiti noti
 
+- VOICE PRINT aiuta poco le voci gravi. Su vocali sintetiche la voce generale (senza impronta) è un po' meno precisa della sola curva tra le armoniche: è fatta di voci vere.
+- BREATH PULSE è un miglioramento sottile. Salendo di molto non c'è quasi nulla da far pulsare: anche il fiato delle voci vere acute è quasi fermo.
 - Nessun algoritmo traspone senza artefatti: oltre ±7 semitoni l'elaborazione diventa udibile su note lunghe e
   attacchi.
 - PSOLA lavora sopra 60 Hz; in Hybrid sotto 70 Hz lavora il phase vocoder.

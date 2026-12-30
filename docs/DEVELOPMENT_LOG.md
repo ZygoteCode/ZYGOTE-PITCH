@@ -1020,3 +1020,61 @@ del vocoder in High Quality passano da 2 a 5 senza che ne nasca uno: agli stessi
 sopra la mediana invece di 24.7–25.5, e la soglia del contatore è 25.
 
 **Come è stato misurato.** Il motore valutato è quello pubblicato. Le righe di PSOLA e del granulare vengono dalla 0.4.1 (160 render su 160 identici). La CPU non è stata rimisurata.
+
+## Release 0.6.0 (2026-12-30)
+
+Richiesta: Impronta, Respiro a tempo e Gusto dallo studio del 26 dicembre, al meglio, senza la minima regressione. Tutto è facoltativo e spento all'inizio: spento, 308 render su 308
+identici bit per bit alla 0.5.0.
+
+### 1. Impronta: il tetto T3, misurato
+
+La regola dello studio era: si fa se toglie almeno 0.7 dB sopra 300 Hz e non peggiora sotto.
+
+- **Prima sorpresa.** A metà tra due armoniche la curva di oggi sbaglia di 6–9 dB, non di 2–3. Ma quasi tutto è rumore: stanza e fiato spostano ogni armonica di 4–5 dB da un istante all'altro. Il primo confronto,
+  istante per istante, diceva che un modello toglie 0.2–0.3 dB, cioè nulla. La misura giusta è l'errore sistematico, mediato per registrazione e frequenza: lì oggi
+  si sbaglia di 3–4.5 dB e c'è da guadagnare.
+- **Quante forme.** Una sola con 16 fattori: niente. Dieci con 4–12 fattori: meglio. Venticinque con 6: −0.8 dB sui cantanti di prova, −2.5/−3 sotto 1 kHz. Quaranta: lo stesso.
+- **Quanto deve durare la registrazione.** Un secondo per vocale basta quanto venti. Dieci in tutto sono abbondanti.
+- **Il canto libero non serve.** Un'impronta fatta con 10–80 secondi di canzoni non migliora la voce generale, a volte la peggiora. Per questo il plug-in chiede A E I O U e non offre "impara da questa traccia".
+- **La prova onesta** è fare l'impronta con le vocali e cantare una canzone: funziona (cantanti di prova, voce a 300–420 Hz: 3.45 → 2.64 dB).
+- **Sotto la prima armonica** la regola dei 6 dB per ottava sbagliava di 11–15 dB: un'ottava sotto la nuova fondamentale usciva troppo debole. Il modello ne sbaglia 7.
+- **Estrapolare.** Fatta con una voce acuta, l'impronta non sa nulla sotto la nota più bassa, e il prior la riportava alla voce generale: nuova fondamentale peggio di prima (5.1 → 7.7 dB). Tenere lo scarto
+  della nota più bassa rimette le cose a posto (5.6) senza toccare il resto. Un termine costante o uno più lungo nel prior non bastavano.
+
+Sui quattro cantanti d'esame, mai usati per scegliere nulla, la regola è rispettata da 420 Hz in su (−1.0 e −1.3 dB); tra 300 e 420 Hz il guadagno è 0.4 dB, sotto 300 è 0.1–0.3.
+
+**Nel motore.** Tre errori trovati provando:
+
+1. lo scarto delle armoniche dal modello conteneva il volume della frase: 9 dB d'errore invece di 1. La curva del modello è definita a meno di una costante, e la costante va tolta prima di
+   pesare lo scarto;
+2. con la curva libera di cambiare a ogni frame le armoniche tremolavano: errore d'altezza da 3.4 a 4.4 cents a +5. Memoria della vocale 0.2 s e media di 60 ms: 3.2 (spento 3.0);
+3. su voci gravi non c'è niente da aggiungere e qualcosa da perdere (0.1 dB): il modello entra tra 130 e 230 Hz.
+
+Anche il banco di prova ha avuto il suo errore: ricostruire una voce acuta sommando armoniche interpolate ogni 10 ms ne sbagliava la banda alta di 16 dB. Il pettine esatto (media di `D` copie spostate di
+`1/D` di periodo) lascia le armoniche vecchie entro 1.8 dB, come devono uscire.
+
+### 2. Respiro a tempo
+
+Misurato prima di scrivere: in 80 registrazioni l'indice del battito sopra i 3 kHz è 0.2–0.4, in tempo con gli impulsi. All'uscita della 0.5.0 è zero salendo, la metà a −5, e un'ottava sotto già quello di una voce vera
+(ogni regione d'ingresso esce due volte).
+
+- **Fase a scatti.** La prima versione teneva una fase costante attorno a ogni armonica: il salto cadeva a metà lacuna e annullava il battito proprio lì. Resa continua.
+- **Rumore al posto del vibrato.** Trattare come fiato anche ciò che sta vicino a un'armonica scambiava per rumore le bande del vibrato (+2 dB di fiato, +0.4 dB d'inviluppo su una voce a 130 Hz). Ora lavora solo
+  oltre un quarto di spaziatura, dove c'è fiato di sicuro.
+- **Un'ottava sotto e in Low Latency scendendo** non serve: il fiato copiato pulsa già. Aggiungerne faceva battere troppo. Tolto.
+- **Impulsi della banda, non della voce.** Con il riferimento preso dalle armoniche gravi le voci sintetiche tornavano perfette e le registrazioni no: nelle voci vere la banda alta non batte nello stesso istante.
+  Preso il passo di fase di ogni banda, da 0.17 a 0.29 a −5 e da 0.01 a 0.13 a +5 (voci a 160–230 Hz).
+- **Quanto è naturale.** Il battito cala con l'altezza: 0.39 a 100–160 Hz, 0.21 a 230–320, 0.08 a 420–560 (3–6 kHz). Salendo di un'ottava non c'è quasi nulla da rimettere, ed è giusto così.
+
+A −12 il contatore dei colpi passa da 0 a 8 in una sola registrazione (messa di voce a 130 Hz): gli impulsi sono gli stessi, allo stesso millisecondo e livello (−18 contro −18 dB); scende il fruscio
+tra l'uno e l'altro, e con esso la mediana su cui il contatore misura. La versione finale non tocca più quel caso.
+
+### 3. Gusto
+
+Provato su ascoltatori simulati prima di scriverlo. Cinque risposte invece di tre ("molto meglio") portano la distanza dalla preferita da 0.83 a 0.75 passi dopo otto domande; coppie più larghe a 0.69; coppie a caso si fermano
+a 1.05. Due delle quattro manopole dello studio erano una sola: PRESERVE e FORMANT mettono le formanti nello stesso posto, e si sceglie il posto.
+
+### 4. Risultati finali
+
+Le tabelle sono in `docs/VALIDATION.md`, sezione 9. La CPU non è stata misurata (scelta del proprietario): a manopole spente il lavoro è quello della 0.5.0; accese si aggiungono, per ogni frame di voce, 25 sistemi 7 × 7
+e il sorteggio del rumore. Nessun test d'ascolto.
