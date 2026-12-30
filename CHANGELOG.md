@@ -47,8 +47,10 @@ Singers the model never heard; high voices made from low recordings by keeping o
 TASTE TEST on 300 simulated listeners with a hidden favourite, ears of their own and one slip in 25 answers: eight answers bring the setting from 1.7 to 0.7 just
 noticeable steps from the favourite (median). Whether you like the result only you can tell.
 
-With both on, everything else stays where it was or improves: frames at the right pitch, bursts, and the drops of the high band while vowels change (recorded
-singing 1.88 → 1.63 s, breathy recordings 0.62 → 0.24 s, an octave down). CPU was not measured. No listening test has been run.
+With both on and the general voice, an octave down the drops of the high band while vowels change get shorter (recorded singing 1.88 → 1.63 s, breathy
+recordings 0.62 → 0.24 s). The rest moves a little, both ways: sung and spoken frames at the right pitch +1.7 / +0.9 / −0.4 / −0.6 % at −12 / −5 / +5 / +12
+semitones, creaky speech 0.4 dB worse at ±12, the breath of synthetic voices 1.4 dB louder at −12 and 1.9 dB at +5. CPU was not measured. No listening
+test has been run.
 
 ### Changed
 
