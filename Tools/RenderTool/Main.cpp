@@ -2,7 +2,9 @@
 //
 //   zpitch_render --in in.wav --out out.wav [--set key=value ...]
 //                 [--block N | --random-blocks SEED] [--align] [--monitor monitor.json] [--keys 0.5:57,1.0:60,2.0:-]
+//                 [--learn vowels.wav]
 //
+// --learn makes the voice print used by voicePrint=0..1 from a recording of sung vowels, as the plug-in does.
 // --keys plays MIDI notes at the given times (seconds : note number, "-" = every key up), as the plug-in would with
 // MIDI set to notes.
 // --align removes the reported latency (the output is flushed with silence so it has the input's
@@ -11,6 +13,7 @@
 // snapshot taken during the render (pitch, formant and artifact indicators) as JSON.
 
 #include "DSP/Core/DspInfo.h"
+#include "DSP/ZIPTA/VoiceTake.h"
 #include "DSP/ZIPTA/ZiptaProcessor.h"
 #include "WavFile.h"
 
@@ -32,7 +35,7 @@ namespace
 {
 struct Options
 {
-    std::string in, out, monitor;
+    std::string in, out, monitor, learn;
     std::vector<std::pair<std::string, std::string>> sets;
     std::vector<std::pair<double, int>> keys; // seconds, MIDI note (-1 = none)
     int block = 512;
@@ -50,7 +53,7 @@ void usage()
                   "keys: pitch fine formant preserve mode quality algorithm stereo integrity transient consonants\n"
                   "      breath brightness tilt intensity smoothness f1shift..f4shift f1gain..f4gain lfoRate\n"
                   "      lfoPitch lfoFormant midiOffset fixedNote note fixedAmount glide glideTime glideLegato mix output\n"
-                  "      autoLevel bypass (enums by name or index)\n",
+                  "      autoLevel bypass voicePrint breathPulse (enums by name or index)\n",
                   DspInfo::versionString());
 }
 
@@ -89,6 +92,7 @@ bool parse (int argc, char** argv, Options& o)
         if (a == "--in") o.in = next();
         else if (a == "--out") o.out = next();
         else if (a == "--monitor") o.monitor = next();
+        else if (a == "--learn") o.learn = next();
         else if (a == "--align") o.align = true;
         else if (a == "--keys")
         {
@@ -158,6 +162,8 @@ bool apply (const Options& o, ZiptaParameters& p, std::string& error)
     setters["glidetime"] = num (p.glideSeconds);
     setters["glidelegato"] = flag (p.glideLegato);
     setters["mix"] = num (p.mix);
+    setters["voiceprint"] = num (p.voicePrint);
+    setters["breathpulse"] = num (p.breathPulse);
     setters["output"] = num (p.outputGainDb);
     setters["autolevel"] = [&p] (const std::string& v) { p.autoLevel = v == "1" || lower (v) == "true" || lower (v) == "on"; return true; };
     setters["bypass"] = [&p] (const std::string& v) { p.bypass = v == "1" || lower (v) == "true" || lower (v) == "on"; return true; };
@@ -225,6 +231,18 @@ int main (int argc, char** argv)
     }
 
     ZiptaProcessor z;
+    if (! o.learn.empty())
+    {
+        tools::AudioData vowels;
+        if (! tools::readWav (o.learn, vowels, error))
+        {
+            std::fprintf (stderr, "read failed: %s\n", error.c_str());
+            return 1;
+        }
+        const auto print = learnVoice (vowels.channels.data(), vowels.numChannels(), vowels.numSamples(), vowels.sampleRate);
+        std::fprintf (stderr, "print: %s, %.1f s sung, %.0f-%.0f Hz\n", print.learned ? "learned" : "too little voice", print.seconds, print.lowHz, print.highHz);
+        z.setVoicePrint (print);
+    }
     z.setParameters (p);
     z.prepare (in.sampleRate, 8192, channels);
     const int latency = z.getLatencySamples();
@@ -278,7 +296,8 @@ int main (int argc, char** argv)
                 mon << (i ? ", " : "") << snap.outputFormantHz[(std::size_t) i];
             mon << "], \"weights\": [" << snap.weightPv << ", " << snap.weightPsola << ", " << snap.weightGranular
                 << "], \"strategies\": " << snap.strategies << ", \"polyphony\": " << snap.polyphony << ", \"chordShare\": " << snap.chordShare
-                << ", \"recommendedQuality\": " << snap.recommendedQuality << ", \"autoLevelDb\": " << snap.autoLevelDb << "}";
+                << ", \"recommendedQuality\": " << snap.recommendedQuality << ", \"autoLevelDb\": " << snap.autoLevelDb
+                << ", \"breathSwell\": " << snap.breathSwell << ", \"voiceTrust\": " << snap.voiceTrust << "}";
             firstSnap = false;
         }
     }

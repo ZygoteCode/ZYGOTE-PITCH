@@ -49,6 +49,8 @@ struct MonitorSnapshot
     float weightPv = 0.0f, weightPsola = 0.0f, weightGranular = 0.0f;
     float polyphony = 0.0f, unvoiced = 0.0f, transientRate = 0.0f, stereoCorrelationIn = 0.0f, stereoCorrelationOut = 0.0f;
     float autoLevelDb = 0.0f;       // gain applied by AUTO LEVEL
+    float breathSwell = 0.0f;       // BREATH PULSE: how far the breath of the input swells once per period (0 .. 0.7), above 3 kHz
+    float voiceTrust = 0.0f;        // VOICE PRINT: 0 .. 1, whether the harmonics look like a voice
     int latencySamples = 0;
     int strategies = 0;             // bit field of active ZAIC strategies (see ZiptaProcessor::Strategy)
     int recommendedAlgorithm = 0;   // Assisted mode recommendation (Algorithm enum)

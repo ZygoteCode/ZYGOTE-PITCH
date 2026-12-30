@@ -9,9 +9,11 @@ add_library(zpitch_dsp STATIC
     Analysis/SourceTracker.cpp
     Engines/PsolaShifter.cpp
     Engines/SpectralShifter.cpp
+    Voice/VoiceModel.cpp
     ZIPTA/FormantProcessor.cpp
     ZIPTA/ZiptaParameters.cpp
     ZIPTA/ZiptaProcessor.cpp
+    ZIPTA/VoiceTake.cpp
 )
 
 target_include_directories(zpitch_dsp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

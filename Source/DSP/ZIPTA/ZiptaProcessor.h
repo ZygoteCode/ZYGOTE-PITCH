@@ -61,6 +61,15 @@ public:
     static int latencyFor (const ZiptaParameters& p, double sampleRate) noexcept;
 
     [[nodiscard]] const BlockTelemetry& getBlockTelemetry() const noexcept { return block; }
+    /** The print VOICE PRINT uses (one that is not learned: the general voice). Any thread but the audio thread, one at a
+        time; taken over at the next control tick. */
+    void setVoicePrint (const VoicePrint& print) noexcept
+    {
+        printInbox.writeSlot() = print;
+        printInbox.publish();
+    }
+    /** The harmonics read in every frame of a rebuilt voice (first stream): for the tools and for learning a voice. */
+    void setHarmonicTap (SpectralShifter::HarmonicTap tap) { streams[0].pv.setHarmonicTap (std::move (tap)); }
     /** GUI thread: copies the newest monitor snapshot; false if none since the last call. */
     bool readMonitor (MonitorSnapshot& out) noexcept
     {
@@ -153,6 +162,10 @@ private:
     double heldAmount = 0.0;            // FIXED NOTE, smoothed: 0 = the plain transposition, exactly
     [[nodiscard]] double noteTarget (const ZiptaParameters& p) const noexcept { return p.midiNote >= 0 ? (double) p.midiNote : p.fixedPitch; }
     [[nodiscard]] double shiftOf (double f0Hz) const noexcept; // semitones the voice is moved by now
+    TripleBuffer<VoicePrint> printInbox;
+    VoicePrint printNow;
+    void takePrint() noexcept;
+    double voiceShare = 0.0, breathShare = 0.0; // VOICE PRINT and BREATH PULSE, smoothed at the control ticks
     double mixNow = 1.0, gainNow = 1.0, bypassMix = 0.0, bypassStep = 0.0, aGain = 0.0;
     double neutralMix = 0.0; // 1: nothing to change, the delayed input passes
     double fadeIn = 1.0, fadeStep = 0.0;

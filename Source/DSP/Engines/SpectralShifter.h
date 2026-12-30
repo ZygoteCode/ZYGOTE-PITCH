@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/Core/Fft.h"
+#include "DSP/Voice/VoiceModel.h"
 
 #include <array>
 #include <cstdint>
@@ -91,6 +92,18 @@ public:
     };
     using FrameCallback = std::function<void (FrameView&)>;
 
+    /** What the harmonic mode read in a frame of a voice whose harmonics are rebuilt: the levels that make its envelope. */
+    struct HarmonicFrame
+    {
+        long long time = 0;                   // input time of the reference
+        double f0Hz = 0.0;
+        double slope = 0.0;                   // d ln f0 / d sample
+        int count = 0;
+        const double* level = nullptr;        // natural log of the amplitudes of harmonics 1 .. count
+        bool whole = true;                    // no onset within the analysis, periods that do not alternate
+    };
+    using HarmonicTap = std::function<void (const HarmonicFrame&)>;
+
     /** layouts: the ones that will be used; their windows are computed here. */
     void prepare (double sampleRate, int maxOrder, int maxSpan, int numChannels, const std::vector<Layout>& layouts = {});
     /** Selects the frame layout (within the prepared maxima) and resets the state. No allocation; the windows
@@ -103,6 +116,20 @@ public:
     /** Share of the untransposed signal in the first milliseconds after an onset, 0..1. */
     void setTransientBlend (double b) noexcept { transientBlend = b; }
     void setFrameCallback (FrameCallback cb) { frameCallback = std::move (cb); }
+    /** Called for every frame of a rebuilt voice; for the tools and for learning a voice. It changes nothing in the output. */
+    void setHarmonicTap (HarmonicTap tap) { harmonicTap = std::move (tap); }
+
+    /** VOICE PRINT, 0 .. 1: how much of what the voice model expects between the harmonics goes into the envelope of a
+        rebuilt voice (docs/MATHEMATICS.md 4.9). 0: the curve through the harmonics alone, exactly as without the model. */
+    void setVoiceShare (double share) noexcept { voiceShare = share; }
+    void setVoicePrint (const VoicePrint& print) noexcept { voiceReader.setPrint (print); }
+    /** BREATH PULSE, 0 .. 1: how much of the breath of a rebuilt voice swells with its new periods as it does with the old
+        ones in the input (docs/MATHEMATICS.md 3.1.10). 0: exactly as without it. */
+    void setBreathPulse (double share) noexcept { breathShare = share; }
+    /** How far the breath of the input swells once per period (0 .. about 0.7), above 3 kHz, lately. */
+    [[nodiscard]] double breathSwell() const noexcept { return std::abs (breathIndex[2]); }
+    /** 0 .. 1: whether the harmonics of the last frame look like a voice to the model (0 while it is not used). */
+    [[nodiscard]] double voiceTrust() const noexcept { return voiceShare > 0.0 && harmonicActive ? voiceReader.trust() : 0.0; }
 
     /** ratio and formant ratio are sampled at frame boundaries. severalNotesPerSample receives 1 while the material
         is periodic for the tracker but its partials do not belong to one note (the state of the frame whose
@@ -142,6 +169,8 @@ private:
         double centre = 0.0;                 // centre of gravity of wa^2 (samples from the reference)
         double sum = 1.0;                    // sum of wa (amplitude scale)
         double incoherent = 1.0;             // amplitude gain that brings a spectrum with fresh phases to its power
+        std::array<Complex, 33> pairing {};  // transform of wa^2 at 0 .. 1 bins, 1 at 0: what is left of a correlation of two
+                                             // bins that are not exactly as far apart as the fundamental
         std::vector<double> analysis;        // wa, index 0 = reference - A
         std::vector<double> synthesis;       // p / wa over the span
         std::vector<double> re, im;          // W on the 1 / kTableStep grid
@@ -240,7 +269,10 @@ private:
     {
         return (h & 1) == 0 ? 0.0 : v[(std::size_t) (h <= count ? h : (count & 1) != 0 ? count : std::max (1, count - 1)) - 1];
     }
+    [[nodiscard]] static double through (const std::array<double, kMaxPartials>& levels, double u, int count) noexcept;
     [[nodiscard]] double tractLevel (double u, int count) const noexcept;
+    [[nodiscard]] double pulsePhase (double u, double f0Hz) const noexcept;
+    void listenToBreath (const WindowSet& w, int channels, int count, double f0Hz) noexcept;
     [[nodiscard]] double tractPhase (double u, int count, double f0Hz) const noexcept;
     [[nodiscard]] double onMainGrid (const std::vector<double>& v, double bin) const noexcept;
     void rebuildVoice (const WindowSet& w, int channels, double ratio, int count, double f0Hz, bool gated, double still) noexcept;
@@ -254,6 +286,7 @@ private:
     int hopSize = 512;
     double transientSensitivity = 0.5, transientBlend = 0.0;
     FrameCallback frameCallback;
+    HarmonicTap harmonicTap;
 
     std::array<RealFft, kMaxOrders> ffts;
     std::vector<Bank> banks;                 // the last one is for layouts not announced in prepare()
@@ -293,12 +326,22 @@ private:
     std::vector<double> tractLog, tractMinimumPhase, tractCepstrum;
     std::vector<Complex> tractSpectrum;
     std::array<double, kMaxPartials> harmonicLog {}, harmonicExtra {}; // ln level; phase beyond minimum phase and lean
+    // VOICE PRINT: the curve the model expects, at the harmonics; its share in this frame; how much louder the frame is
+    // than that curve (ln); the pitch they belong to.
+    VoiceReader voiceReader;
+    std::array<double, kMaxPartials> harmonicShape {};
+    double voiceShare = 0.0, shapeShare = 0.0, shapeGain = 0.0, tractHz = 0.0;
+    // BREATH PULSE: complex correlation of the breath with itself one fundamental away, per band, against the pulses.
+    static constexpr int kBreathBands = 4;
+    std::array<Complex, kBreathBands> breathIndex {};
+    double breathShare = 0.0;
+    std::vector<Complex> phasors, freshNoise; // unit phasors; those drawn for this frame, one per bin
     std::vector<double> gapFloor;                        // noise between the harmonics (mean power per gap)
     std::array<std::vector<double>, kMaxChannels> heldFloor; // held note: its least share of the harmonics lately, per gap
     std::array<double, kMaxPartials + 1> harmonicSpread {}; // held note: what the voice's movement spread around harmonic h (ln)
     std::array<double, 512> heldLevel {}, heldPhase {};  // held note: averaged tract at output harmonic m (ln, radians)
-    struct RebuildRead { int from = -1; bool noise = false, fill = false, turned = false; Complex turn {}; }; // per output bin of a rebuilt voice
-    struct RebuildValue { Complex c {}, around {}, turn {}; double target = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
+    struct RebuildRead { int from = -1; bool noise = false, fill = false, turned = false, swells = false; Complex turn {}, swell {}; }; // per output bin of a rebuilt voice
+    struct RebuildValue { Complex c {}, around {}, turn {}, swell {}; double target = 0.0, size = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
     std::vector<RebuildRead> rebuildRead;
     std::vector<RebuildValue> rebuildValue;
     int mainBins = 0;

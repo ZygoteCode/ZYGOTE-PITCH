@@ -24,6 +24,15 @@ if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/TrackBench/Main.cpp")
     set_target_properties(zpitch_trackbench PROPERTIES FOLDER "ZYGOTE")
 endif()
 
+# zpitch_harmonics: levels of the harmonics the engine reads in many recordings (data of the voice model).
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/HarmonicsTool/Main.cpp")
+    add_executable(zpitch_harmonics HarmonicsTool/Main.cpp RenderTool/WavFile.cpp)
+    target_include_directories(zpitch_harmonics PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/RenderTool")
+    target_link_libraries(zpitch_harmonics PRIVATE zpitch_dsp)
+    zygote_apply_compiler_options(zpitch_harmonics)
+    set_target_properties(zpitch_harmonics PROPERTIES FOLDER "ZYGOTE")
+endif()
+
 # zpitch_perf: CPU cost of the DSP engine per quality mode and sample rate.
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/PerfTool/Main.cpp")
     add_executable(zpitch_perf PerfTool/Main.cpp)

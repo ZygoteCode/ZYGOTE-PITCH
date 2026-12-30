@@ -10,6 +10,7 @@ namespace
 {
     constexpr double kParamTauS = 0.020, kParamTauLowLatencyS = 0.012;
     constexpr double kGainTauS = 0.010;
+    constexpr double kVoiceTauS = 0.030; // VOICE PRINT and BREATH PULSE
     constexpr double kBypassFadeS = 0.020;
     constexpr double kConfigFadeS = 0.030;
     constexpr double kWeightTauS = 0.050;
@@ -360,6 +361,9 @@ void ZiptaProcessor::reset() noexcept
     keyGlide.stop();
     noteGlide.stop();
     heldAmount = params.fixedNote ? params.fixedAmount : 0.0;
+    voiceShare = params.voicePrint;
+    breathShare = params.breathPulse;
+    takePrint();
     noteSemis = std::clamp (noteTarget (params) + params.pitchSemitones + params.pitchCents / 100.0 + params.midiPitchOffset - params.midiNoteOffset, 0.0, 136.0);
     mixNow = params.mix;
     gainNow = dbToAmplitude (params.outputGainDb);
@@ -437,6 +441,8 @@ void ZiptaProcessor::setParameters (const ZiptaParameters& p) noexcept
         move (keyGlide, params.midiNoteOffset, q.midiNoteOffset, true);
         move (noteGlide, noteTarget (params), noteTarget (q), params.midiNote != q.midiNote);
     }
+    q.voicePrint = clamp01 (p.voicePrint);
+    q.breathPulse = clamp01 (p.breathPulse);
     q.mix = clamp01 (p.mix);
     q.outputGainDb = std::clamp (p.outputGainDb, -48.0, 24.0);
     params = q;
@@ -763,6 +769,18 @@ void ZiptaProcessor::processChunk (float* const* channels, int numChannels, int 
 }
 
 //==================================================================================================
+void ZiptaProcessor::takePrint() noexcept
+{
+    const bool fresh = printInbox.read (printNow);
+    for (auto& st : streams)
+    {
+        if (fresh)
+            st.pv.setVoicePrint (printNow);
+        st.pv.setVoiceShare (voiceShare);
+        st.pv.setBreathPulse (breathShare);
+    }
+}
+
 double ZiptaProcessor::shiftOf (double f0Hz) const noexcept
 {
     return heldAmount > 0.0 ? 12.0 * std::log2 (heldRatio (std::exp2 (pitchSemis / 12.0), f0Hz, 440.0 * std::exp2 ((noteSemis - 69.0) / 12.0), heldAmount)) : pitchSemis;
@@ -877,11 +895,19 @@ void ZiptaProcessor::controlTick() noexcept
         strategies |= kStratConsonantGuard;
     transientSensitivity = sens;
     transientBlend = blend;
+    const auto towards = [this] (double& now, double target) {
+        now = target + onePoleCoefficient (kVoiceTauS, fs / kControlInterval) * (now - target);
+        if (std::abs (now - target) < 1.0e-3)
+            now = target;
+    };
+    towards (voiceShare, params.voicePrint);
+    towards (breathShare, params.breathPulse);
     for (auto& st : streams)
     {
         st.pv.setTransientSensitivity (transientSensitivity);
         st.pv.setTransientBlend (transientBlend);
     }
+    takePrint();
 
     if (++monitorTicks >= monitorEvery)
     {
@@ -1111,6 +1137,8 @@ void ZiptaProcessor::runMonitor() noexcept
     snap.stereoCorrelationIn = (float) cIn;
     snap.stereoCorrelationOut = (float) cOut;
     snap.autoLevelDb = params.autoLevel ? (float) loudness.gainDb() : 0.0f;
+    snap.breathSwell = config.usePv && breathShare > 0.0 ? (float) streams[0].pv.breathSwell() : 0.0f;
+    snap.voiceTrust = config.usePv ? (float) streams[0].pv.voiceTrust() : 0.0f;
     snap.latencySamples = config.latency;
     snap.strategies = strategies;
     snap.recommendedAlgorithm = (int) recommended;

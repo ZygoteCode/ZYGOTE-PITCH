@@ -113,6 +113,10 @@ struct ZiptaParameters
     double glideSeconds = 0.12;      // time from note to note, whatever the interval
     bool glideLegato = false;        // only between keys that overlap
 
+    // Of the voice, not of the sound (0.6.0): 0 = exactly as without them.
+    double voicePrint = 0.0;         // 0..1: how much the voice model shapes the envelope between the harmonics
+    double breathPulse = 0.0;        // 0..1: how much of the breath swells with the new periods
+
     double mix = 1.0;                // 0..1
     bool autoLevel = true;           // keep the loudness of the output at that of the input
     double outputGainDb = 0.0;       // -24..24
