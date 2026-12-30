@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "Assistant/VoiceAssistant.h"
+#include "Assistant/VoiceProfile.h"
 #include "DSP/ZIPTA/ZiptaProcessor.h"
 #include "Parameters/ParameterLayout.h"
 #include "Presets/PresetManager.h"
@@ -86,6 +88,12 @@ public:
     [[nodiscard]] int computeLatency() const noexcept;
     [[nodiscard]] double getCurrentSampleRate() const noexcept { return sampleRateHz; }
 
+    /** The voice on the track (VOICE PRINT): saved with the session, in no preset and in no A/B slot. */
+    [[nodiscard]] assist::VoiceProfile getVoice() const;
+    void setVoice (const assist::VoiceProfile& voice);
+    /** Recording of a voice and TASTE (message thread). */
+    assist::VoiceAssistant& getAssistant() noexcept { return assistant; }
+
 protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -96,6 +104,7 @@ private:
     void handleMidi (const juce::MidiMessage& m, double bendRange) noexcept;
     [[nodiscard]] double midiOffsetFor (params::MidiMode mode) const noexcept;
     void applyParameterTree (const juce::ValueTree& tree);
+    [[nodiscard]] params::PluginParameters presentParameters() const noexcept;
 
     juce::AudioProcessorValueTreeState state;
     params::ParameterReader reader;
@@ -111,6 +120,10 @@ private:
     bool legato = false; // the note in use came, or came back, while another key was down
     int bendValue = 8192;
     double bendSemis = 0.0;
+
+    juce::CriticalSection voiceLock; // hosts may restore a session from any thread; never taken on the audio thread
+    assist::VoiceProfile voice;
+    assist::VoiceAssistant assistant;
 
     // A/B slots (message thread only).
     std::array<juce::ValueTree, 2> abSlots;

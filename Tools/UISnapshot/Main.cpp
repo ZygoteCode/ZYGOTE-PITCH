@@ -1,7 +1,10 @@
 // zpitch_ui_snapshot - renders the plugin editor off-screen to a PNG after processing a synthetic
 // sung vowel, so the interface can be reviewed without a host.
 //
-//   zpitch_ui_snapshot <out.png> [width height [identity|formants|note|modulation|engine]]
+//   zpitch_ui_snapshot <out.png> [width height [identity|formants|voice|note|modulation|engine|record|taste|result]]
+//
+// record, taste and result go through the assistant for real: a synthetic singer sings the vowels, or a phrase is played and
+// the questions are answered.
 
 #include "PluginEditor/PluginEditor.h"
 #include "PluginProcessor/PluginProcessor.h"
@@ -12,7 +15,7 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::printf ("usage: zpitch_ui_snapshot <out.png> [width height [identity|formants|note|modulation|engine]]\n");
+        std::printf ("usage: zpitch_ui_snapshot <out.png> [width height [identity|formants|voice|note|modulation|engine|record|taste|result]]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -36,6 +39,12 @@ int main (int argc, char** argv)
         set (zygote::params::id::note, 57.0f);
         set (zygote::params::id::glide, 1.0f);
     }
+    if (pageName == "voice" || pageName == "record" || pageName == "taste" || pageName == "result")
+    {
+        set (zygote::params::id::pitch, pageName == "voice" ? 5.0f : -7.0f);
+        set (zygote::params::id::voicePrint, 1.0f);
+        set (zygote::params::id::breathPulse, 1.0f);
+    }
     const double fs = 48000.0;
     const int block = 480;
     processor.setPlayConfigDetails (2, 2, fs, block);
@@ -48,6 +57,8 @@ int main (int argc, char** argv)
     editor->setSize (width, height);
     if (pageName == "formants")
         editor->showPage (zygote::ZygotePitchEditor::Page::Formants);
+    else if (pageName == "voice" || pageName == "record" || pageName == "taste" || pageName == "result")
+        editor->showPage (zygote::ZygotePitchEditor::Page::Voice);
     else if (pageName == "note")
         editor->showPage (zygote::ZygotePitchEditor::Page::Note);
     else if (pageName == "modulation")
@@ -73,7 +84,12 @@ int main (int argc, char** argv)
     juce::MidiBuffer midi;
     juce::Random rng (7);
     std::vector<double> phases (40, 0.0);
-    const int totalBlocks = 560; // ends inside a voiced phrase
+    auto& assistant = processor.getAssistant();
+    if (pageName == "record")
+        assistant.recordVoice();
+    else if (pageName == "taste" || pageName == "result")
+        assistant.startTaste();
+    const int totalBlocks = pageName == "record" ? 700 : (pageName == "taste" || pageName == "result" ? 700 : 560); // ends inside a voiced phrase
     for (int b = 0; b < totalBlocks; ++b)
     {
         const double t0 = b * block / fs;
@@ -99,6 +115,24 @@ int main (int argc, char** argv)
         processor.processBlock (buffer, midi);
         if (b % 2 == 0)
             editor->refreshFromProcessor();
+    }
+    // The assistant works in the background: wait for it, and answer as someone who likes a darker voice.
+    using Stage = zygote::assist::VoiceAssistant::Stage;
+    const int questions = pageName == "result" ? zygote::pitch::TasteTest::kQuestions : (pageName == "taste" ? 2 : 0);
+    const auto until = pageName == "result" ? Stage::Decide : Stage::Ask;
+    for (int answered = 0, waited = 0; pageName != "record" && questions > 0 && waited < 3000 && assistant.stage() != Stage::Idle && assistant.stage() != Stage::Failed; ++waited)
+    {
+        buffer.clear();
+        processor.processBlock (buffer, midi);
+        editor->refreshFromProcessor();
+        if (assistant.stage() == Stage::Ask && answered < questions)
+        {
+            assistant.answer (answered % 3 == 0 ? zygote::pitch::TasteTest::Answer::A : zygote::pitch::TasteTest::Answer::MuchB);
+            ++answered;
+        }
+        else if (assistant.stage() == until)
+            break;
+        juce::Thread::sleep (5);
     }
     for (int i = 0; i < 12; ++i)
         editor->refreshFromProcessor();

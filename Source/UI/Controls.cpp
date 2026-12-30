@@ -136,4 +136,31 @@ void ModeSelector::resized()
         buttons[i]->setBounds (r.getX() + i * (w + gap), r.getY(), i == n - 1 ? r.getRight() - (r.getX() + i * (w + gap)) : w, r.getHeight());
 }
 
+//==================================================================================================
+void askForText (juce::Component& owner, const juce::String& title, const juce::String& prompt, const juce::String& initial,
+                 std::function<void (juce::String)> onOk)
+{
+    auto* w = new juce::AlertWindow (title, prompt, juce::MessageBoxIconType::NoIcon, &owner);
+    w->addTextEditor ("text", initial);
+    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<juce::Component> alive (&owner);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, alive, onOk = std::move (onOk)] (int result) {
+        const auto text = w->getTextEditorContents ("text").trim();
+        if (result == 1 && alive != nullptr && text.isNotEmpty())
+            onOk (text);
+    }), true);
+}
+
+void showProblem (juce::Component& owner, const juce::String& title, const juce::String& message)
+{
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                      .withTitle (title)
+                                      .withMessage (message)
+                                      .withButton ("OK", 1)
+                                      .withAssociatedComponent (&owner),
+                                  nullptr);
+}
+
 } // namespace zygote::ui

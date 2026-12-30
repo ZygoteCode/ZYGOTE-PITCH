@@ -106,10 +106,11 @@ inline std::complex<double> tractAt (double f, const std::array<Formant, 4>& fm)
 
 /** A voice with the phases of its tract and breath through the same tract: pitch f0 (t) in Hz and level a (t) as
     functions of the time in seconds; `breath` is the amplitude of the aspiration noise per root Hz against the
-    harmonics (0.004: 25 dB below them at 100 Hz). Peak-normalised. */
+    harmonics (0.004: 25 dB below them at 100 Hz); its power swells with the pulses, 1 + 2 swell cos (their phase), 0 .. 0.7.
+    Peak-normalised. */
 template <typename PitchFn, typename LevelFn>
 inline Signal pulseVoice (double fs, double seconds, PitchFn f0, LevelFn level, const std::array<Formant, 4>& fm,
-                          double breath, double peak, unsigned seed = 1)
+                          double breath, double peak, unsigned seed = 1, double swell = 0.0)
 {
     const int n = (int) std::lround (seconds * fs), step = 48;
     Signal x ((std::size_t) n, 0.0), cycles ((std::size_t) n);
@@ -143,7 +144,13 @@ inline Signal pulseVoice (double fs, double seconds, PitchFn f0, LevelFn level, 
     fft.prepare (order);
     std::vector<double> frame (size);
     std::vector<std::complex<double>> spec (size / 2 + 1);
-    const auto e = noise (fs, seconds + 2.0 * size / fs, breath * std::sqrt (0.5 * fs), seed);
+    auto e = noise (fs, seconds + 2.0 * size / fs, breath * std::sqrt (0.5 * fs), seed);
+    if (swell > 0.0)
+    {
+        const double b = (1.0 - std::sqrt (1.0 - 2.0 * swell * swell)) / (2.0 * swell);
+        for (int i = 0; i < n; ++i)
+            e[(std::size_t) i] *= (1.0 + 2.0 * b * std::cos (kTwoPi * cycles[(std::size_t) i])) / std::sqrt (1.0 + 2.0 * b * b);
+    }
     for (int start = 0; start < n; start += size / 4)
     {
         for (int i = 0; i < size; ++i)

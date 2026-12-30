@@ -91,6 +91,16 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
                  "Formant contrast: 100 % as estimated, 0 % flattens the resonances, 200 % exaggerates them."),
       tilt (p.getValueTreeState(), id::tilt, "Tilt", c::formant,
             "Spectral tilt applied with the formant processing, in dB per octave around 1 kHz."),
+      voicePrint (p.getValueTreeState(), id::voicePrint, "Voice Print", c::identity,
+                  "How much the plug-in's knowledge of voices shapes what lies between the harmonics of the note being sung. An octave "
+                  "down every second new harmonic falls there, and on high notes the notes themselves say little about it. Works "
+                  "with the general voice; ten seconds of your own (RECORD MY VOICE) make it yours. Phase vocoder, formants held. "
+                  "0 %: off. Presets never change this setting."),
+      breathPulse (p.getValueTreeState(), id::breathPulse, "Breath Pulse", c::identity,
+                   "The breath of a voice swells with every period. A transposed breath is a steady hiss that the ear takes for a "
+                   "second sound: this lets it swell with the new periods, as much as the voice's own breath does. Heard from about "
+                   "-7 semitones upwards; larger shifts down keep the swell by themselves. 0 %: off. Presets never change this setting."),
+      assistantPanel (p.getAssistant()),
       fixedNote (p.getValueTreeState(), id::fixedNote, "FIXED NOTE",
                  "Holds one voice on a single note, whatever it sings: the robot effect. Consonants and breaths keep their "
                  "sound, the vowels stay where they are (PRESERVE). With MIDI set to notes the key you hold is the note; with "
@@ -141,7 +151,7 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
     latencyLabel.setJustificationType (juce::Justification::centredRight);
     latencyLabel.setColour (juce::Label::textColourId, c::textSecondary);
     latencyLabel.setTooltip ("Latency reported to the host for the current quality, mode and engine.");
-    for (auto* l : { &identityHint, &formantReadout, &noteHint, &modulationHint, &engineStatus })
+    for (auto* l : { &identityHint, &formantReadout, &voiceName, &tasteHint, &voiceHint, &noteHint, &modulationHint, &engineStatus })
         setupHint (*l);
     formantReadout.setJustificationType (juce::Justification::topLeft);
     engineStatus.setJustificationType (juce::Justification::topLeft);
@@ -161,6 +171,18 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
         }
     };
     qualitySuggestion.setVisible (false);
+
+    recordVoice.setTooltip ("Ten seconds of singing: A, E, I, O, U, each sliding up an octave and back. The plug-in learns the shape of your "
+                            "mouth from it, on this computer, and keeps no recording.");
+    recordVoice.onClick = [this] { processor.getAssistant().recordVoice(); };
+    voiceMenu.setTooltip ("Voices you saved, and the general voice.");
+    voiceMenu.onClick = [this] { showVoiceMenu(); };
+    taste.setTooltip ("Eight short comparisons on your own phrase, then PRESERVE, FORMANT, TILT and INTENSITY go where you liked them best. "
+                      "Both versions are equally loud. Nothing changes until you keep the result.");
+    taste.onClick = [this] { processor.getAssistant().startTaste(); };
+    undoTaste.setTooltip ("Puts the four knobs back to where they were before the last TASTE TEST.");
+    undoTaste.onClick = [this] { processor.getAssistant().undo(); updateVoiceReadout(); };
+    assistantPanel.onSaveVoice = [this] { saveVoiceAs(); };
 
     applyRecommended.setTooltip ("In Assisted mode: set the engine to the one ZAIC recommends for the current material.");
     applyRecommended.onClick = [this] {
@@ -188,7 +210,7 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
     copyButton.onClick = [this] { processor.copyCurrentToOtherSlot(); };
     updateAbButtons();
 
-    for (auto* b : { &pageIdentity, &pageFormants, &pageNote, &pageModulation, &pageEngine })
+    for (auto* b : { &pageIdentity, &pageFormants, &pageVoice, &pageNote, &pageModulation, &pageEngine })
     {
         b->setClickingTogglesState (true);
         b->setRadioGroupId (0x5a18);
@@ -197,11 +219,13 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
     }
     pageIdentity.setTooltip ("Transients, consonants, breath, brightness and the envelope processing.");
     pageFormants.setTooltip ("Individual control of the tracked formants F1-F4.");
+    pageVoice.setTooltip ("Your voice print, a breath in time with the new pitch, and settings found by ear.");
     pageNote.setTooltip ("Hold the voice on one note (robot effect) and slide between notes.");
     pageModulation.setTooltip ("LFO (free or tempo-synced) and MIDI control of the pitch.");
     pageEngine.setTooltip ("Stereo processing, integrity control and what the engines are doing.");
     pageIdentity.onClick = [this] { if (pageIdentity.getToggleState()) showPage (Page::Identity); };
     pageFormants.onClick = [this] { if (pageFormants.getToggleState()) showPage (Page::Formants); };
+    pageVoice.onClick = [this] { if (pageVoice.getToggleState()) showPage (Page::Voice); };
     pageNote.onClick = [this] { if (pageNote.getToggleState()) showPage (Page::Note); };
     pageModulation.onClick = [this] { if (pageModulation.getToggleState()) showPage (Page::Modulation); };
     pageEngine.onClick = [this] { if (pageEngine.getToggleState()) showPage (Page::Engine); };
@@ -214,7 +238,8 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
              &lfoPitch, &lfoFormant, &bendRange, &lfoSync, &lfoDivision, &midiMode, &modulationHint, &stereo, &integrity,
              &applyRecommended, &engineStatus, &aButton, &bButton, &copyButton, &advancedButton, &pageIdentity,
              &qualitySuggestion,
-             &pageFormants, &pageNote, &fixedNote, &note, &fixedAmount, &glide, &glideTime, &glideLegato, &noteHint,
+             &pageFormants, &pageVoice, &voicePrint, &breathPulse, &recordVoice, &voiceMenu, &taste, &undoTaste, &voiceName, &tasteHint, &voiceHint,
+             &pageNote, &fixedNote, &note, &fixedAmount, &glide, &glideTime, &glideLegato, &noteHint,
              &pageModulation, &pageEngine })
         addAndMakeVisible (comp);
     for (int i = 0; i < 4; ++i)
@@ -222,6 +247,8 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
         addAndMakeVisible (*formantShift[(std::size_t) i]);
         addAndMakeVisible (*formantGain[(std::size_t) i]);
     }
+
+    addChildComponent (assistantPanel);
 
     // After the children exist, so that every child is rebuilt with it.
     setLookAndFeel (&lookAndFeel);
@@ -242,6 +269,7 @@ ZygotePitchEditor::ZygotePitchEditor (ZygotePitchProcessor& p)
 ZygotePitchEditor::~ZygotePitchEditor()
 {
     stopTimer();
+    processor.getAssistant().cancel(); // nobody is left to answer: the plug-in goes back to its work
     setLookAndFeel (nullptr);
 }
 
@@ -258,6 +286,7 @@ void ZygotePitchEditor::showPage (Page newPage)
     page = newPage;
     pageIdentity.setToggleState (page == Page::Identity, juce::dontSendNotification);
     pageFormants.setToggleState (page == Page::Formants, juce::dontSendNotification);
+    pageVoice.setToggleState (page == Page::Voice, juce::dontSendNotification);
     pageNote.setToggleState (page == Page::Note, juce::dontSendNotification);
     pageModulation.setToggleState (page == Page::Modulation, juce::dontSendNotification);
     pageEngine.setToggleState (page == Page::Engine, juce::dontSendNotification);
@@ -276,6 +305,7 @@ void ZygotePitchEditor::updatePageVisibility()
 {
     const bool idn = advancedVisible && page == Page::Identity;
     const bool frm = advancedVisible && page == Page::Formants;
+    const bool voc = advancedVisible && page == Page::Voice;
     const bool nte = advancedVisible && page == Page::Note;
     const bool mod = advancedVisible && page == Page::Modulation;
     const bool eng = advancedVisible && page == Page::Engine;
@@ -288,6 +318,9 @@ void ZygotePitchEditor::updatePageVisibility()
         formantGain[(std::size_t) i]->setVisible (frm);
     }
     formantReadout.setVisible (frm);
+    for (juce::Component* comp : std::initializer_list<juce::Component*> { &voicePrint, &breathPulse, &recordVoice, &voiceMenu, &taste, &voiceName, &tasteHint, &voiceHint })
+        comp->setVisible (voc);
+    undoTaste.setVisible (voc && processor.getAssistant().mayUndo());
     for (juce::Component* comp : std::initializer_list<juce::Component*> { &fixedNote, &note, &fixedAmount, &glide, &glideTime, &glideLegato, &noteHint })
         comp->setVisible (nte);
     for (juce::Component* comp : std::initializer_list<juce::Component*> {
@@ -295,7 +328,7 @@ void ZygotePitchEditor::updatePageVisibility()
         comp->setVisible (mod);
     for (juce::Component* comp : std::initializer_list<juce::Component*> { &stereo, &integrity, &applyRecommended, &engineStatus })
         comp->setVisible (eng);
-    for (auto* b : { &pageIdentity, &pageFormants, &pageNote, &pageModulation, &pageEngine })
+    for (auto* b : { &pageIdentity, &pageFormants, &pageVoice, &pageNote, &pageModulation, &pageEngine })
         b->setVisible (advancedVisible);
 }
 
@@ -338,6 +371,35 @@ void ZygotePitchEditor::layoutFormantsPage (juce::Rectangle<int> adv)
         formantGain[(std::size_t) i]->setBounds (adv.removeFromLeft (w));
     }
     formantReadout.setBounds (adv.reduced (12, 8));
+}
+
+void ZygotePitchEditor::layoutVoicePage (juce::Rectangle<int> adv)
+{
+    const int w = adv.getWidth() / 12, h = juce::jlimit (24, 32, adv.getHeight() / 4);
+    voicePrint.setBounds (adv.removeFromLeft (w));
+    {
+        auto cell = adv.removeFromLeft (w * 3).reduced (8, 0);
+        auto row = cell.removeFromBottom (cell.getHeight() / 2).withSizeKeepingCentre (cell.getWidth(), h);
+        voiceMenu.setBounds (row.removeFromRight (row.getWidth() / 3));
+        row.removeFromRight (6);
+        recordVoice.setBounds (row);
+        voiceName.setBounds (cell.withTrimmedTop (4));
+    }
+    adv.removeFromLeft (w / 4);
+    breathPulse.setBounds (adv.removeFromLeft (w));
+    adv.removeFromLeft (w / 4);
+    {
+        auto cell = adv.removeFromLeft (w * 5 / 2).reduced (8, 0);
+        auto row = cell.removeFromBottom (cell.getHeight() / 2).withSizeKeepingCentre (cell.getWidth(), h);
+        undoTaste.setBounds (row.removeFromRight (row.getWidth() / 3));
+        if (undoTaste.isVisible())
+            row.removeFromRight (6);
+        else
+            row = row.withRight (undoTaste.getRight());
+        taste.setBounds (row);
+        tasteHint.setBounds (cell.withTrimmedTop (4));
+    }
+    voiceHint.setBounds (adv.reduced (12, 8));
 }
 
 void ZygotePitchEditor::layoutNotePage (juce::Rectangle<int> adv)
@@ -420,10 +482,12 @@ void ZygotePitchEditor::resized()
 
     {
         auto bar = r.removeFromBottom (px (26.0f));
-        const int tabW = px (100.0f);
+        const int tabW = px (88.0f);
         pageIdentity.setBounds (bar.removeFromLeft (tabW));
         bar.removeFromLeft (px (4.0f));
         pageFormants.setBounds (bar.removeFromLeft (tabW));
+        bar.removeFromLeft (px (4.0f));
+        pageVoice.setBounds (bar.removeFromLeft (tabW));
         bar.removeFromLeft (px (4.0f));
         pageNote.setBounds (bar.removeFromLeft (tabW));
         bar.removeFromLeft (px (4.0f));
@@ -444,6 +508,7 @@ void ZygotePitchEditor::resized()
         {
             case Page::Identity:   layoutIdentityPage (adv); break;
             case Page::Formants:   layoutFormantsPage (adv); break;
+            case Page::Voice:      layoutVoicePage (adv); break;
             case Page::Note:       layoutNotePage (adv); break;
             case Page::Modulation: layoutModulationPage (adv); break;
             case Page::Engine:     layoutEnginePage (adv); break;
@@ -463,6 +528,7 @@ void ZygotePitchEditor::resized()
 
     auto knobs = r.removeFromBottom (px (124.0f));
     r.removeFromBottom (px (8.0f));
+    assistantPanel.setBounds (r);
     auto lower = r.removeFromBottom (juce::roundToInt ((float) r.getHeight() * 0.47f));
     r.removeFromBottom (px (8.0f));
     spectrumView.setBounds (r);
@@ -484,8 +550,94 @@ void ZygotePitchEditor::resized()
     mix.setBounds (knobs.reduced (0, px (10.0f)));
 }
 
+void ZygotePitchEditor::saveVoiceAs()
+{
+    ui::askForText (*this, "Save voice", "Name of the singer:", processor.getVoice().name, [this] (const juce::String& name) {
+        auto voice = processor.getVoice();
+        voice.name = name;
+        if (const auto r = assist::saveVoice (voice); r.failed())
+            ui::showProblem (*this, "Voice", r.getErrorMessage());
+        else
+            processor.setVoice (voice);
+        updateVoiceReadout();
+    });
+}
+
+void ZygotePitchEditor::showVoiceMenu()
+{
+    const auto files = std::make_shared<std::vector<juce::File>> (assist::savedVoices());
+    const auto voice = processor.getVoice();
+    juce::PopupMenu menu;
+    menu.addItem (1, "General voice (no recording)", true, ! voice.print.learned);
+    if (! files->empty())
+        menu.addSectionHeader ("Saved voices");
+    for (std::size_t i = 0; i < files->size(); ++i)
+        menu.addItem (100 + (int) i, (*files)[i].getFileNameWithoutExtension(), true, voice.print.learned && (*files)[i].getFileNameWithoutExtension() == juce::File::createLegalFileName (voice.name));
+    menu.addSeparator();
+    menu.addItem (2, "Save this voice...", voice.print.learned);
+    menu.addItem (3, "Show folder");
+    juce::Component::SafePointer<ZygotePitchEditor> alive (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&voiceMenu), [alive, files] (int result) {
+        if (alive == nullptr || result <= 0)
+            return;
+        auto& p = alive->processor;
+        if (result == 1)
+            p.setVoice ({});
+        else if (result == 2)
+            alive->saveVoiceAs();
+        else if (result == 3)
+        {
+            const auto dir = assist::voiceDirectory();
+            dir.createDirectory();
+            dir.revealToUser();
+        }
+        else if (result - 100 < (int) files->size())
+        {
+            assist::VoiceProfile v;
+            if (const auto r = assist::VoiceProfile::fromJson ((*files)[(std::size_t) (result - 100)].loadFileAsString(), v); r.failed())
+                ui::showProblem (*alive, "Voice", r.getErrorMessage());
+            else
+            {
+                p.setVoice (v);
+                if (p.getValueTreeState().getRawParameterValue (id::voicePrint)->load() <= 0.0f)
+                    params::setNatural (p.getValueTreeState(), id::voicePrint, 1.0f);
+            }
+        }
+        alive->updateVoiceReadout();
+    });
+}
+
+void ZygotePitchEditor::updateVoiceReadout()
+{
+    auto& vts = processor.getValueTreeState();
+    const auto voice = processor.getVoice();
+    const bool on = vts.getRawParameterValue (id::voicePrint)->load() > 0.0f;
+    if (voice.print.learned)
+        voiceName.setText ((voice.name.isNotEmpty() ? voice.name : juce::String ("Your voice")) + ", learned from " + ui::noteName (voice.print.lowHz).upToFirstOccurrenceOf (" ", false, false)
+                               + " to " + ui::noteName (voice.print.highHz).upToFirstOccurrenceOf (" ", false, false) + (on ? "." : ". Turn VOICE PRINT up to use it."),
+                           juce::dontSendNotification);
+    else
+        voiceName.setText (on ? "General voice. Ten seconds of yours come closer." : "Ten seconds of singing teach the plug-in your voice.", juce::dontSendNotification);
+    const bool undoable = processor.getAssistant().mayUndo();
+    tasteHint.setText (undoable ? "Your taste is set." : "Eight A/B questions on your own phrase set the formant knobs.", juce::dontSendNotification);
+    if (undoTaste.isVisible() != (undoable && voiceMenu.isVisible()))
+    {
+        updatePageVisibility();
+        resized();
+    }
+    juce::String h;
+    if (haveSnapshot && on && snapshot.voiceTrust > 0.0f)
+        h << (snapshot.voiceTrust > 0.5f ? "This sounds like a voice: the print is at work. " : "This does not sound like a voice: the print holds back. ");
+    if (haveSnapshot && snapshot.breathSwell > 0.0f)
+        h << "The breath swells by " << juce::roundToInt (100.0f * snapshot.breathSwell) << " % with every period.";
+    if (h.isEmpty())
+        h = "Both knobs belong to the voice, not to the sound: presets leave them alone.";
+    voiceHint.setText (h, juce::dontSendNotification);
+}
+
 void ZygotePitchEditor::updateReadouts()
 {
+    updateVoiceReadout();
     auto& vts = processor.getValueTreeState();
     const double fs = processor.getCurrentSampleRate();
     const int latency = processor.computeLatency();
@@ -568,6 +720,19 @@ void ZygotePitchEditor::updateReadouts()
 
 void ZygotePitchEditor::refreshFromProcessor()
 {
+    auto& assistant = processor.getAssistant();
+    assistant.update();
+    if (const bool now = assistant.stage() != assist::VoiceAssistant::Stage::Idle; now != guided)
+    {
+        guided = now;
+        assistantPanel.setVisible (now);
+        for (juce::Component* comp : std::initializer_list<juce::Component*> { &spectrumView, &pitchView, &artifactMonitor })
+            comp->setVisible (! now);
+        updateVoiceReadout();
+    }
+    if (guided)
+        assistantPanel.refresh();
+
     auto& m = const_cast<MeterState&> (processor.getMeters());
     constexpr float dt = 1.0f / 50.0f;
     const int ch = m.numChannels.load (std::memory_order_relaxed);

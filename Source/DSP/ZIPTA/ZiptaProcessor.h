@@ -61,6 +61,10 @@ public:
     static int latencyFor (const ZiptaParameters& p, double sampleRate) noexcept;
 
     [[nodiscard]] const BlockTelemetry& getBlockTelemetry() const noexcept { return block; }
+    /** The newest pitch reading of the input (audio thread). */
+    [[nodiscard]] const SourceTracker::Entry& latestPitch() const noexcept { return streams[0].src.latest(); }
+    /** The engine these settings run on (Auto resolved). */
+    static Algorithm engineFor (const ZiptaParameters& p) noexcept { return resolve (p, 48000.0, kMaxChannels).resolved; }
     /** The print VOICE PRINT uses (one that is not learned: the general voice). Any thread but the audio thread, one at a
         time; taken over at the next control tick. */
     void setVoicePrint (const VoicePrint& print) noexcept

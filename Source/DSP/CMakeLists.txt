@@ -9,6 +9,7 @@ add_library(zpitch_dsp STATIC
     Analysis/SourceTracker.cpp
     Engines/PsolaShifter.cpp
     Engines/SpectralShifter.cpp
+    Assist/TasteTest.cpp
     Voice/VoiceModel.cpp
     ZIPTA/FormantProcessor.cpp
     ZIPTA/ZiptaParameters.cpp

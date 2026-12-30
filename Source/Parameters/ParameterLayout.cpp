@@ -62,17 +62,17 @@ namespace
             items.add (nameOf ((Enum) i));
         layout.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { pid, 1 }, name, items, defaultIndex));
     }
-
-    void setNatural (juce::AudioProcessorValueTreeState& state, const char* pid, float value)
-    {
-        if (auto* p = state.getParameter (pid))
-        {
-            p->beginChangeGesture();
-            p->setValueNotifyingHost (p->convertTo0to1 (value));
-            p->endChangeGesture();
-        }
-    }
 } // namespace
+
+void setNatural (juce::AudioProcessorValueTreeState& state, const char* pid, float value)
+{
+    if (auto* p = state.getParameter (pid))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (value));
+        p->endChangeGesture();
+    }
+}
 
 juce::String noteName (int midiNote) { return juce::MidiMessage::getMidiNoteName (midiNote, true, true, 4); }
 
@@ -91,8 +91,10 @@ const char* midiModeName (MidiMode m) noexcept
 
 bool isExcludedFromPresets (const juce::String& parameterId)
 {
-    return parameterId == id::bypass || parameterId == id::quality || parameterId == id::autoLevel;
+    return parameterId == id::bypass || parameterId == id::quality || parameterId == id::autoLevel || belongsToVoice (parameterId);
 }
+
+bool belongsToVoice (const juce::String& parameterId) { return parameterId == id::voicePrint || parameterId == id::breathPulse; }
 
 float valueForOlderSessions (const juce::RangedAudioParameter& parameter)
 {
@@ -165,6 +167,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::glide, 1 }, "Glide", false));
     addFloat (layout, id::glideTime, "Glide Time", skewed (5.0f, 2000.0f, 150.0f, 0.1f), (float) (1000.0 * d.glideSeconds), formatTime, "ms");
     layout.add (std::make_unique<juce::AudioParameterBool> (ParameterID { id::glideLegato, 1 }, "Glide Legato Only", false));
+    addFloat (layout, id::voicePrint, "Voice Print", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) d.voicePrint, formatPercent, "");
+    addFloat (layout, id::breathPulse, "Breath Pulse", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) d.breathPulse, formatPercent, "");
     return layout;
 }
 
@@ -217,6 +221,8 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s) : state
     glide = get (id::glide);
     glideTime = get (id::glideTime);
     glideLegato = get (id::glideLegato);
+    voicePrint = get (id::voicePrint);
+    breathPulse = get (id::breathPulse);
 }
 
 PluginParameters ParameterReader::read() const noexcept
@@ -259,6 +265,8 @@ PluginParameters ParameterReader::read() const noexcept
     z.glide = glide->load (relaxed) >= 0.5f;
     z.glideSeconds = 0.001 * glideTime->load (relaxed);
     z.glideLegato = glideLegato->load (relaxed) >= 0.5f;
+    z.voicePrint = voicePrint->load (relaxed);
+    z.breathPulse = breathPulse->load (relaxed);
     out.link = link->load (relaxed) >= 0.5f;
     out.midiMode = (MidiMode) index (midiMode, (int) MidiMode::Count);
     out.bendRange = bendRange->load (relaxed);

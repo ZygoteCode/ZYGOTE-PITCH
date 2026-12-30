@@ -9,6 +9,7 @@ add_executable(zpitch_tests
     Unit/AnalysisTests.cpp
     Unit/EngineTests.cpp
     Unit/ZiptaTests.cpp
+    Unit/VoiceTests.cpp
 )
 target_include_directories(zpitch_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(zpitch_tests PRIVATE zpitch_dsp Catch2::Catch2WithMain)
@@ -20,6 +21,7 @@ if (ZYGOTE_BUILD_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Integration/Plug
     add_executable(zpitch_plugin_tests
         Integration/PluginTests.cpp
         Integration/PresetTests.cpp
+        Integration/AssistantTests.cpp
     )
     target_include_directories(zpitch_plugin_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(zpitch_plugin_tests PRIVATE zpitch_plugin_shared Catch2::Catch2WithMain)

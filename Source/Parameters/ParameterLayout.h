@@ -49,13 +49,16 @@ namespace id
     inline constexpr const char* glide       = "glide";
     inline constexpr const char* glideTime   = "glideTime";
     inline constexpr const char* glideLegato = "glideLegato";
+    // 0.6.0
+    inline constexpr const char* voicePrint  = "voicePrint";
+    inline constexpr const char* breathPulse = "breathPulse";
 } // namespace id
 
 /** Name of a MIDI note with its octave; middle C (60) is C4, A4 = 440 Hz, as in the pitch monitor. */
 juce::String noteName (int midiNote);
 
-/** Version of the saved state layout (stored as an attribute). 2: autoLevel (0.3.0). */
-inline constexpr int kStateVersion = 2;
+/** Version of the saved state layout (stored as an attribute). 2: autoLevel (0.3.0). 3: the voice print (0.6.0). */
+inline constexpr int kStateVersion = 3;
 
 /** Value of a parameter that a saved session does not contain because it is older than the parameter:
     the default, except where the default would change how the session sounds. */
@@ -87,8 +90,11 @@ inline constexpr std::array<LfoDivision, 13> kLfoDivisions { {
     { "1 bar", -1.0 }, { "2 bars", -2.0 }, { "4 bars", -4.0 } } };
 
 /** True for parameters that presets neither store nor apply: bypass, the quality profile, which sets
-    the plugin latency and CPU cost, and AUTO LEVEL (choices for the session, not part of a sound). */
+    the plugin latency and CPU cost, and AUTO LEVEL (choices for the session, not part of a sound), VOICE PRINT and
+    BREATH PULSE (they belong to the voice on the track). */
 bool isExcludedFromPresets (const juce::String& parameterId);
+/** The ones among them that belong to the voice. */
+bool belongsToVoice (const juce::String& parameterId);
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
@@ -144,6 +150,8 @@ private:
     std::atomic<float>* glide {};
     std::atomic<float>* glideTime {};
     std::atomic<float>* glideLegato {};
+    std::atomic<float>* voicePrint {};
+    std::atomic<float>* breathPulse {};
     std::atomic<float>* midiMode {};
     std::atomic<float>* bendRange {};
     std::atomic<float>* mix {};
@@ -157,5 +165,7 @@ private:
     formant, per-formant, modulation, MIDI, mix and output settings are left as they are.
     Message thread only. */
 void applyModeDefaults (juce::AudioProcessorValueTreeState& state, pitch::ProcessingMode mode);
+/** One parameter, in its natural unit, as a host-visible change. Message thread only. */
+void setNatural (juce::AudioProcessorValueTreeState& state, const char* parameterId, float value);
 
 } // namespace zygote::params

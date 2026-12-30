@@ -230,6 +230,11 @@ class Model:
                 for k in range(CLASSES):
                     own[k] = ko @ np.linalg.solve(eye + n[k][:, None] * ko, r[k] - n[k] * common)
             out.mu = self.mu + common + own
+        # Below the lowest note sung (2 % of the frames) nothing was heard: the shift stays there what it is at that note.
+        lowest = int(np.argmax(np.cumsum((w > 0).sum(0)) >= 0.02 * len(w)))
+        shift = out.mu - self.mu
+        shift[:, :lowest] = shift[:, lowest: lowest + 1]
+        out.mu = self.mu + shift
         return out
 
     # The tables of the plug-in: 16-bit integers, 0.01 dB, 0.002 dB and 0.001 ln.

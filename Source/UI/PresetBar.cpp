@@ -58,7 +58,7 @@ bool PresetBar::valuesChanged() const
     for (int i = 0; i < params.size(); ++i)
     {
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (params[i]);
-        if (ranged != nullptr && ranged->getParameterID() == params::id::bypass)
+        if (ranged != nullptr && (ranged->getParameterID() == params::id::bypass || params::belongsToVoice (ranged->getParameterID())))
             continue;
         if (std::abs (params[i]->getValue() - loadedValues[(size_t) i]) > 1.0e-4f)
             return true;

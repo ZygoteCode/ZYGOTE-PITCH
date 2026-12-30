@@ -9,7 +9,19 @@ ZygotePitchProcessor::ZygotePitchProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       state (*this, nullptr, "ZYGOTE_PITCH_STATE", params::createParameterLayout()),
-      reader (state)
+      reader (state),
+      assistant ({ [this] { return presentParameters(); },
+                   [this] { return getVoice().print; },
+                   [this] (const pitch::VoicePrint& print) {
+                       setVoice ({ {}, print });
+                       params::setNatural (state, params::id::voicePrint, 1.0f);
+                   },
+                   [this] (const pitch::TasteKnobs& k) {
+                       params::setNatural (state, params::id::preserve, (float) k.preserve);
+                       params::setNatural (state, params::id::formant, (float) k.formant);
+                       params::setNatural (state, params::id::tilt, (float) k.tilt);
+                       params::setNatural (state, params::id::intensity, (float) k.intensity);
+                   } })
 {
     bypassParameter = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (params::id::bypass));
     jassert (bypassParameter != nullptr);
@@ -48,6 +60,7 @@ void ZygotePitchProcessor::timerCallback()
 void ZygotePitchProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
 {
     sampleRateHz = sampleRate > 0.0 ? sampleRate : 48000.0;
+    assistant.prepare (sampleRateHz, juce::jmax (1, getTotalNumInputChannels()));
     zipta.setParameters (reader.read().zipta);
     zipta.prepare (sampleRateHz, maximumExpectedSamplesPerBlock, juce::jmax (1, getTotalNumInputChannels()));
     heldCount = 0;
@@ -139,7 +152,11 @@ void ZygotePitchProcessor::runBlock (juce::AudioBuffer<float>& buffer, const juc
         return;
 
     auto pp = reader.read();
-    if (forceBypass)
+    // Recording a voice and TASTE belong to the person at the screen: a bounce never hears of them.
+    const bool live = ! isNonRealtime();
+    if (live)
+        assistant.listen (buffer, ch, n);
+    if (forceBypass || (live && assistant.wantsDry()))
         pp.zipta.bypass = true;
 
     // Tempo-synchronised LFO: rate from the host tempo, phase from the transport while playing.
@@ -192,6 +209,8 @@ void ZygotePitchProcessor::runBlock (juce::AudioBuffer<float>& buffer, const juc
             ptrs[c] = buffer.getWritePointer (c, start);
         zipta.process (ptrs, ch, len);
 
+        if (const auto& e = zipta.latestPitch(); live)
+            assistant.heard (e.voiced ? e.f0Hz : 0.0, e.confidence, e.levelDb, len);
         const auto& t = zipta.getBlockTelemetry();
         for (int c = 0; c < 2; ++c)
         {
@@ -219,6 +238,13 @@ void ZygotePitchProcessor::runBlock (juce::AudioBuffer<float>& buffer, const juc
     }
     if (pos < n)
         run (pos, n - pos);
+    if (live)
+    {
+        assistant.play (buffer, ch, n);
+        if (assistant.sounding())
+            for (int c = 0; c < 2; ++c)
+                MeterState::raise (meters.outputPeak[c], buffer.getMagnitude (juce::jmin (c, ch - 1), 0, n));
+    }
     meters.numChannels.store (ch, std::memory_order_relaxed);
 }
 
@@ -276,6 +302,8 @@ void ZygotePitchProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto tree = state.copyState();
     tree.setProperty ("stateVersion", params::kStateVersion, nullptr);
+    if (const auto v = getVoice(); v.print.learned)
+        tree.appendChild (v.toTree(), nullptr);
     if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -286,6 +314,10 @@ void ZygotePitchProcessor::setStateInformation (const void* data, int sizeInByte
     if (xml == nullptr || ! xml->hasTagName (state.state.getType()))
         return;
     auto tree = juce::ValueTree::fromXml (*xml);
+    const auto saved = tree.getChildWithName (assist::VoiceProfile::kTreeType);
+    setVoice (assist::VoiceProfile::fromTree (saved));
+    if (saved.isValid())
+        tree.removeChild (saved, nullptr);
     juce::StringArray present;
     for (const auto& child : tree)
         present.add (child.getProperty ("id").toString());
@@ -296,6 +328,29 @@ void ZygotePitchProcessor::setStateInformation (const void* data, int sizeInByte
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
             if (! present.contains (ranged->getParameterID()))
                 ranged->setValueNotifyingHost (params::valueForOlderSessions (*ranged));
+}
+
+assist::VoiceProfile ZygotePitchProcessor::getVoice() const
+{
+    const juce::ScopedLock lock (voiceLock);
+    return voice;
+}
+
+void ZygotePitchProcessor::setVoice (const assist::VoiceProfile& v)
+{
+    const juce::ScopedLock lock (voiceLock);
+    voice = v;
+    zipta.setVoicePrint (v.print);
+}
+
+params::PluginParameters ZygotePitchProcessor::presentParameters() const noexcept
+{
+    auto pp = reader.read();
+    auto& z = pp.zipta;
+    z.midiPitchOffset = meters.midiOffset.load (std::memory_order_relaxed);
+    z.midiNote = meters.midiNote.load (std::memory_order_relaxed);
+    z.midiNoteOffset = z.midiNote >= 0 ? z.midiNote - 60.0 : 0.0;
+    return pp;
 }
 
 juce::AudioProcessorEditor* ZygotePitchProcessor::createEditor()

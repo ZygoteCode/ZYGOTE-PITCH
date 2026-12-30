@@ -71,14 +71,14 @@ TEST_CASE ("Parameter IDs are unique and the expected set is present", "[plugin]
                              params::id::lfoFormant, params::id::midiMode, params::id::bendRange, params::id::mix,
                              params::id::output, params::id::autoLevel, params::id::bypass, params::id::fixedNote,
                              params::id::note, params::id::fixedAmount, params::id::glide, params::id::glideTime,
-                             params::id::glideLegato })
+                             params::id::glideLegato, params::id::voicePrint, params::id::breathPulse })
         CHECK (ids.count (pid) == 1);
     for (std::size_t i = 0; i < 4; ++i)
     {
         CHECK (ids.count (params::id::formantShift[i]) == 1);
         CHECK (ids.count (params::id::formantGain[i]) == 1);
     }
-    CHECK (ids.size() == 42);
+    CHECK (ids.size() == 44);
     // The parameters of 0.5.0 come after the older ones: hosts that count positions keep their automation.
     int position = 0, bypass = -1, first = 1000;
     for (auto* p : f.proc.getParameters())

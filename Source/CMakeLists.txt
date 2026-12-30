@@ -19,6 +19,8 @@ endif()
 target_sources(zpitch_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/PluginProcessor/PluginProcessor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/PluginEditor/PluginEditor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Assistant/VoiceAssistant.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Assistant/VoiceProfile.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Parameters/ParameterLayout.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Presets/PresetManager.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/PresetBar.cpp"
@@ -26,6 +28,7 @@ target_sources(zpitch_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Meters.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Controls.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Displays.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/AssistantPanel.cpp"
 )
 
 target_include_directories(zpitch_plugin_shared INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")

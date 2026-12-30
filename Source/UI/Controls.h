@@ -76,4 +76,10 @@ private:
     std::function<void (int)> loadRecommended;
 };
 
+/** Asks for a line of text without blocking; nothing happens when the owner is gone or the answer is empty. */
+void askForText (juce::Component& owner, const juce::String& title, const juce::String& prompt, const juce::String& initial,
+                 std::function<void (juce::String)> onOk);
+/** Tells that something went wrong, without blocking. */
+void showProblem (juce::Component& owner, const juce::String& title, const juce::String& message);
+
 } // namespace zygote::ui
