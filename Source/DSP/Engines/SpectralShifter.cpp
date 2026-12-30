@@ -1983,12 +1983,12 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
     // sidebands lend it, and its pitch with it.
     const bool whole = trillWaves >= kTrillWaves && ! gated;
 
-    // BREATH PULSE. The breath of a voice is noise that swells with every period. What is copied with fresh phases is a
-    // steady hiss instead, and what an octave down is copied twice swells more than it did. So the noise is drawn anew, with
-    // the magnitudes it has now: every bin a random phase, correlated with the bins one new fundamental away as the breath of
-    // the input is with itself one old fundamental away. In time that is noise times 1 + 2 Re (b e^{j phi}), phi the phase of
-    // the new pulses.
-    const bool pulsing = breathShare > 0.0 && ! gated && ! whole && gaps > 1;
+    // BREATH PULSE. The breath of a voice is noise that swells with every period; copied into the gaps with fresh phases it is a
+    // steady hiss. So the noise between the harmonics is drawn anew with the magnitudes it has now: every bin a random phase,
+    // correlated with the bins one new fundamental away as the breath of the input is with itself one old fundamental away. In
+    // time that is noise times 1 + 2 Re (b e^{j phi}), phi the phase of the new pulses. Noise that is copied with the turn of its
+    // harmonic (large shifts down, short frames downwards) swells already, measured on recordings as much as in the input.
+    const bool pulsing = breathShare > 0.0 && ! gated && ! whole && gaps > 1 && (freshGaps || ratio > 1.0);
     const double stays = pulsing ? std::cos (0.5 * kPi * breathShare) : 1.0, swells = pulsing ? std::sin (0.5 * kPi * breathShare) : 0.0;
     const int drawn = w.n / 2 - 1; // mask of freshNoise
     if (pulsing)
@@ -2126,7 +2126,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 continue;
             r.from = from;
             r.turned = r.fill || (r.noise && freshGaps && ! gated);
-            r.swells = pulsing && m > 0;
+            r.swells = pulsing && m > 0 && (r.noise || r.fill); // closer to a harmonic its own modulation cannot be told from breath
             if (r.swells)
                 r.swell = pulseAt (k, onMainGrid (formantMap, k * toMain) / (w0 * toMain)) * breathOf (k, swell) * noiseGain;
             if (r.turned)
@@ -2161,12 +2161,6 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
             hash *= 2246822519u;
             hash ^= hash >> 13;
             e.turn = std::polar (1.0, kTwoPi * (double) (hash >> 8) / 16777216.0);
-            if (pulsing)
-            {
-                // The same for the noise in the harmonics themselves, which are one new fundamental apart exactly.
-                const auto at = [&] (int i) { return freshNoise[(std::size_t) ((i * 769 + 331) & drawn)]; };
-                e.swell = pulseAt (target, u) * (at (m) + swell * at (m - 1) + std::conj (swell) * at (m + 1)) / std::sqrt (1.0 + 2.0 * std::norm (swell));
-            }
         }
         made = m + 1;
     }
@@ -2252,18 +2246,15 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 if (r.from < 0)
                     continue;
                 Complex v = source[r.from];
-                double breath = r.noise || r.fill ? 1.0 : 0.0; // share of the bin's power that is noise
                 // Close to a harmonic the residual is its modulation: how the voice's own pitch moves within the frame.
                 // A voice held on a note must not move: there it counts as noise too, by the share it is held.
-                if ((r.noise || still > 0.0 || r.swells) && ! gated && gaps > 0)
+                if ((r.noise || still > 0.0) && ! gated && gaps > 0)
                 {
                     const double at = std::clamp (r.from / w0 - 0.5, 0.0, (double) (gaps - 1));
                     const int g = std::min ((int) at, std::max (0, gaps - 2));
                     const double floor = gapFloor[(std::size_t) g] + (at - g) * (gapFloor[(std::size_t) std::min (g + 1, gaps - 1)] - gapFloor[(std::size_t) g]);
                     const double power = std::norm (v);
-                    if (! r.noise && ! r.fill)
-                        breath = std::min (1.0, kFloorPower * floor / (power + 1.0e-30));
-                    if (power > kNoiseCeiling * floor && (r.noise || still > 0.0))
+                    if (power > kNoiseCeiling * floor)
                     {
                         const double limit = std::sqrt (kNoiseCeiling * floor / power);
                         v *= r.noise ? limit : 1.0 + still * (limit - 1.0);
@@ -2279,9 +2270,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                         const Complex both = residual[0][(std::size_t) r.from] + residual[1][(std::size_t) r.from];
                         own = v * std::conj (both) / (std::abs (both) + 1.0e-30);
                     }
-                    const double steady = std::sqrt (1.0 - breath);
-                    const Complex moved = v * around, kept = steady * moved;
-                    o[(std::size_t) k] += kept + stays * ((r.turned ? moved * r.turn : moved) - kept) + swells * std::sqrt (breath) * e.size * own * r.swell;
+                    o[(std::size_t) k] += stays * (r.turned ? v * r.turn : v) * around + swells * e.size * own * r.swell;
                     continue;
                 }
                 if (r.turned)
@@ -2301,14 +2290,7 @@ void SpectralShifter::rebuildVoice (const WindowSet& w, int channels, double rat
                 {
                     const double floor = 0.5 * (gapFloor[(std::size_t) std::min (h - 1, gaps - 1)] + gapFloor[(std::size_t) std::min (h, gaps - 1)]);
                     const double coherent = std::sqrt (std::max (0.0, 1.0 - freshShare * kFloorPower * floor / (std::norm (a[h - 1]) * w.sum * w.sum + 1.0e-30)));
-                    if (coherent < 1.0 && pulsing)
-                    {
-                        Complex own = std::abs (part);
-                        if (! channelsEqual)
-                            own *= a[h - 1] * std::conj (refAmplitude[(std::size_t) h - 1]) / (std::abs (a[h - 1]) * std::abs (refAmplitude[(std::size_t) h - 1]) + 1.0e-30);
-                        part = part * coherent + std::sqrt (1.0 - coherent * coherent) * noiseGain * (stays * part * e.turn + swells * own * e.swell);
-                    }
-                    else if (coherent < 1.0)
+                    if (coherent < 1.0)
                         part *= coherent + std::sqrt (1.0 - coherent * coherent) * noiseGain * e.turn;
                 }
                 addPartial (w, e.target, part, o.data(), bins);

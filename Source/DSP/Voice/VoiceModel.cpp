@@ -16,8 +16,8 @@ namespace
     constexpr double kTopHz = 8500.0, kBelow = 60.0;     // harmonics above, or this many dB below the strongest, are not looked at
     constexpr double kGainPrecision = 1.0e-4;            // the gain is unknown: 100 dB
     constexpr double kDbPerNeper = 8.685889638065035;
-    constexpr double kVowelSeconds = 0.10;               // how long a vowel is taken to last when the next frame is read
-    constexpr double kCurveSeconds = 0.025;              // average of the curve
+    constexpr double kVowelSeconds = 0.20;               // how long a vowel is taken to last when the next frame is read
+    constexpr double kCurveSeconds = 0.06;              // average of the curve
     constexpr double kFitsUpTo = 3.0, kFitsNot = 6.0;    // misfit (1 = as expected): up to there trusted fully, from there not at all
     // The print (voice_model.py: COMMON, OWN, FRAMES_PER_FACT, ROUNDS).
     constexpr double kCommonSpread = 6.0, kCommonReach = 4.0, kOwnSpread = 5.0, kOwnReach = 3.0, kFactSeconds = 0.08;
@@ -382,6 +382,17 @@ VoicePrint VoiceLearner::learn() const
             for (int g = 0; g < G; ++g)
                 shift[(std::size_t) (k * G + g)] = shared[(std::size_t) g] + each[(std::size_t) (k * G + g)];
     }
+    // Below the lowest note sung nothing was heard: the shift stays there what it is at that note. The prior alone would take it
+    // back to the general voice, and the fundamental of a voice taken down would come out wrong by the difference.
+    std::array<int, G> times {};
+    for (std::size_t i = 0; i < weight.size(); ++i)
+        times[i % G] += weight[i] > 0.0 ? 1 : 0;
+    int lowest = 0;
+    for (int seen = times[0]; seen * 50 < frames() && lowest + 1 < G; seen += times[(std::size_t) lowest])
+        ++lowest;
+    for (int k = 0; k < K; ++k)
+        for (int g = 0; g < lowest; ++g)
+            shift[(std::size_t) (k * G + g)] = shift[(std::size_t) (k * G + lowest)];
     for (std::size_t i = 0; i < shift.size(); ++i)
         print.shift[i] = (float) shift[i];
     auto sorted = pitches;

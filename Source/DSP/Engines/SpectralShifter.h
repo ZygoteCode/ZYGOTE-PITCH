@@ -341,7 +341,7 @@ private:
     std::array<double, kMaxPartials + 1> harmonicSpread {}; // held note: what the voice's movement spread around harmonic h (ln)
     std::array<double, 512> heldLevel {}, heldPhase {};  // held note: averaged tract at output harmonic m (ln, radians)
     struct RebuildRead { int from = -1; bool noise = false, fill = false, turned = false, swells = false; Complex turn {}, swell {}; }; // per output bin of a rebuilt voice
-    struct RebuildValue { Complex c {}, around {}, turn {}, swell {}; double target = 0.0, size = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
+    struct RebuildValue { Complex c {}, around {}, turn {}; double target = 0.0, size = 0.0; int lo = 0, hi = -1, h = 0; bool partial = false; }; // per output harmonic
     std::vector<RebuildRead> rebuildRead;
     std::vector<RebuildValue> rebuildValue;
     int mainBins = 0;
